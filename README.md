@@ -62,7 +62,7 @@ Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream 
 While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
-Twenty modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Halo and Nebula, plus **Milkdrop**, which plays the classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
+Twenty modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula and Liquid, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
 
 Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 

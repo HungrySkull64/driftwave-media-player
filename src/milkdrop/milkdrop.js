@@ -5,7 +5,10 @@
 
 const canvas = document.getElementById('c');
 const BC = window.butterchurn?.default || window.butterchurn;
-const PR = window.butterchurnPresets?.default || window.butterchurnPresets;
+// All the preset packs that ship with Driftwave, merged into one big pool.
+const PACKS = ['butterchurnPresets', 'butterchurnPresetsExtra', 'butterchurnPresetsExtra2', 'butterchurnPresetsMD1']
+  .map((k) => window[k]?.default || window[k]).filter((p) => p?.getPresets);
+const PR = PACKS[0];
 const SWITCH_EVERY = 25; // seconds per preset
 const BLEND = 2.7;       // seconds to blend into the next one
 
@@ -36,8 +39,9 @@ function nextPreset(blend) {
 function start() {
   const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl || !BC || !PR) { document.getElementById('msg').style.display = 'grid'; return false; }
-  presets = PR.getPresets();
+  presets = Object.assign({}, ...PACKS.map((p) => p.getPresets()));
   names = Object.keys(presets);
+  console.log(`Milkdrop: ${names.length} presets`);
   // butterchurn wants an AudioContext for its own analysers; we feed it the
   // sound ourselves, so this one is never connected to anything.
   const ctx = new AudioContext();

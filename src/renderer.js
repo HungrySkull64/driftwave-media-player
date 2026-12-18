@@ -1238,7 +1238,8 @@ function showMilkdrop(on) {
     // A sandboxed frame can't load files itself, so hand it the code once.
     milkdropFrame.addEventListener('load', async () => {
       try {
-        const files = ['butterchurn.min.js', 'butterchurnPresets.min.js', 'milkdrop.js'];
+        const files = ['butterchurn.min.js', 'butterchurnPresets.min.js', 'butterchurnPresetsExtra.min.js',
+          'butterchurnPresetsExtra2.min.js', 'butterchurnPresetsMD1.min.js', 'milkdrop.js'];
         const code = await Promise.all(files.map((f) => fetch(`milkdrop/${f}`).then((r) => r.text())));
         milkdropSend({ code });
       } catch (err) { console.warn('Milkdrop failed to load:', err); }
@@ -1399,6 +1400,7 @@ for (const b of dl.menu.querySelectorAll('.dl-opt')) {
     if (!t?.pageUrl || dl.busy) return;
     dl.busy = true;
     dl.btn.classList.add('busy');
+    dl.btn.style.setProperty('--p', 0);
     dl.menu.querySelectorAll('.dl-opt').forEach((x) => (x.disabled = true));
     dl.status.classList.remove('error');
     dl.status.textContent = 'Starting…';
@@ -1413,6 +1415,7 @@ window.driftwave?.onDownloadStatus((m) => {
   if (m.state === 'progress') {
     dl.status.textContent = `Saving… ${Math.round(m.pct)}%`;
     dl.btn.title = `Saving… ${Math.round(m.pct)}%`;
+    dl.btn.style.setProperty('--p', Math.max(0, Math.min(100, m.pct)));
   } else if (m.state === 'status') {
     dl.status.textContent = m.text;
   } else if (m.state === 'done') {
