@@ -80,6 +80,10 @@ if (!app.requestSingleInstanceLock()) {
     return getDownloadDir();
   });
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
+  ipcMain.handle('update-info', () => updateInfo());
+  ipcMain.handle('check-update', () => checkAppUpdate());
+  ipcMain.handle('install-update', (e) => installUpdate(e.sender));
+  ipcMain.handle('update-ytdlp', () => updateYtDlpNow());
   ipcMain.handle('cache-link', (e, url) => cacheLink(e.sender, url));
   ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
   ipcMain.on('sound-start', (e, id, file, pos, mode) => soundStart(e.sender, id, file, pos, mode));
@@ -148,30 +152,111 @@ function dressStreamRequests() {
   });
 }
 
-/** Sites change often: quietly update yt-dlp every few days (if it's installed). */
+/** Sites change often: quietly update yt-dlp every 5 days (if it's installed). */
 async function keepYtDlpFresh() {
   try {
     const file = ytDlpPath();
     if (!fs.existsSync(file)) return;
     const last = loadConfig().ytDlpChecked || 0;
-    if (Date.now() - last < 3 * 24 * 3600 * 1000) return;
+    if (Date.now() - last < 5 * 24 * 3600 * 1000) return;
     await run(file, ['-U'], 120000);
     saveConfig({ ytDlpChecked: Date.now() });
   } catch { /* offline or busy: try again next time */ }
 }
 
+// ---------------------------------------------------------------- Updates
+const REPO = 'blurp64/driftwave-media-player';
+const newer = (a, b) => {
+  const pa = String(a).replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+let latestRelease = null;
+/** Ask GitHub for the newest published release of Driftwave. */
+async function checkAppUpdate() {
+  try {
+    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (res.status === 404) return { ok: true, version: app.getVersion(), available: false, note: 'No releases published yet' };
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const rel = await res.json();
+    const setup = (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name));
+    latestRelease = { tag: rel.tag_name, page: rel.html_url, setup: setup ? { url: setup.browser_download_url, name: setup.name, size: setup.size } : null };
+    saveConfig({ appChecked: Date.now() });
+    return { ok: true, version: app.getVersion(), latest: rel.tag_name, available: newer(rel.tag_name, app.getVersion()), canInstall: !!setup && process.platform === 'win32' };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+/** Download the new installer and run it; it replaces this version and restarts. */
+async function installUpdate(sender) {
+  const send = (text) => { if (!sender.isDestroyed()) sender.send('update-status', text); };
+  try {
+    if (!latestRelease) await checkAppUpdate();
+    if (!latestRelease?.setup) { if (latestRelease?.page) shell.openExternal(latestRelease.page); return { ok: false, error: 'Opened the release page' }; }
+    send('Downloading the update…');
+    const res = await net.fetch(latestRelease.setup.url);
+    if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+    const file = path.join(app.getPath('temp'), latestRelease.setup.name);
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    send('Starting the installer…');
+    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 800);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+async function updateInfo() {
+  const cfg = loadConfig();
+  let ytVersion = null;
+  try { if (fs.existsSync(ytDlpPath())) ytVersion = (await run(ytDlpPath(), ['--version'], 20000)).trim(); } catch { /* ignore */ }
+  return { version: app.getVersion(), ytVersion, ytChecked: cfg.ytDlpChecked || null };
+}
+async function updateYtDlpNow() {
+  try {
+    const file = await ensureYtDlp();
+    await run(file, ['-U'], 120000);
+    saveConfig({ ytDlpChecked: Date.now() });
+    return { ok: true, ytVersion: (await run(file, ['--version'], 20000)).trim() };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
 function ytDlpPath() {
   return path.join(app.getPath('userData'), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+}
+
+/** SHA-256 of a buffer, as hex. */
+const sha256 = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
+/** Find a file's expected hash in a checksum list ("<hash>  <name>" per line). */
+function expectedHash(list, name) {
+  for (const line of String(list).split(/\r?\n/)) {
+    const m = line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
+    if (m && path.basename(m[2].trim()) === name) return m[1].toLowerCase();
+  }
+  return null;
+}
+/** Download a release file and check it against the project's published checksums. */
+async function fetchVerified(url, sumsUrl, name) {
+  const [res, sums] = await Promise.all([net.fetch(url), net.fetch(sumsUrl)]);
+  if (!res.ok) throw new Error(`Couldn't download ${name} (HTTP ${res.status})`);
+  if (!sums.ok) throw new Error(`Couldn't download ${name}'s checksums (HTTP ${sums.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const want = expectedHash(await sums.text(), name);
+  if (!want) throw new Error(`No published checksum for ${name}`);
+  if (sha256(buf) !== want) throw new Error(`${name} failed its safety check (checksum mismatch), not installed`);
+  return buf;
 }
 
 async function ensureYtDlp() {
   const file = ytDlpPath();
   if (fs.existsSync(file)) return file;
   const asset = process.platform === 'win32' ? 'yt-dlp.exe' : process.platform === 'darwin' ? 'yt-dlp_macos' : 'yt-dlp_linux';
-  const res = await net.fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
-  if (!res.ok) throw new Error(`Couldn't download yt-dlp (HTTP ${res.status})`);
+  const base = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
+  const buf = await fetchVerified(base + asset, base + 'SHA2-256SUMS', asset);
   const tmp = file + '.part';
-  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+  fs.writeFileSync(tmp, buf);
   if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755);
   fs.renameSync(tmp, file);
   return file;
@@ -441,11 +526,10 @@ async function ensureFfmpeg(onStatus) {
   if (process.platform !== 'win32') return null; // use the system ffmpeg elsewhere
   onStatus('Getting FFmpeg (one-time download, about 140 MB)…');
   const url = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
-  const res = await net.fetch(url);
-  if (!res.ok) throw new Error(`Couldn't download FFmpeg (HTTP ${res.status})`);
+  const buf = await fetchVerified(url, 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256', 'ffmpeg-master-latest-win64-gpl.zip');
   fs.mkdirSync(dir, { recursive: true });
   const zip = path.join(dir, 'ffmpeg.zip');
-  fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+  fs.writeFileSync(zip, buf);
   // Windows 10+ ships tar, which can unpack zip files.
   const tmp = path.join(dir, 'unpack');
   fs.mkdirSync(tmp, { recursive: true });

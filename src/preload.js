@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Last resort for a link that won't stream: fetch a copy, then play it. */
   cacheLink: (url) => ipcRenderer.invoke('cache-link', url),
   onCacheStatus: (cb) => ipcRenderer.on('cache-status', (_e, text) => cb(text)),
+  /** Updates: app version, yt-dlp version, checking and installing. */
+  updateInfo: () => ipcRenderer.invoke('update-info'),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  updateYtDlp: () => ipcRenderer.invoke('update-ytdlp'),
+  onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, text) => cb(text)),
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
   soundStart: (id, file, pos, mode) => ipcRenderer.send('sound-start', id, file, pos, mode),
   /** Length, picture and sound of any file, read with FFmpeg. */

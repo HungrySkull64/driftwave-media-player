@@ -1194,6 +1194,47 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// ---------- Updates (in ⚙) ----------
+// Driftwave only looks for a new version when you press the button.
+const upd = { app: $('appVer'), yt: $('ytVer'), check: $('checkUpd'), ytBtn: $('ytUpd'), status: $('updStatus') };
+let updReady = false;
+async function refreshUpdateInfo() {
+  if (!window.driftwave?.updateInfo) return;
+  const i = await window.driftwave.updateInfo();
+  upd.app.textContent = `v${i.version}`;
+  upd.yt.textContent = i.ytVersion ? i.ytVersion : '(downloads on first link)';
+}
+els.settingsBtn.addEventListener('click', () => { if (!updReady) { updReady = true; refreshUpdateInfo(); } });
+upd.check.addEventListener('click', async () => {
+  if (upd.check.classList.contains('go')) {
+    upd.check.disabled = true;
+    const r = await window.driftwave.installUpdate();
+    if (!r.ok) { upd.status.textContent = r.error; upd.check.disabled = false; }
+    return;
+  }
+  upd.check.disabled = true;
+  upd.status.textContent = 'Checking…';
+  const r = await window.driftwave.checkUpdate();
+  upd.check.disabled = false;
+  if (!r.ok) { upd.status.textContent = `Couldn't check: ${r.error}`; return; }
+  if (r.available) {
+    upd.status.textContent = `${r.latest} is out.`;
+    upd.check.textContent = r.canInstall ? `Install ${r.latest}` : 'Open download page';
+    upd.check.classList.add('go');
+  } else {
+    upd.status.textContent = r.note || "You're on the latest version.";
+  }
+});
+upd.ytBtn.addEventListener('click', async () => {
+  upd.ytBtn.disabled = true;
+  upd.status.textContent = 'Updating yt-dlp…';
+  const r = await window.driftwave.updateYtDlp();
+  upd.ytBtn.disabled = false;
+  upd.status.textContent = r.ok ? `yt-dlp is up to date (${r.ytVersion}).` : `Couldn't update yt-dlp: ${r.error}`;
+  if (r.ok) upd.yt.textContent = r.ytVersion;
+});
+window.driftwave?.onUpdateStatus?.((text) => { upd.status.textContent = text; });
+
 // Tell the main process we're ready for files opened from Explorer.
 window.driftwave?.ready();
 
