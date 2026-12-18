@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, net, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, net, dialog, shell, screen } = require('electron');
 
 // Lets the player see (and switch) the sound tracks inside MKV/MP4 files.
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
@@ -49,7 +49,8 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'index.html'));
-  win.on('closed', () => { win = null; rendererReady = false; });
+  win.on('close', () => { if (mini) { try { saveConfig({ miniBounds: win.getBounds() }); } catch { /* ignore */ } } });
+  win.on('closed', () => { win = null; rendererReady = false; mini = false; normalBounds = null; });
 }
 
 // Only one Driftwave window: opening another file hands it to the running app.
@@ -93,6 +94,20 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('probe-media', (e, file) => probeMedia(e.sender, file));
   ipcMain.on('sound-stop', (_e, id) => soundStop(id));
   ipcMain.on('sound-flow', (_e, id, go) => soundFlow(id, go));
+  ipcMain.handle('find-subs', (_e, file) => findSubs(file));
+  ipcMain.handle('read-subs', (e, src) => readSubs(e.sender, src));
+  ipcMain.handle('save-snapshot', (_e, png, title) => saveSnapshot(png, title));
+  ipcMain.handle('capture-snapshot', async (e, rect, title) => {
+    try {
+      const r = rect && Number.isFinite(rect.x) ? {
+        x: Math.max(0, Math.round(rect.x)), y: Math.max(0, Math.round(rect.y)),
+        width: Math.max(1, Math.round(rect.width)), height: Math.max(1, Math.round(rect.height)),
+      } : undefined;
+      const img = await e.sender.capturePage(r);
+      return saveSnapshot(img.toPNG(), title);
+    } catch (err) { return { ok: false, error: err.message || String(err) }; }
+  });
+  ipcMain.handle('set-mini', (_e, on) => setMini(!!on));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Play a folder', properties: ['openDirectory'] });
     return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
@@ -319,10 +334,20 @@ function ensureDeno() {
 /** Which JavaScript runtime to lend yt-dlp for this link. */
 // Set when Deno couldn't unlock YouTube's full-quality streams this session.
 let denoFailed = false;
+// Bandcamp (and any site that answers with a "client challenge" page) lets
+// yt-dlp in when it presents itself like Firefox. Chrome's look gets blocked.
+const impersonateHosts = new Set();
+function impersonateFor(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return /(^|\.)bandcamp\.com$/.test(h) || impersonateHosts.has(h) ? ['--impersonate', 'firefox'] : [];
+  } catch { return []; }
+}
 async function jsRuntimeFor(url) {
   let yt = false;
   try { yt = isYouTube(new URL(url)); } catch { /* not a URL */ }
-  if (!yt || denoFailed) return NODE_RUNTIME; // other sites don't need it
+  if (!yt) return [...NODE_RUNTIME, ...impersonateFor(url)]; // other sites don't need Deno
+  if (denoFailed) return NODE_RUNTIME;
   try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
 }
 function ytEnv(bin) {
@@ -492,11 +517,65 @@ async function extractYouTube(bin, url) {
   const master = hlsFmts.find((f) => f.manifest_url)?.manifest_url;
   const hls = hlsMuxed || (master ? { url: master, http_headers: hlsFmts[0].http_headers } : null);
   rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
-  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl };
-  if (hls) return { title, live, url: hls.url, safeUrl };
+  const subs = live ? [] : youTubeSubs(json);
+  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl, subs };
+  if (hls) return { title, live, url: hls.url, safeUrl, subs };
   const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
   if (muxed) return { title, live, url: muxed.url };
   throw new Error('YouTube gave no playable stream for this video');
+}
+
+// ---------------------------------------------------------------- Captions (YouTube)
+// Captions people uploaded, plus YouTube's automatic ones in the video's own
+// language only (not the dozens of machine translations).
+const subUrls = new Set();
+function youTubeSubs(json) {
+  const vtt = (arr) => (arr || []).find((x) => x.ext === 'vtt' && x.url);
+  const out = [];
+  for (const [lang, arr] of Object.entries(json.subtitles || {})) {
+    if (/live_chat/i.test(lang)) continue;
+    const f = vtt(arr);
+    if (f) out.push({ lang, title: f.name || '', url: f.url });
+  }
+  const auto = json.automatic_captions || {};
+  const origKey = Object.keys(auto).find((k) => /-orig$/.test(k)) || (json.language && auto[json.language] ? json.language : null);
+  if (origKey) {
+    const f = vtt(auto[origKey]);
+    if (f) out.push({ lang: origKey.replace(/-orig$/, ''), title: '', url: f.url, auto: true });
+  }
+  const list = out.slice(0, 40);
+  for (const s of list) subUrls.add(s.url);
+  if (subUrls.size > 400) subUrls.clear(); // old links expire anyway
+  for (const s of list) subUrls.add(s.url);
+  return list;
+}
+
+// ---------------------------------------------------------------- Playlists
+/** Is this a playlist link? Returns the list's own address (and where to start). */
+function playlistOf(u) {
+  if (isYouTube(u)) {
+    const list = u.searchParams.get('list');
+    // Mixes (RD…) never end; Liked / Watch later need signing in.
+    if (!list || /^(RD|UL|LL|WL)/.test(list)) return null;
+    return { url: `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}`, startId: u.searchParams.get('v') || null };
+  }
+  if (/\/sets\/|\/album\/|\/playlists?\b/i.test(u.pathname)) return { url: u.href, startId: null };
+  return null;
+}
+async function listPlaylist(bin, pl) {
+  const json = JSON.parse(await run(bin, ['--flat-playlist', '--no-warnings', ...impersonateFor(pl.url), '--playlist-end', '500', '-J', pl.url], 120000));
+  if (!Array.isArray(json.entries)) return null;
+  let entries = json.entries.filter((e) => e && !/^\[(private|deleted)/i.test(e.title || '')).map((e) => {
+    let link = e.url || e.webpage_url || '';
+    if (!/^https?:/i.test(link) && e.id && /youtube/i.test(e.ie_key || json.extractor || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
+    return { id: e.id || '', title: e.title || '', url: link };
+  }).filter((e) => /^https?:/i.test(e.url));
+  if (pl.startId) {
+    const i = entries.findIndex((e) => e.id === pl.startId);
+    if (i > 0) entries = entries.slice(i);
+  }
+  if (entries.length < 2) return null;
+  return { title: json.title || 'Playlist', entries: entries.map(({ title, url }) => ({ title, url })) };
 }
 
 async function extract(bin, url) {
@@ -527,9 +606,23 @@ async function resolveUrl(url) {
       return { ok: true, url: u.href, title: decodeURIComponent(u.pathname.split('/').pop() || u.host), live: false };
     }
     const bin = await ensureYtDlp();
+    // Playlists (and albums/sets on other sites): hand back the list; each
+    // entry is looked up when its turn comes.
+    const pl = playlistOf(u);
+    if (pl) {
+      try {
+        const list = await listPlaylist(bin, pl);
+        if (list) return { ok: true, playlist: true, ...list };
+      } catch { /* not a list after all: play it as one link */ }
+    }
     try {
       return { ok: true, ...(await extract(bin, u.href)) };
     } catch (first) {
+      // Blocked by a bot check: try again looking like Firefox.
+      if (/client challenge/i.test(first.message) && !impersonateHosts.has(u.hostname.toLowerCase())) {
+        impersonateHosts.add(u.hostname.toLowerCase());
+        try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* fall through */ }
+      }
       // Sites change often; a fresh yt-dlp usually fixes it.
       try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
       try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { throw first; }
@@ -727,10 +820,26 @@ async function probeMedia(sender, file) {
       }
       audioTracks.push({ lang: m[1] && m[1] !== 'und' ? m[1] : '', title });
     });
+    // Subtitles inside the file. Only text ones can be shown (not picture-based PGS/DVD subs).
+    const subTracks = [];
+    let subN = 0;
+    lines.forEach((l, i) => {
+      const m = /Stream #\d+:\d+(?:\[\w+\])?(?:\((\w+)\))?: Subtitle: (\w+)/.exec(l);
+      if (!m) return;
+      const index = subN++;
+      if (!/^(subrip|srt|ass|ssa|webvtt|mov_text|text)$/i.test(m[2])) return;
+      let title = '';
+      for (let j = i + 1; j < lines.length && !/Stream #/.test(lines[j]); j++) {
+        const tm = /^\s+title\s*:\s*(.+)$/.exec(lines[j]);
+        if (tm) { title = tm[1].trim(); break; }
+      }
+      subTracks.push({ index, lang: m[1] && m[1] !== 'und' ? m[1] : '', title, forced: /\(forced\)/.test(l) });
+    });
     const res = {
       ok: true,
       duration,
       audioTracks,
+      subTracks,
       hasVideo: !!videoLine,
       hasAudio: !!audioLine,
       // H.264 in 8-bit 4:2:0 can be passed through as-is (fast); anything else is re-encoded.
@@ -784,6 +893,144 @@ async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
     send('sound-end', e.message || String(e));
   }
 }
+// ---------------------------------------------------------------- Subtitles
+const SUB_EXT = /\.(srt|vtt|ass|ssa)$/i;
+/** Subtitle files next to a video: Movie.srt, Movie.en.srt, Subs/English.srt… */
+function findSubs(file) {
+  try {
+    if (typeof file !== 'string' || !fs.existsSync(file)) return [];
+    const dir = path.dirname(file);
+    const base = path.basename(file, path.extname(file)).toLowerCase();
+    const out = [];
+    for (const name of fs.readdirSync(dir)) {
+      if (!SUB_EXT.test(name)) continue;
+      const stem = name.replace(SUB_EXT, '');
+      const low = stem.toLowerCase();
+      if (low !== base && !low.startsWith(`${base}.`)) continue;
+      out.push({ file: path.join(dir, name), tag: stem.slice(base.length + 1) });
+    }
+    // A "Subs" folder beside the video (common for downloaded films).
+    for (const sub of ['Subs', 'Subtitles', 'subs', 'subtitles']) {
+      const d = path.join(dir, sub);
+      if (!fs.existsSync(d) || !fs.statSync(d).isDirectory()) continue;
+      const inner = path.join(d, path.basename(file, path.extname(file)));
+      const where = fs.existsSync(inner) && fs.statSync(inner).isDirectory() ? inner : d;
+      for (const name of fs.readdirSync(where).slice(0, 60)) {
+        if (SUB_EXT.test(name)) out.push({ file: path.join(where, name), tag: name.replace(SUB_EXT, '').replace(/^\d+_/, '') });
+      }
+      break;
+    }
+    return out.slice(0, 40);
+  } catch { return []; }
+}
+/** Text from bytes in UTF-8, UTF-16 or (older files) Windows-1252. */
+function decodeText(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+/** Run FFmpeg and return what it writes (as text). */
+async function ffmpegText(sender, args) {
+  const ff = (await ensureFfmpeg((text) => { if (!sender.isDestroyed()) sender.send('sound-status', 0, text); })) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
+  return new Promise((resolve, reject) => {
+    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true });
+    const chunks = [];
+    let size = 0, err = '';
+    const timer = setTimeout(() => p.kill(), 180000);
+    p.stdout.on('data', (c) => { size += c.length; if (size < 30e6) chunks.push(c); });
+    p.stderr.on('data', (d) => { err = (err + d).slice(-500); });
+    p.on('error', (e) => { clearTimeout(timer); reject(e); });
+    p.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(decodeText(Buffer.concat(chunks)));
+      else reject(new Error(err.trim().split('\n').pop() || "Couldn't read these subtitles"));
+    });
+  });
+}
+async function readSubs(sender, src) {
+  try {
+    if (!src || typeof src !== 'object') throw new Error('Nothing to read');
+    if (src.kind === 'url') {
+      if (!subUrls.has(src.url)) throw new Error('Unknown caption link');
+      const r = await net.fetch(src.url);
+      if (!r.ok) throw new Error(`The site said ${r.status}`);
+      return { ok: true, text: await r.text() };
+    }
+    if (typeof src.file !== 'string' || !fs.existsSync(src.file)) throw new Error('File not found');
+    if (src.kind === 'file') {
+      if (!SUB_EXT.test(src.file)) throw new Error('Not a subtitle file');
+      if (fs.statSync(src.file).size > 20e6) throw new Error('Subtitle file is too big');
+      if (/\.(srt|vtt)$/i.test(src.file)) return { ok: true, text: decodeText(fs.readFileSync(src.file)) };
+      return { ok: true, text: await ffmpegText(sender, ['-i', src.file, '-f', 'srt', 'pipe:1']) };
+    }
+    if (src.kind === 'embedded') {
+      const n = Number.isInteger(src.index) && src.index >= 0 && src.index < 100 ? src.index : 0;
+      return { ok: true, text: await ffmpegText(sender, ['-i', src.file, '-map', `0:s:${n}`, '-f', 'srt', 'pipe:1']) };
+    }
+    throw new Error('Unknown subtitle source');
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+// ---------------------------------------------------------------- Snapshots
+/** Save a PNG to Pictures\Driftwave, named after what's playing. */
+function saveSnapshot(png, title) {
+  try {
+    const buf = Buffer.from(png instanceof ArrayBuffer ? new Uint8Array(png) : png);
+    if (buf.length < 8 || buf.length > 200e6 || buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a picture');
+    const dir = path.join(app.getPath('pictures'), 'Driftwave');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = String(title || 'Driftwave').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Driftwave';
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}`;
+    let file = path.join(dir, `${name} ${stamp}.png`);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${name} ${stamp} (${i}).png`);
+    fs.writeFileSync(file, buf);
+    return { ok: true, file };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+// ---------------------------------------------------------------- Mini player
+// A small window that floats on top of everything; back to normal restores
+// the old size and place. The mini window remembers where you left it.
+let mini = false;
+let normalBounds = null;
+function onScreen(b) {
+  if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return false;
+  const wa = screen.getDisplayMatching(b).workArea;
+  return b.x + 60 < wa.x + wa.width && b.x + b.width - 60 > wa.x && b.y >= wa.y - 10 && b.y + 40 < wa.y + wa.height;
+}
+function setMini(on) {
+  if (!win || on === mini) return mini;
+  mini = on;
+  if (on) {
+    normalBounds = { bounds: win.getNormalBounds(), max: win.isMaximized() };
+    if (win.isMaximized()) win.unmaximize();
+    win.setMinimumSize(260, 170);
+    let b = loadConfig().miniBounds;
+    if (!onScreen(b)) {
+      const wa = screen.getDisplayMatching(win.getBounds()).workArea;
+      b = { width: 420, height: 270, x: wa.x + wa.width - 420 - 24, y: wa.y + wa.height - 270 - 24 };
+    }
+    win.setBounds(b);
+    win.setAlwaysOnTop(true, 'floating');
+  } else {
+    try { saveConfig({ miniBounds: win.getBounds() }); } catch { /* ignore */ }
+    win.setAlwaysOnTop(false);
+    win.setMinimumSize(520, 380);
+    if (normalBounds) {
+      win.setBounds(normalBounds.bounds);
+      if (normalBounds.max) win.maximize();
+    }
+    normalBounds = null;
+  }
+  return mini;
+}
+
 function soundStop(id) {
   const p = soundJobs.get(id);
   if (p) { p.kill(); soundJobs.delete(id); }

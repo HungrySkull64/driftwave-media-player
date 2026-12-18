@@ -37,6 +37,14 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Length, picture and sound of any file, read with FFmpeg. */
   probeMedia: (file) => ipcRenderer.invoke('probe-media', file),
   soundStop: (id) => ipcRenderer.send('sound-stop', id),
+  /** Subtitle files beside a video, and reading any subtitle source as text. */
+  findSubs: (file) => ipcRenderer.invoke('find-subs', file),
+  readSubs: (src) => ipcRenderer.invoke('read-subs', src),
+  /** Snapshots: save a PNG, or capture part of the window (for Milkdrop / protected video). */
+  saveSnapshot: (png, title) => ipcRenderer.invoke('save-snapshot', png, title),
+  captureSnapshot: (rect, title) => ipcRenderer.invoke('capture-snapshot', rect, title),
+  /** Mini player: small, always on top. */
+  setMini: (on) => ipcRenderer.invoke('set-mini', on),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),
   onSound: (cb) => {
     ipcRenderer.on('sound-data', (_e, id, chunk) => cb('data', id, chunk));

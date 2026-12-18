@@ -73,6 +73,44 @@ function applyEq(name) {
   preamp.gain.setTargetAtTime(Math.pow(10, (-boost * 0.7) / 20), t, 0.05);
 }
 let analyser = null;
+let meter = null, meterBuf = null, levelGain = null, limiter = null;
+
+// ---------- Volume levelling ----------
+// Listens to how loud things are (over a few seconds) and gently turns quiet
+// songs up and loud ones down. Off = the sound passes through untouched.
+let levelOn = localStorage.getItem('level') !== 'off';
+let levelDb = null;   // smoothed loudness (dB)
+let levelFast = 0;    // quick catch-up ticks after a track change
+const LEVEL_TARGET = -16;
+function routeLevel() {
+  if (!ctx) return;
+  const last = eqFilters[eqFilters.length - 1];
+  last.disconnect();
+  last.connect(meter);
+  last.connect(levelOn ? levelGain : analyser);
+  if (!levelOn) { levelGain.gain.value = 1; levelDb = null; }
+}
+function levelTick() {
+  if (!ctx || !levelOn || audio.paused || current === -1) return;
+  meter.getFloatTimeDomainData(meterBuf);
+  let sum = 0;
+  for (let i = 0; i < meterBuf.length; i++) sum += meterBuf[i] * meterBuf[i];
+  const db = 10 * Math.log10(sum / meterBuf.length + 1e-12);
+  if (db < -48) return; // silence or a quiet break: hold steady
+  const k = levelFast > 0 ? 0.12 : 0.025;
+  if (levelFast > 0) levelFast--;
+  levelDb = levelDb == null ? db : levelDb + (db - levelDb) * k;
+  const want = Math.max(-10, Math.min(10, LEVEL_TARGET - levelDb));
+  levelGain.gain.setTargetAtTime(Math.pow(10, want / 20), ctx.currentTime, levelFast > 0 ? 0.4 : 1.5);
+}
+setInterval(levelTick, 100);
+function setLevel(on) {
+  levelOn = on;
+  localStorage.setItem('level', on ? 'on' : 'off');
+  routeLevel();
+  renderSeg($('levelSeg'), on ? 'on' : 'off');
+}
+
 function ensureAudioGraph() {
   if (ctx) return;
   ctx = new AudioContext();
@@ -92,7 +130,20 @@ function ensureAudioGraph() {
   eqFilters.reduce((a, b) => (a.connect(b), b));
   preamp = ctx.createGain();
   preamp.connect(eqFilters[0]);
-  eqFilters[eqFilters.length - 1].connect(analyser);
+  // Volume levelling: a slow automatic gain, with a limiter to catch peaks.
+  meter = ctx.createAnalyser();
+  meter.fftSize = 2048;
+  meterBuf = new Float32Array(meter.fftSize);
+  levelGain = ctx.createGain();
+  limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -2;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.15;
+  levelGain.connect(limiter);
+  limiter.connect(analyser);
+  routeLevel();
   for (const d of decks) {
     d.gain = ctx.createGain();
     d.gain.gain.value = d === active ? 1 : 0;
@@ -535,7 +586,7 @@ function advance(secs) {
 
 // Watch for the end of the song. Checked often (and also while minimized).
 function checkTransition() {
-  if (current < 0 || fadeTimer || audio.paused || seeking) return;
+  if (current < 0 || fadeTimer || audio.paused || seeking || sleepMode === 'song') return;
   const t = tracks[current];
   const nextT = tracks[current + 1];
   if (!blendable(t) || !blendable(nextT)) return;
@@ -661,6 +712,10 @@ function stopAll() {
   if (active.gain) setGain(active, 1);
   current = -1;
   setVideoMode(false);
+  snapBtn.classList.add('hidden');
+  subsCues = null;
+  showSubText('');
+  subsRow.classList.add('hidden');
   updateNowPlaying();
   updatePlayButton();
   els.empty.classList.remove('hidden');
@@ -691,9 +746,13 @@ function renderQueue() {
 // ---------- Playback ----------
 function playIndex(i, autoplay = true) {
   if (i < 0 || i >= tracks.length) return;
+  const t = tracks[i];
+  // Playlist entries (and links resolved hours ago, whose streams have expired)
+  // are looked up first.
+  if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && Date.now() - t.resolvedAt > LINK_TTL) t.pending = true;
+  if (t.pending) return playPending(i, autoplay);
   ensureAudioGraph();
   cancelFade();
-  const t = tracks[i];
   applyResume(t);
   const o = other();
   if (o.track === t) {
@@ -713,6 +772,14 @@ function playIndex(i, autoplay = true) {
 
 function onTrackChanged() {
   updateDownloadButton();
+  const t = tracks[current];
+  snapBtn.classList.toggle('hidden', !t);
+  subsCues = null;
+  showSubText('');
+  refreshSubsUi();
+  if (t) { if (t.subsList) { if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); } else prepareSubs(t); }
+  levelFast = 15;
+  prefetchNext();
   if (autoVis === 'song' && current > 0) randomVis();
   else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
@@ -858,6 +925,7 @@ for (const d of decks) {
   el.addEventListener('ended', (e) => {
     if (!isActive(e)) return;
     forgetResume(tracks[current]);
+    if (sleepMode === 'song') { setSleep('off', true); updatePlayButton(); showToast('Sleep timer: stopped', 3000); return; }
     if (current < tracks.length - 1) playIndex(current + 1);
     else updatePlayButton();
   });
@@ -1112,6 +1180,8 @@ $('resumeClear').addEventListener('click', () => {
   showToast('Saved spots cleared');
 });
 resumeStore(resumeLoad()); // drop anything older than 7 days right away
+$('levelSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setLevel(b.dataset.v === 'on'); });
+renderSeg($('levelSeg'), levelOn ? 'on' : 'off');
 
 // Clicking a video: pause/play (optional). The click waits a moment so a
 // double-click (fullscreen) never pauses and restarts the video.
@@ -1176,6 +1246,9 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();
   else if (k.toLowerCase() === 'i') showNowCard(4000);
+  else if (k.toLowerCase() === 's' && !e.ctrlKey) takeSnapshot();
+  else if (k.toLowerCase() === 'p' && !e.ctrlKey) toggleMini();
+  else if (k.toLowerCase() === 'c' && !e.ctrlKey) toggleSubs();
   else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }
@@ -1183,6 +1256,302 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
   else if (k === 'Escape' && !els.settings.classList.contains('hidden')) els.settings.classList.add('hidden');
 });
+
+// ---------- Subtitles ----------
+// Sources, in order: subtitle files beside the video (Movie.srt, Movie.en.srt,
+// a Subs folder), text subtitles inside the file (MKV/MP4), and YouTube
+// captions. Files beside the video show up on their own, like VLC; once you
+// pick a language, videos with that language get it automatically.
+const subsEl = $('subs'), subsRow = $('subsRow'), subsSel = $('subsSel');
+let subsPref = localStorage.getItem('subsPref') || 'auto'; // 'off' | 'auto' | a language name
+let subsCues = null;    // cues being shown, sorted by start
+let subsShown = null;   // the text on screen right now
+const sameLang = (a, b) => !!a && !!b && langName(a).toLowerCase() === langName(b).toLowerCase();
+
+function parseTime(x) {
+  const m = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/.exec(x);
+  return m ? (+(m[1] || 0)) * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, '0') / 1000 : NaN;
+}
+/** SRT and WebVTT into [{start, end, text}]. */
+function parseSubs(text) {
+  const cues = [];
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n{2,}/);
+  for (const b of blocks) {
+    const lines = b.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, z] = lines[i].split('-->');
+    const start = parseTime(a), end = parseTime(z);
+    if (!isFinite(start) || !isFinite(end) || end - start < 0.05) continue; // YouTube's 10 ms filler cues
+    const body = lines.slice(i + 1).join('\n')
+      .replace(/<\d{1,2}:\d{2}[^>]*>/g, '')      // word timings in automatic captions
+      .replace(/<[^>]+>/g, '')                  // <i>, <font>, <c> …
+      .replace(/\{\\[^}]*\}/g, '')              // {\an8} styling
+      .replace(/\\N/gi, '\n')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+    if (body) cues.push({ start, end, text: body });
+  }
+  return cues.sort((x, y) => x.start - y.start);
+}
+
+/** Work out which subtitles a track has (once). */
+async function prepareSubs(t) {
+  if (!t || t.subsList) return;
+  t.subsList = [];
+  const list = [];
+  if (t.path && VIDEO_EXT.test(t.filename || '') && window.driftwave?.findSubs) {
+    const [files, probe] = await Promise.all([
+      window.driftwave.findSubs(t.path).catch(() => []),
+      window.driftwave.probeMedia ? window.driftwave.probeMedia(t.path).catch(() => null) : null,
+    ]);
+    for (const f of files || []) {
+      const tag = f.tag || '';
+      const lang = tag.split('.')[0] || '';
+      const named = lang && langName(lang) !== lang ? langName(lang) : lang;
+      const extra = tag.split('.').slice(1).join(' ');
+      list.push({ kind: 'file', file: f.file, lang, side: true, label: [named || 'Subtitles', extra].filter(Boolean).join(' · ') + ' (file)' });
+    }
+    for (const st of probe?.subTracks || []) {
+      list.push({ kind: 'embedded', file: t.path, index: st.index, lang: st.lang,
+        label: trackLabel(st.title, st.lang, st.index) + (st.forced ? ' · forced' : '') });
+    }
+  }
+  for (const c of t.subs || []) {
+    list.push({ kind: 'url', url: c.url, lang: c.lang, label: `${langName(c.lang) || c.lang}${c.title && !/^\s*$/.test(c.title) && langName(c.lang) !== c.title ? ` · ${c.title}` : ''}${c.auto ? ' (auto)' : ''}` });
+  }
+  t.subsList = list;
+  if (t.subIdx === undefined) {
+    let pick = -1;
+    if (subsPref !== 'off') {
+      if (subsPref !== 'auto') pick = list.findIndex((x) => sameLang(x.lang, subsPref) && !/forced/.test(x.label));
+      if (pick < 0) pick = list.findIndex((x) => x.side);
+    }
+    t.subIdx = pick;
+  }
+  if (tracks[current] === t) { refreshSubsUi(); if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); }
+}
+
+function refreshSubsUi() {
+  const t = tracks[current];
+  const list = t?.subsList || [];
+  subsRow.classList.toggle('hidden', !list.length);
+  if (!list.length) return;
+  const opts = [['-1', 'Off'], ...list.map((x, i) => [String(i), x.label])];
+  subsSel.replaceChildren(...opts.map(([v, txt]) => { const o = document.createElement('option'); o.value = v; o.textContent = txt; return o; }));
+  subsSel.value = String(t.subIdx ?? -1);
+}
+
+async function chooseSub(t, i, remember = true) {
+  t.subIdx = i;
+  if (remember) {
+    subsPref = i < 0 ? 'off' : (langName(t.subsList[i].lang) || 'auto');
+    localStorage.setItem('subsPref', subsPref);
+  }
+  if (tracks[current] === t) { subsCues = null; showSubText(''); refreshSubsUi(); }
+  if (i < 0) return;
+  const src = t.subsList[i];
+  if (!src.cues) {
+    if (remember) showToast('Loading subtitles…', 4000);
+    const { kind, file, index, url } = src;
+    const r = await window.driftwave.readSubs({ kind, file, index, url });
+    src.cues = r?.ok ? parseSubs(r.text) : [];
+    if (!r?.ok || !src.cues.length) {
+      src.cues = null;
+      if (tracks[current] === t && t.subIdx === i) showToast(`Couldn't load subtitles${r?.error ? `: ${r.error}` : ''}`, 3000);
+      return;
+    }
+    if (remember && tracks[current] === t && t.subIdx === i) showToast(`Subtitles: ${src.label}`);
+  }
+  if (tracks[current] === t && t.subIdx === i) subsCues = src.cues;
+}
+subsSel.addEventListener('change', () => { const t = tracks[current]; if (t) chooseSub(t, +subsSel.value); });
+
+/** C: subtitles on/off. */
+function toggleSubs() {
+  const t = tracks[current];
+  const list = t?.subsList || [];
+  if (!list.length) return showToast('No subtitles for this one');
+  if (t.subIdx >= 0) { chooseSub(t, -1); showToast('Subtitles off'); return; }
+  let i = subsPref !== 'off' && subsPref !== 'auto' ? list.findIndex((x) => sameLang(x.lang, subsPref)) : -1;
+  if (i < 0) i = Math.max(0, list.findIndex((x) => x.side));
+  chooseSub(t, i);
+}
+
+function showSubText(text) {
+  if (text === subsShown) return;
+  subsShown = text;
+  subsEl.replaceChildren(...(text ? text.split('\n').flatMap((line, k) => {
+    const sp = document.createElement('span');
+    sp.textContent = line;
+    return k ? [document.createElement('br'), sp] : [sp];
+  }) : []));
+  subsEl.classList.toggle('on', !!text);
+}
+/** Called every frame: show whichever cue matches the current moment. */
+function renderSubs() {
+  if (!subsCues || !isVideo) return showSubText('');
+  const now = audio.currentTime;
+  let lo = 0, hi = subsCues.length - 1, at = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (subsCues[mid].start <= now) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+  const on = [];
+  for (let k = at; k >= 0 && k > at - 8; k--) if (subsCues[k].end > now) on.unshift(subsCues[k].text);
+  showSubText(on.join('\n'));
+}
+
+// ---------- Sleep timer ----------
+// Fades out and stops after this song or after a while. Not remembered between runs.
+const sleepSeg = $('sleepSeg'), sleepLeft = $('sleepLeft');
+let sleepMode = 'off', sleepAt = 0, sleepTimer = null;
+function setSleep(v, quiet = false) {
+  clearTimeout(sleepTimer);
+  sleepTimer = null;
+  sleepMode = v;
+  sleepAt = +v > 0 ? Date.now() + v * 60000 : 0;
+  if (sleepAt) sleepTimer = setTimeout(fallAsleep, v * 60000);
+  renderSeg(sleepSeg, v);
+  showSleepLeft();
+  if (!quiet) showToast(v === 'off' ? 'Sleep timer off' : v === 'song' ? 'Stopping after this song' : `Stopping in ${v >= 60 ? `${v / 60} h` : `${v} min`}`);
+}
+function showSleepLeft() {
+  sleepLeft.textContent = sleepAt ? `· ${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000))} min left` : sleepMode === 'song' ? '· after this song' : '';
+}
+setInterval(showSleepLeft, 15000);
+function fallAsleep() {
+  setSleep('off', true);
+  if (audio.paused || !master) return;
+  // Fade out over 8 seconds, stop, then put the volume back for next time.
+  const g = master.gain, now = ctx.currentTime;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(0.0001, now + 8);
+  setTimeout(() => {
+    pause();
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(volume, ctx.currentTime + 0.05);
+    showToast('Sleep timer: stopped', 3000);
+  }, 8100);
+}
+sleepSeg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSleep(b.dataset.v); });
+renderSeg(sleepSeg, 'off');
+
+// ---------- Snapshot (S) ----------
+// Saves what's on screen as a PNG in Pictures\Driftwave: the video frame at
+// full resolution, or the visualizer as it looks right now.
+const snapBtn = $('snapBtn'), flash = $('flash');
+const toPng = (c) => new Promise((resolve) => { try { c.toBlob((b) => resolve(b), 'image/png'); } catch { resolve(null); } });
+let snapping = false;
+async function takeSnapshot() {
+  if (current === -1 || snapping || !window.driftwave?.saveSnapshot) return;
+  snapping = true;
+  const t = tracks[current];
+  const title = `${t.tags?.artist ? `${t.tags.artist} - ` : ''}${t.name}`;
+  try {
+    let blob = null;
+    if (isVideo) {
+      const v = companionFor && companion.videoWidth ? companion : audio;
+      if (v.videoWidth) {
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v, 0, 0);
+        blob = await toPng(c); // null if the site doesn't allow reading its picture
+      }
+    } else if (!VIS[visIndex].external) {
+      const c = document.createElement('canvas');
+      c.width = els.canvas.width; c.height = els.canvas.height;
+      const x = c.getContext('2d');
+      x.fillStyle = '#0b0b12';
+      x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(els.canvas, 0, 0);
+      blob = await toPng(c);
+    }
+    let r;
+    if (blob) r = await window.driftwave.saveSnapshot(await blob.arrayBuffer(), title);
+    else {
+      // Milkdrop, or video we can't read directly: capture that part of the window.
+      document.body.classList.add('snapping');
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const b = els.stage.getBoundingClientRect();
+      r = await window.driftwave.captureSnapshot({ x: b.left, y: b.top, width: b.width, height: b.height }, title);
+      document.body.classList.remove('snapping');
+    }
+    flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+    showToast(r?.ok ? 'Snapshot saved to Pictures › Driftwave' : `Couldn't save the snapshot${r?.error ? `: ${r.error}` : ''}`, 2200);
+  } finally {
+    document.body.classList.remove('snapping');
+    snapping = false;
+  }
+}
+snapBtn.addEventListener('click', takeSnapshot);
+
+// ---------- Mini player (P) ----------
+// A small window that stays on top; the controls appear when you move the mouse.
+const miniBtn = $('miniBtn');
+let miniOn = false;
+async function toggleMini() {
+  if (!window.driftwave?.setMini) return;
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  miniOn = await window.driftwave.setMini(!miniOn);
+  document.body.classList.toggle('mini', miniOn);
+  miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
+  els.settings.classList.add('hidden');
+  els.settingsBtn.classList.remove('active');
+  wake();
+  setTimeout(resizeCanvas, 60);
+}
+miniBtn.addEventListener('click', toggleMini);
+
+// ---------- Playlist links ----------
+// Each video in a playlist joins Up next straight away; its stream is only
+// looked up when it's about to play (stream links expire after a few hours).
+const LINK_TTL = 4 * 3600e3;
+function linkFields(res, link) {
+  return {
+    url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null,
+    stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0, subs: res.subs || [],
+    resolvedAt: Date.now(),
+  };
+}
+function resolveLater(t) {
+  if (!t.resolving) {
+    t.resolving = window.driftwave.resolveUrl(t.pageUrl).then((res) => {
+      t.resolving = null;
+      if (!res?.ok || res.playlist) { t.failed = res?.error || 'not a single video'; return false; }
+      Object.assign(t, linkFields(res, t.pageUrl), { pending: false, triedFallback: false, triedSafe: false, triedCache: false, retries: 0, playedOk: false });
+      if (res.title) { t.name = res.title; t.filename = res.title; }
+      delete t.subsList; delete t.subIdx;
+      renderQueue();
+      return true;
+    });
+  }
+  return t.resolving;
+}
+/** Play a playlist entry: look it up first, then start it. */
+function playPending(i, autoplay) {
+  const t = tracks[i];
+  ensureAudioGraph();
+  cancelFade();
+  decks.forEach(unloadDeck);
+  setCompanion(null);
+  current = i;
+  setVideoMode(false);
+  renderQueue();
+  updateNowPlaying();
+  updatePlayButton();
+  updateDownloadButton();
+  els.subtitle.textContent = 'Finding the stream…';
+  resolveLater(t).then((ok) => {
+    if (tracks[current] !== t) return;
+    if (ok) return playIndex(current, autoplay);
+    els.subtitle.textContent = `Can't play this one (${t.failed}), skipping…`;
+    setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2000);
+  });
+}
+/** While one plays, quietly look up the next playlist entry. */
+function prefetchNext() {
+  const n = tracks[current + 1];
+  if (n?.pending && !n.resolving) setTimeout(() => { if (tracks[current + 1] === n && n.pending) resolveLater(n); }, 4000);
+}
 
 // ---------- Media keys & the Windows media overlay ----------
 // Keyboard/headset media keys and the Windows volume flyout talk to this.
@@ -1275,11 +1644,11 @@ resizeCanvas();
 // If the graphics driver resets, the canvas comes back blank: start the visual fresh.
 els.canvas.addEventListener('contextrestored', () => VIS[visIndex].reset?.());
 
-function showToast(text) {
+function showToast(text, ms = 1400) {
   els.visName.textContent = text;
   els.visName.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.visName.classList.remove('show'), 1400);
+  toastTimer = setTimeout(() => els.visName.classList.remove('show'), ms);
 }
 
 function setVis(i) {
@@ -1411,6 +1780,7 @@ function frame(now) {
   const dt = (now - lastT) / 1000;
   lastT = now;
   const W = els.canvas.width, H = els.canvas.height;
+  renderSubs();
   const idle = !analyser || current === -1 || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) { g.clearRect(0, 0, W, H); return; }
@@ -1503,7 +1873,15 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
+  if (res.playlist) {
+    addTracks(res.entries.map((e, i) => ({
+      file: null, filename: e.title || `Track ${i + 1}`, name: e.title || `Track ${i + 1}`, url: null,
+      stream: true, pending: true, pageUrl: e.url,
+    })), true);
+    showToast(`Added ${res.entries.length} from “${res.title}”`, 2500);
+  } else {
+    addTracks([{ file: null, filename: res.title, name: res.title, ...linkFields(res, link) }], true);
+  }
   els.urlInput.value = '';
   closeUrlBox();
 });

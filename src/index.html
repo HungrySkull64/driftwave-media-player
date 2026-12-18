@@ -16,6 +16,8 @@
       <canvas id="viz"></canvas>
       <div id="visName"></div>
       <div id="qualBadge" hidden></div>
+      <div id="subs" aria-live="off"></div>
+      <div id="flash"></div>
       <div id="nowCard">
         <img id="nowArt" alt="" />
         <div class="meta">
@@ -66,8 +68,10 @@
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
         <button id="linkBtn" class="icon" title="Open a link (Ctrl+L)">🔗</button>
         <button id="dlBtn" class="icon hidden" title="Save this link"><span class="arrow">⬇</span></button>
+        <button id="snapBtn" class="icon hidden" title="Snapshot (S): saves the picture to Pictures\Driftwave">📷</button>
         <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
         <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
+        <button id="miniBtn" class="icon" title="Mini player, stays on top (P)">⧉</button>
         <button id="settingsBtn" class="icon" title="Settings">⚙</button>
         <button id="queueToggle" class="icon" title="Up next (Q)">☰</button>
         <button id="mute" class="icon" title="Mute (M)">🔊</button>
@@ -97,11 +101,28 @@
           <button data-v="smile">Punch</button>
         </div>
       </div>
+      <div class="row">
+        <span class="label">Level volume</span>
+        <div id="levelSeg" class="seg" title="Evens out loud and quiet songs and videos, so you don't have to keep reaching for the volume">
+          <button data-v="on">On</button>
+          <button data-v="off">Off</button>
+        </div>
+      </div>
       <div class="row" title="Playback speed (also &lt; and &gt; keys). Double-click to reset.">
         <span class="label">Speed</span>
         <div class="speed">
           <input id="speed" type="range" min="0" max="7" step="1" value="3" />
           <span id="speedVal">1×</span>
+        </div>
+      </div>
+      <div class="row">
+        <span class="label">Sleep <span id="sleepLeft" class="ver"></span></span>
+        <div id="sleepSeg" class="seg" title="Fades out and stops">
+          <button data-v="off">Off</button>
+          <button data-v="song">This song</button>
+          <button data-v="15">15m</button>
+          <button data-v="30">30m</button>
+          <button data-v="60">1h</button>
         </div>
       </div>
       <div id="langRow" class="row hidden" title="Shown when a link offers more than one sound track">
@@ -110,6 +131,10 @@
       </div>
 
       <div class="section">Video</div>
+      <div id="subsRow" class="row hidden" title="Subtitles (C turns them on and off)">
+        <span class="label">Subtitles</span>
+        <select id="subsSel"></select>
+      </div>
       <div class="row">
         <span class="label">Click to pause</span>
         <div id="clickPause" class="seg" title="Single-click a video to pause or play it. Double-click is always fullscreen.">

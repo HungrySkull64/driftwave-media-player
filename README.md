@@ -14,6 +14,8 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Gapless playback and crossfade**, 10-band **EQ presets** and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it.
+- **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
+- **Mini player** that stays on top, **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
 Grab the latest version from [Releases](https://github.com/blurp64/driftwave-media-player/releases):
@@ -44,6 +46,9 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | Ctrl+L | Open a link (experimental) |
 | V / Shift+V | Next / previous visualizer |
 | F or F11 | Fullscreen (or double-click the visuals) |
+| C | Subtitles on / off |
+| S | Snapshot (saved to Pictures\Driftwave) |
+| P | Mini player (small, stays on top) |
 
 Keyboard and headset media keys work, and Driftwave shows up in the Windows media overlay with title, artist and cover art.
 
@@ -52,13 +57,16 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 **Settings (⚙):**
 - **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.
 - **EQ:** Flat, Bass, Vocal, Treble or Punch.
+- **Level volume:** evens out loud and quiet songs and videos (on by default).
+- **Sleep:** fade out and stop after this song, or after 15 minutes, 30 minutes or an hour.
 - **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
 - **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.
+- **Subtitles:** pick a track, or Off. Files named like the video (`Movie.srt`, `Movie.en.srt`, or in a `Subs` folder) show up automatically; once you choose a language, later videos use it too.
 - **Visuals:** choose which visualizers are in rotation and auto-switch every song, every minute or every 5 minutes.
 
 ## Open a link (experimental)
-Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. 
+Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. **Playlist links** (YouTube playlists, SoundCloud sets, Bandcamp albums) add every track to Up next; each one is looked up when its turn comes. Sites with copy protection (Spotify, Netflix…) can't work. 
 
 While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
@@ -75,9 +83,9 @@ npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Med
 ```
 
 ## Roadmap
-Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language.
+Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.
 
-Maybe next: a small tray mini-player, more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/blurp64/driftwave-media-player/issues).
+Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/blurp64/driftwave-media-player/issues).
 
 ## License
 [MIT](LICENSE). See also [DISCLAIMER](DISCLAIMER.md) and [third-party notices](THIRD_PARTY_NOTICES.md).

@@ -216,3 +216,41 @@ body.video-mode #milkdrop { display: none; }
 #qualBadge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: qpulse 1.2s ease-in-out infinite; }
 #qualBadge.backup::before { background: var(--muted); animation: none; }
 @keyframes qpulse { 50% { opacity: .25; } }
+
+/* Subtitles: sit over the video, scale with the picture area. */
+#stage { container-type: size; }
+#subs { position: absolute; left: 6%; right: 6%; bottom: 6%; z-index: 3; text-align: center; pointer-events: none;
+  display: none; white-space: pre-line; line-height: 1.3; font-size: clamp(13px, min(4.2cqh, 3.4cqw), 40px); font-weight: 600;
+  color: #fff; text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 10px rgba(0, 0, 0, .8); }
+#subs span { background: rgba(11, 11, 18, .45); padding: 0 .3em; border-radius: 4px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+body.video-mode #subs.on { display: block; }
+body.fullscreen.awake #subs, body.mini.awake #subs { bottom: max(6%, 110px); transition: bottom .3s; }
+#subsSel { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 12px; padding: 4px 8px; max-width: 220px; outline: none; }
+#subsSel:focus { border-color: var(--accent); }
+
+/* Snapshot: a soft flash; overlays step aside while the picture is taken. */
+#snapBtn { font-size: 14px; filter: grayscale(1) brightness(1.6); }
+#snapBtn:hover { filter: none; }
+#flash { position: absolute; inset: 0; z-index: 6; background: #fff; opacity: 0; pointer-events: none; }
+#flash.go { animation: snapflash .45s ease-out; }
+@keyframes snapflash { 0% { opacity: .35; } 100% { opacity: 0; } }
+body.snapping #visName, body.snapping #nowCard, body.snapping #qualBadge, body.snapping #subs, body.snapping #flash { visibility: hidden; }
+
+/* Mini player: just the picture, controls float in on hover. */
+body.mini #app { grid-template-columns: 1fr; grid-template-areas: "stage" "stage"; }
+body.mini #queuePanel, body.mini #nowPlaying, body.mini #nowCard, body.mini #settings, body.mini #dlMenu { display: none !important; }
+body.mini #bar { position: fixed; left: 0; right: 0; bottom: 0; grid-template-columns: 1fr auto; gap: 8px; padding: 6px 10px;
+  background: rgba(19, 19, 29, .85); backdrop-filter: blur(8px); opacity: 0; transition: opacity .3s; }
+body.mini.awake #bar { opacity: 1; }
+body.mini #right > :not(#miniBtn):not(#mute) { display: none; }
+body.mini .controls { gap: 8px; }
+body.mini .icon { width: 28px; height: 28px; font-size: 13px; }
+body.mini .icon.big { width: 32px; height: 32px; font-size: 14px; }
+body.mini #transport { gap: 3px; }
+body.mini #visName { top: 8px; font-size: 11px; padding: 4px 10px; }
+body.mini #qualBadge { top: 8px; right: 8px; }
+body.mini .empty-logo { width: 56px; height: 56px; }
+body.mini .empty p, body.mini .empty-name { display: none; }
+#miniBtn { font-size: 16px; }
+body.mini #miniBtn { color: var(--accent2); }
