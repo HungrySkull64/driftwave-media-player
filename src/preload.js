@@ -22,4 +22,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   downloadDir: () => ipcRenderer.invoke('download-dir'),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
+  /** Convert a video's sound (Dolby/DTS…) into something playable. */
+  fixAudio: (file, duration) => ipcRenderer.invoke('fix-audio', file, duration),
+  onFixAudioStatus: (cb) => ipcRenderer.on('fix-audio-status', (_e, msg) => cb(msg)),
 });

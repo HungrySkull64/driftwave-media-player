@@ -185,6 +185,40 @@ langSel.addEventListener('change', () => {
   if (active?.hls) active.hls.audioTrack = +langSel.value;
 });
 
+// ---------- Silent videos (Dolby/DTS sound) ----------
+// If a local video plays but no sound gets decoded, convert the sound once with
+// FFmpeg and play it alongside the original picture.
+function checkSilentVideo(el) {
+  const t = tracks[current];
+  if (!t || !t.path || t.soundFix || t.videoUrl || !window.driftwave?.fixAudio) return;
+  if (el.videoWidth === 0 || el.currentTime < 1 || el.webkitAudioDecodedByteCount !== 0) return;
+  t.soundFix = 'working';
+  els.subtitle.textContent = 'Converting sound…';
+  window.driftwave.fixAudio(t.path, el.duration).then((res) => {
+    if (!res?.ok) {
+      t.soundFix = 'failed';
+      if (tracks[current] === t) els.subtitle.textContent = res?.error || "Couldn't convert the sound";
+      return;
+    }
+    t.soundFix = 'done';
+    const original = t.url;
+    t.videoUrl = original;
+    t.url = res.url;
+    if (tracks[current] !== t) return;
+    const pos = audio.currentTime;
+    const wasPlaying = !audio.paused;
+    t.start = pos; t.startDone = false;
+    setCompanion(t);
+    loadDeck(active, t);
+    if (wasPlaying) audio.play().catch(() => {});
+    updateNowPlaying();
+  });
+}
+window.driftwave?.onFixAudioStatus((text) => {
+  const t = tracks[current];
+  if (t?.soundFix === 'working') els.subtitle.textContent = text;
+});
+
 // ---------- Companion video ----------
 // Some sites (YouTube) send picture and sound as separate streams. The deck
 // plays the sound (so the visualizer and controls work as usual) and this muted
@@ -548,6 +582,7 @@ for (const d of decks) {
   });
   el.addEventListener('timeupdate', (e) => {
     if (!isActive(e) || seeking) return;
+    checkSilentVideo(el);
     els.cur.textContent = fmt(el.currentTime);
     els.seek.value = isFinite(el.duration) && el.duration ? (el.currentTime / el.duration) * 1000 : 0;
     setFill(els.seek);
