@@ -226,7 +226,7 @@ async function extractYouTube(bin, url) {
   const direct = (f) => /^https?$/.test(f.protocol || '');
   if (live) {
     const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0));
-    if (hls[0]) return { title, live, url: hls[0].url };
+    if (hls[0]) { rememberStreamHeaders(hls[0].http_headers); return { title, live, url: hls[0].acodec && hls[0].acodec !== 'none' ? hls[0].url : (hls[0].manifest_url || hls[0].url) }; }
   }
   const score = (f) => (f.height || 0) * 10 + (/^avc1/.test(f.vcodec || '') ? 5 : /^vp0?9/.test(f.vcodec || '') ? 3 : 0) + (f.fps > 30 ? 1 : 0);
   const video = fmts.filter((f) => direct(f) && f.vcodec && f.vcodec !== 'none' && (!f.acodec || f.acodec === 'none') && (f.height || 0) <= 1080)
@@ -235,8 +235,13 @@ async function extractYouTube(bin, url) {
     .sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
   // A ready-made HLS stream (picture + sound together) is the backup if the
   // separate streams refuse to play.
-  const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec && f.vcodec !== 'none' && (f.height || 0) <= 1080)
+  // YouTube's HLS variants are often picture-only; the master playlist
+  // (manifest_url) carries the sound track too, and hls.js picks both.
+  const hlsFmts = fmts.filter((f) => /m3u8/.test(f.protocol || ''));
+  const hlsMuxed = hlsFmts.filter((f) => f.vcodec && f.vcodec !== 'none' && f.acodec && f.acodec !== 'none' && (f.height || 0) <= 1080)
     .sort((a, b) => score(b) - score(a))[0];
+  const master = hlsFmts.find((f) => f.manifest_url)?.manifest_url;
+  const hls = hlsMuxed || (master ? { url: master, http_headers: hlsFmts[0].http_headers } : null);
   rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
   if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null };
   if (hls) return { title, live, url: hls.url };
