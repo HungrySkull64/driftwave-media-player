@@ -108,6 +108,15 @@
         <select id="langSel"></select>
       </div>
 
+      <div class="section">Video</div>
+      <div class="row">
+        <span class="label">Click to pause</span>
+        <div id="clickPause" class="seg" title="Single-click a video to pause or play it. Double-click is always fullscreen.">
+          <button data-v="on">On</button>
+          <button data-v="off">Off</button>
+        </div>
+      </div>
+
       <div class="section">Visuals</div>
       <div class="row">
         <span class="label">Auto-switch</span>
@@ -126,7 +135,8 @@
 
     <div id="dlMenu" class="hidden">
       <button data-mode="video" class="dl-opt">Save video</button>
-      <button data-mode="audio" class="dl-opt">Save audio only</button>
+      <button data-mode="audio" class="dl-opt" title="Best quality, no conversion">Save audio (M4A)</button>
+      <button data-mode="mp3" class="dl-opt" title="Plays everywhere. Converted with FFmpeg">Save audio (MP3)</button>
       <div class="dl-dir"><span id="dlDir"></span> <button id="dlChange" class="link">change</button></div>
       <div id="dlStatus"></div>
       <div class="hint">Only save things you have the right to. <a id="dlTerms" href="#">Why?</a></div>

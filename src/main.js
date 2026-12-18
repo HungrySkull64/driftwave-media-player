@@ -80,6 +80,7 @@ if (!app.requestSingleInstanceLock()) {
     return getDownloadDir();
   });
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
+  ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
   ipcMain.on('sound-start', (e, id, file, pos) => soundStart(e.sender, id, file, pos));
   ipcMain.on('sound-stop', (_e, id) => soundStop(id));
   ipcMain.on('sound-flow', (_e, id, go) => soundFlow(id, go));
@@ -503,7 +504,12 @@ async function downloadLink(sender, pageUrl, mode) {
     const onProgress = (pct) => send({ state: 'progress', pct });
     send({ state: 'progress', pct: 0 });
     let file;
-    if (mode === 'audio') {
+    if (mode === 'mp3') {
+      // MP3 plays everywhere; converting to it needs FFmpeg.
+      const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
+      const extra = ff ? ['--ffmpeg-location', ff] : [];
+      file = await ytDownload(bin, [...common, ...extra, '-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', u.href], onProgress);
+    } else if (mode === 'audio') {
       file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress);
     } else {
       try {

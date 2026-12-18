@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
   /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
+  hasSound: (file) => ipcRenderer.invoke('has-sound', file),
   soundStart: (id, file, pos) => ipcRenderer.send('sound-start', id, file, pos),
   soundStop: (id) => ipcRenderer.send('sound-stop', id),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),

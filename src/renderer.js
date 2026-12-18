@@ -205,14 +205,19 @@ function checkSilentVideo(el) {
   const t = tracks[current];
   if (!t || !t.path || t.soundFix || t.videoUrl || !window.driftwave?.soundStart || !window.MediaSource) return;
   if (el.videoWidth === 0 || el.currentTime < 0.6 || el.webkitAudioDecodedByteCount !== 0) return;
-  t.soundFix = 'live';
-  t.videoUrl = t.url;
-  t.soundDuration = el.duration;
-  const pos = el.currentTime;
-  const wasPlaying = !el.paused;
-  setCompanion(t);
-  loadDeck(active, t, pos);
-  if (wasPlaying) audio.play().catch(() => {});
+  t.soundFix = 'checking';
+  window.driftwave.hasSound(t.path).then((yes) => {
+    if (!yes) { t.soundFix = 'none'; return; } // a video with no sound at all
+    if (tracks[current] !== t || audio !== el) { t.soundFix = null; return; }
+    t.soundFix = 'live';
+    t.videoUrl = t.url;
+    t.soundDuration = el.duration;
+    const pos = el.currentTime;
+    const wasPlaying = !el.paused;
+    setCompanion(t);
+    loadDeck(active, t, pos);
+    if (wasPlaying) audio.play().catch(() => {});
+  });
 }
 
 /** Feed a deck from FFmpeg's live sound stream, starting at `pos` seconds. */
@@ -348,8 +353,8 @@ setInterval(syncCompanion, 250);
 companion.addEventListener('loadedmetadata', () => {
   if (companionFor) { setVideoMode(companion.videoWidth > 0); updateNowPlaying(); syncCompanion(); }
 });
-companion.addEventListener('dblclick', () => toggleFullscreen());
-companion.addEventListener('click', () => togglePlay());
+companion.addEventListener('dblclick', videoDblClick);
+companion.addEventListener('click', videoClick);
 
 // ---------- Crossfade / gapless ----------
 let fadeTimer = null;
@@ -572,6 +577,7 @@ function playIndex(i, autoplay = true) {
 function onTrackChanged() {
   updateDownloadButton();
   if (autoVis === 'song' && current > 0) randomVis();
+  else VIS[visIndex].reset?.(); // a fresh start for each song
   setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
   updateNowPlaying();
@@ -716,9 +722,9 @@ for (const d of decks) {
       : "Can't play this file, skipping…";
     setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
   });
-  el.addEventListener('dblclick', toggleFullscreen);
+  el.addEventListener('dblclick', videoDblClick);
   // Single click on a video plays/pauses it, like most players.
-  el.addEventListener('click', togglePlay);
+  el.addEventListener('click', videoClick);
 }
 
 /** Videos fill the stage; audio-only files get the visualizer. */
@@ -832,6 +838,29 @@ setSpeed(1);
 function renderSeg(seg, value) {
   for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(value));
 }
+
+// Clicking a video: pause/play (optional). The click waits a moment so a
+// double-click (fullscreen) never pauses and restarts the video.
+const clickPauseEl = $('clickPause');
+let clickPause = localStorage.getItem('clickPause') !== 'off';
+let clickTimer = null;
+function videoClick() {
+  if (!clickPause) return;
+  clearTimeout(clickTimer);
+  clickTimer = setTimeout(togglePlay, 250);
+}
+function videoDblClick() {
+  clearTimeout(clickTimer);
+  toggleFullscreen();
+}
+clickPauseEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  clickPause = b.dataset.v === 'on';
+  localStorage.setItem('clickPause', clickPause ? 'on' : 'off');
+  renderSeg(clickPauseEl, clickPause ? 'on' : 'off');
+});
+renderSeg(clickPauseEl, clickPause ? 'on' : 'off');
 els.eq.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -956,12 +985,20 @@ let toastTimer = null;
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const r = els.canvas.getBoundingClientRect();
+  // Hidden (e.g. while a video plays): keep the old size instead of shrinking to 1×1.
+  if (r.width < 2 || r.height < 2) return;
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (w === els.canvas.width && h === els.canvas.height) return;
   els.canvas.width = Math.max(1, Math.round(r.width * dpr));
   els.canvas.height = Math.max(1, Math.round(r.height * dpr));
   VIS[visIndex].reset?.();
 }
 window.addEventListener('resize', resizeCanvas);
+// Also catches the visuals coming back after a video, fullscreen, etc.
+new ResizeObserver(() => resizeCanvas()).observe(els.canvas);
 resizeCanvas();
+// If the graphics driver resets, the canvas comes back blank: start the visual fresh.
+els.canvas.addEventListener('contextrestored', () => VIS[visIndex].reset?.());
 
 function showToast(text) {
   els.visName.textContent = text;
@@ -1071,7 +1108,17 @@ function frame(now) {
   const W = els.canvas.width, H = els.canvas.height;
   if (!analyser || current === -1 || isVideo) { g.clearRect(0, 0, W, H); return; }
   const a = snapshot(analyser, now / 1000, dt);
-  VIS[visIndex].draw(g, W, H, a);
+  // Start every frame from a clean drawing state, and never let one bad frame
+  // freeze the visuals: reset the visualizer and carry on.
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
+  try {
+    VIS[visIndex].draw(g, W, H, a);
+  } catch (err) {
+    console.warn('Visualizer error, restarting it:', err);
+    VIS[visIndex].reset?.();
+  }
 }
 requestAnimationFrame(frame);
 

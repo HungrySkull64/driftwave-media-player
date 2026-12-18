@@ -26,7 +26,7 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
 - Video codecs: H.264, VP8/VP9 and AV1, plus H.265/HEVC where your graphics card supports it. AVI/WMV aren't supported yet.
 - Videos with Dolby or DTS sound (common in MKV files) play with sound too: like VLC, Driftwave decodes it live with FFmpeg as the video plays. FFmpeg is downloaded once, the first time it's needed (about 140 MB).
-- Click a video to pause it, double-click for fullscreen.
+- Click a video to pause it (you can turn this off in ⚙), double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.
 
 | Key | Action |
@@ -59,7 +59,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. 
 
-While a link is playing, a **⬇** button lets you save it (video, or audio only) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
+While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
 Fifteen modes, from Spectrum and Tunnel to Vortex, Kaleidoscope and Fireworks. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
