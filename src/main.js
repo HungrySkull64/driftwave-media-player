@@ -606,6 +606,9 @@ function getDownloadDir() {
 
 /** FFmpeg is only needed to join separate video + audio streams (e.g. YouTube). */
 async function ensureFfmpeg(onStatus) {
+  // The installer ships FFmpeg, so normally there's nothing to download.
+  const bundled = path.join(process.resourcesPath || '', 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (app.isPackaged && fs.existsSync(bundled)) return bundled;
   const dir = path.join(app.getPath('userData'), 'ffmpeg');
   const exe = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
   if (fs.existsSync(exe)) return exe;

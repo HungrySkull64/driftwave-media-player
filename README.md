@@ -25,7 +25,7 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
 - Anything the built-in engine can't open (AVI, WMV, DivX, WMA, AIFF…) is converted live with FFmpeg as it plays, seeking included.
-- Videos with Dolby or DTS sound (common in MKV files) play with sound too: like VLC, Driftwave decodes it live with FFmpeg as the video plays. FFmpeg is downloaded once, the first time it's needed (about 140 MB).
+- Videos with Dolby or DTS sound (common in MKV files) play with sound too: like VLC, Driftwave decodes it live with FFmpeg as the video plays. FFmpeg comes with the installer, so this works right away, offline too.
 - Click a video to pause it (you can turn this off in ⚙), double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.
 
@@ -60,7 +60,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. 
 
-While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
+While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
 Twenty modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula and Liquid, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.

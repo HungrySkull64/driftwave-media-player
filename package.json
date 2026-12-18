@@ -1,15 +1,16 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
   "repository": "github:blurp64/driftwave-media-player",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 blurp64\" --win32metadata.CompanyName=blurp64",
-    "dist:win": "electron-builder --win nsis --x64"
+    "ffmpeg": "node scripts/fetch-ffmpeg.js",
+    "package:win": "node scripts/fetch-ffmpeg.js && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 blurp64\" --win32metadata.CompanyName=blurp64 --extra-resource=build/ffmpeg",
+    "dist:win": "node scripts/fetch-ffmpeg.js && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
@@ -20,6 +21,12 @@
     "appId": "io.github.blurp64.driftwave",
     "copyright": "Copyright (c) 2026 blurp64",
     "productName": "Driftwave Media Player",
+    "extraResources": [
+      {
+        "from": "build/ffmpeg",
+        "to": "ffmpeg"
+      }
+    ],
     "directories": {
       "buildResources": "build",
       "output": "dist/installer"

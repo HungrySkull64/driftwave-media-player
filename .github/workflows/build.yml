@@ -21,8 +21,18 @@ jobs:
 
       - run: npm ci
 
-      - name: Build installer
+      - name: Build installer (includes FFmpeg)
         run: npm run dist:win
+
+      # FFmpeg is GPL: put its exact source next to the installer we publish.
+      - name: Fetch FFmpeg source
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          short=$(cat build/ffmpeg/COMMIT)
+          commit=$(curl -fsSL "https://api.github.com/repos/FFmpeg/FFmpeg/commits/$short" -H "Authorization: Bearer ${{ github.token }}" | python -c "import json,sys; print(json.load(sys.stdin)['sha'])" || echo "$short")
+          curl -fsSL -o "dist/installer/FFmpeg-source-$commit.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/$commit.tar.gz"
+          cp build/ffmpeg/SOURCE.txt dist/installer/FFmpeg-SOURCE.txt
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
@@ -34,4 +44,7 @@ jobs:
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/installer/*.exe
+          files: |
+            dist/installer/*.exe
+            dist/installer/FFmpeg-source-*.tar.gz
+            dist/installer/FFmpeg-SOURCE.txt
