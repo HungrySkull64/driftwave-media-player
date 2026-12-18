@@ -146,8 +146,11 @@
 
     <div id="dlMenu" class="hidden">
       <button data-mode="video" class="dl-opt">Save video</button>
-      <button data-mode="audio" class="dl-opt" title="Best quality, no conversion">Save audio (M4A)</button>
-      <button data-mode="mp3" class="dl-opt" title="Plays everywhere. Converted with FFmpeg">Save audio (MP3)</button>
+      <button id="dlAudio" class="dl-audio" aria-expanded="false">Save audio <span class="caret">▾</span></button>
+      <div id="dlAudioOpts" class="dl-sub hidden">
+        <button data-mode="mp3" class="dl-opt" title="Plays everywhere. Converted with FFmpeg">MP3</button>
+        <button data-mode="audio" class="dl-opt" title="Best quality, no conversion">M4A</button>
+      </div>
       <div class="dl-dir"><span id="dlDir"></span> <button id="dlChange" class="link">change</button></div>
       <div id="dlStatus"></div>
       <div class="hint">Only save things you have the right to. <a id="dlTerms" href="#">Why?</a></div>

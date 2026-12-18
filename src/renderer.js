@@ -1322,6 +1322,7 @@ function updateDownloadButton() {
 dl.btn.addEventListener('click', async (e) => {
   e.stopPropagation();
   dl.menu.classList.toggle('hidden');
+  if (!dl.menu.classList.contains('hidden')) showAudioOpts(false);
   if (!dl.menu.classList.contains('hidden')) dl.dir.textContent = `Saves to ${await window.driftwave.downloadDir()}`;
 });
 document.addEventListener('click', (e) => {
@@ -1335,6 +1336,13 @@ $('dlTerms').addEventListener('click', (e) => {
   dl.status.classList.remove('error');
   dl.status.textContent = "Many sites' terms don't allow downloading, and most music and video is copyrighted. Save your own content, public-domain or Creative Commons material, or things you otherwise have permission to keep.";
 });
+// "Save audio" opens a choice of MP3 (first) or M4A.
+const dlAudio = $('dlAudio'), dlAudioOpts = $('dlAudioOpts');
+function showAudioOpts(on) {
+  dlAudioOpts.classList.toggle('hidden', !on);
+  dlAudio.setAttribute('aria-expanded', String(on));
+}
+dlAudio.addEventListener('click', () => showAudioOpts(dlAudioOpts.classList.contains('hidden')));
 for (const b of dl.menu.querySelectorAll('.dl-opt')) {
   b.addEventListener('click', async () => {
     const t = tracks[current];
