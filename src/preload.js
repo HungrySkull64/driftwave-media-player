@@ -27,7 +27,9 @@ contextBridge.exposeInMainWorld('driftwave', {
   cacheLink: (url) => ipcRenderer.invoke('cache-link', url),
   onCacheStatus: (cb) => ipcRenderer.on('cache-status', (_e, text) => cb(text)),
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
-  soundStart: (id, file, pos) => ipcRenderer.send('sound-start', id, file, pos),
+  soundStart: (id, file, pos, mode) => ipcRenderer.send('sound-start', id, file, pos, mode),
+  /** Length, picture and sound of any file, read with FFmpeg. */
+  probeMedia: (file) => ipcRenderer.invoke('probe-media', file),
   soundStop: (id) => ipcRenderer.send('sound-stop', id),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),
   onSound: (cb) => {

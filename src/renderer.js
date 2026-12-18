@@ -18,8 +18,8 @@ const els = {
   eq: $('eq'), autoVis: $('autoVis'), visChips: $('visChips'), visAll: $('visAll'),
 };
 
-const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
-const VIDEO_EXT = /\.(webm|mp4|m4v|mov|mkv|ogv|avi|wmv|flv|mpg|mpeg|ts|3gp)$/i;
+const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv|avi|wmv|asf|flv|f4v|mpg|mpeg|mpe|vob|mts|m2ts|3gp|3g2|divx|wma|aif|aiff|ape|wv|mka|ac3|dts|amr|mpc|tta)$/i;
+const VIDEO_EXT = /\.(webm|mp4|m4v|mov|mkv|ogv|avi|wmv|asf|flv|f4v|mpg|mpeg|mpe|vob|ts|mts|m2ts|3gp|3g2|divx)$/i;
 
 // ---------- State ----------
 /**
@@ -220,6 +220,37 @@ function checkSilentVideo(el) {
   });
 }
 
+/**
+ * Files the engine can't open at all (AVI, WMV, FLV, WMA, AIFF…), or videos
+ * whose picture it can't decode: convert the whole thing live with FFmpeg.
+ * Returns true if a conversion was started.
+ */
+function tryConvert(t, el, pictureOnly = false) {
+  if (!t || !t.path || t.convertTried || t.stream || !window.driftwave?.probeMedia || !window.MediaSource) return false;
+  t.convertTried = true;
+  t.converting = true;
+  els.subtitle.textContent = 'Converting with FFmpeg…';
+  window.driftwave.probeMedia(t.path).then((p) => {
+    t.converting = false;
+    if (tracks[current] !== t) return;
+    if (pictureOnly && !p?.hasVideo) { els.subtitle.textContent = ''; updateNowPlaying(); return; } // just a sound file
+    if (!p?.ok || (!p.hasVideo && !p.hasAudio)) {
+      els.subtitle.textContent = `Can't play this file (${p?.error || 'unknown format'}), skipping…`;
+      setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2500);
+      return;
+    }
+    t.soundFix = 'live';
+    t.convert = p.hasVideo ? 'full' : 'audio';
+    t.convertAudio = p.hasAudio;
+    t.soundDuration = p.duration;
+    t.videoUrl = null;
+    setCompanion(null);
+    loadDeck(active, t, 0);
+    audio.play().catch(() => {});
+  });
+  return true;
+}
+
 /** Feed a deck from FFmpeg's live sound stream, starting at `pos` seconds. */
 function attachSound(d, t, pos) {
   const ms = new MediaSource();
@@ -229,7 +260,8 @@ function attachSound(d, t, pos) {
   ms.addEventListener('sourceopen', () => {
     if (d.sound !== s) return;
     if (isFinite(t.soundDuration)) ms.duration = t.soundDuration;
-    s.sb = ms.addSourceBuffer(SOUND_MIME);
+    const mime = t.convert === 'full' ? `video/mp4; codecs="avc1.640033${t.convertAudio ? ',mp4a.40.2' : ''}"` : SOUND_MIME;
+    try { s.sb = ms.addSourceBuffer(mime); } catch (e) { els.subtitle.textContent = `Can't convert: ${e.message}`; return; }
     s.sb.addEventListener('updateend', () => pumpSound(s));
     startSound(s, pos);
     if (pos > 0) d.el.currentTime = pos;
@@ -244,9 +276,11 @@ function startSound(s, pos) {
   s.queue = [];
   s.ended = false;
   s.paused = false;
-  s.offset = pos;
+  s.startPos = pos;
+  // Full conversions keep the file's own timing; sound-only streams start at 0.
+  s.offset = s.t.convert === 'full' ? 0 : pos;
   s.needOffset = true;
-  window.driftwave.soundStart(s.id, s.t.path, pos);
+  window.driftwave.soundStart(s.id, s.t.path, pos, s.t.convert === 'full' ? 'full' : 'audio');
 }
 function pumpSound(s) {
   if (!s.sb || s.sb.updating || s.d.sound !== s) return;
@@ -278,16 +312,17 @@ function bufferedAhead(el) {
 function flowSound(s) {
   if (s.d.sound !== s || !s.id) return;
   const ahead = bufferedAhead(s.d.el);
-  if (!s.paused && ahead > 90) { s.paused = true; window.driftwave.soundFlow(s.id, false); }
-  else if (s.paused && ahead < 45) { s.paused = false; window.driftwave.soundFlow(s.id, true); }
-  if (s.sb && !s.sb.updating && s.d.el.currentTime > 120 && s.d.el.buffered.length && s.d.el.buffered.start(0) < s.d.el.currentTime - 90) {
-    s.clearTo = s.d.el.currentTime - 60; pumpSound(s);
+  const [hi, lo] = s.t.convert === 'full' ? [40, 20] : [90, 45];
+  if (!s.paused && ahead > hi) { s.paused = true; window.driftwave.soundFlow(s.id, false); }
+  else if (s.paused && ahead < lo) { s.paused = false; window.driftwave.soundFlow(s.id, true); }
+  if (s.sb && !s.sb.updating && s.d.el.currentTime > 60 && s.d.el.buffered.length && s.d.el.buffered.start(0) < s.d.el.currentTime - 45) {
+    s.clearTo = s.d.el.currentTime - 30; pumpSound(s);
   }
 }
 function onSoundSeek(s) {
   if (s.d.sound !== s) return;
   const el = s.d.el;
-  if (!el.buffered.length && Math.abs(el.currentTime - s.offset) < 1) return; // already starting there
+  if (!el.buffered.length && Math.abs(el.currentTime - s.startPos) < 1) return; // already starting there
   const b = el.buffered;
   for (let i = 0; i < b.length; i++) if (el.currentTime >= b.start(i) && el.currentTime < b.end(i) - 1) return;
   s.clearTo = s.ms.duration || 1e9;
@@ -305,13 +340,19 @@ window.driftwave?.onCacheStatus?.((text) => {
 });
 window.driftwave?.onSound?.((kind, id, payload) => {
   const s = soundById.get(id);
-  if (!s) return;
+  if (!s) { if (kind === 'status' && tracks[current]?.converting) els.subtitle.textContent = payload; return; }
   if (kind === 'data') { s.queue.push(payload); pumpSound(s); }
   else if (kind === 'status') { if (s.d === active) els.subtitle.textContent = payload; }
   else if (kind === 'end') {
     soundById.delete(id);
     if (payload) {
       if (s.d === active) els.subtitle.textContent = payload;
+      if (s.t.convert === 'full') {
+        s.t.soundFix = 'failed';
+        detachSound(s.d);
+        if (s.d === active) setTimeout(() => { if (current < tracks.length - 1) next(); }, 2500);
+        return;
+      }
       // Couldn't decode: go back to the silent original so the picture still plays.
       s.t.soundFix = 'failed';
       s.t.url = s.t.videoUrl; s.t.videoUrl = null;
@@ -686,6 +727,8 @@ for (const d of decks) {
     els.dur.textContent = durText();
     setVideoMode(el.videoWidth > 0);
     updateNowPlaying();
+    // A video whose picture the engine can't decode (plays as sound only): convert it.
+    if (t && !t.stream && !t.soundFix && el.videoWidth === 0 && VIDEO_EXT.test(t.filename || '')) tryConvert(t, el, true);
   });
   el.addEventListener('timeupdate', (e) => {
     if (!isActive(e) || seeking) return;
@@ -718,6 +761,8 @@ for (const d of decks) {
       active.el.play().catch(() => {});
       return;
     }
+    // Local files the engine can't open: convert them live with FFmpeg.
+    if (tryConvert(t, el)) return;
     // Links that refuse to stream: fetch a copy with yt-dlp and play that.
     if (t?.stream && t.pageUrl && !t.live && !t.triedCache && /^https?:/i.test(t.pageUrl) && window.driftwave?.cacheLink) {
       t.triedCache = true;

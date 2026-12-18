@@ -1,7 +1,7 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "0.9.11",
+  "version": "0.10.0",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
@@ -117,6 +117,84 @@
         "ext": "webm",
         "name": "WebM video",
         "description": "WebM video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "avi",
+        "name": "AVI video",
+        "description": "AVI video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wmv",
+        "name": "Windows Media video",
+        "description": "Windows Media video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "flv",
+        "name": "Flash video",
+        "description": "Flash video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mpg",
+        "name": "MPEG video",
+        "description": "MPEG video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mpeg",
+        "name": "MPEG video",
+        "description": "MPEG video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m2ts",
+        "name": "Blu-ray video",
+        "description": "Blu-ray video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mts",
+        "name": "AVCHD video",
+        "description": "AVCHD video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "3gp",
+        "name": "3GP video",
+        "description": "3GP video",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wma",
+        "name": "Windows Media audio",
+        "description": "Windows Media audio",
+        "role": "Viewer"
+      },
+      {
+        "ext": "aiff",
+        "name": "AIFF audio",
+        "description": "AIFF audio",
+        "role": "Viewer"
+      },
+      {
+        "ext": "aif",
+        "name": "AIFF audio",
+        "description": "AIFF audio",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ape",
+        "name": "Monkey's Audio",
+        "description": "Monkey's Audio",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mka",
+        "name": "Matroska audio",
+        "description": "Matroska audio",
         "role": "Viewer"
       }
     ],

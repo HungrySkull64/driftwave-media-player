@@ -7,7 +7,7 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 <p align="center"><img src="docs/visualizers.png" width="720" alt="The fifteen visualizers"></p>
 
 ## Features
-- **Music and video:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM.
+- **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
 - **15 trippy visualizers** that move with the beat, with auto-switch and your own rotation.
 - **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
@@ -24,7 +24,7 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
-- Video codecs: H.264, VP8/VP9 and AV1, plus H.265/HEVC where your graphics card supports it. AVI/WMV aren't supported yet.
+- Anything the built-in engine can't open (AVI, WMV, DivX, WMA, AIFF…) is converted live with FFmpeg as it plays, seeking included.
 - Videos with Dolby or DTS sound (common in MKV files) play with sound too: like VLC, Driftwave decodes it live with FFmpeg as the video plays. FFmpeg is downloaded once, the first time it's needed (about 140 MB).
 - Click a video to pause it (you can turn this off in ⚙), double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.

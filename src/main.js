@@ -82,7 +82,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
   ipcMain.handle('cache-link', (e, url) => cacheLink(e.sender, url));
   ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
-  ipcMain.on('sound-start', (e, id, file, pos) => soundStart(e.sender, id, file, pos));
+  ipcMain.on('sound-start', (e, id, file, pos, mode) => soundStart(e.sender, id, file, pos, mode));
+  ipcMain.handle('probe-media', (e, file) => probeMedia(e.sender, file));
   ipcMain.on('sound-stop', (_e, id) => soundStop(id));
   ipcMain.on('sound-flow', (_e, id, go) => soundFlow(id, go));
   ipcMain.handle('pick-folder', async () => {
@@ -95,6 +96,7 @@ if (!app.requestSingleInstanceLock()) {
     dressStreamRequests();
     createWindow();
     sendFiles(filesFromArgv(process.argv));
+    setTimeout(keepYtDlpFresh, 30000);
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -144,6 +146,18 @@ function dressStreamRequests() {
     headers.Referer = 'https://www.youtube.com/';
     cb({ requestHeaders: headers });
   });
+}
+
+/** Sites change often: quietly update yt-dlp every few days (if it's installed). */
+async function keepYtDlpFresh() {
+  try {
+    const file = ytDlpPath();
+    if (!fs.existsSync(file)) return;
+    const last = loadConfig().ytDlpChecked || 0;
+    if (Date.now() - last < 3 * 24 * 3600 * 1000) return;
+    await run(file, ['-U'], 120000);
+    saveConfig({ ytDlpChecked: Date.now() });
+  } catch { /* offline or busy: try again next time */ }
 }
 
 function ytDlpPath() {
@@ -381,7 +395,7 @@ async function readTags(file) {
 
 // ---------------------------------------------------------------- Folders
 // Dropping a folder plays everything in it (and its subfolders), in order.
-const MEDIA_FILE = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
+const MEDIA_FILE = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv|avi|wmv|asf|flv|f4v|mpg|mpeg|mpe|vob|mts|m2ts|3gp|3g2|divx|wma|aif|aiff|ape|wv|mka|ac3|dts|amr|mpc|tta)$/i;
 function scanFolder(dir) {
   const out = [];
   const walk = (d, depth) => {
@@ -503,16 +517,69 @@ async function hasSoundTrack(file) {
     return !format.trackInfo?.length || format.trackInfo.some((t) => t.audio);
   } catch { return true; }
 }
-async function soundStart(sender, id, file, pos) {
+/**
+ * Look inside any media file with FFmpeg: length, and whether it has picture
+ * and sound (and which codecs), so we know how to convert it.
+ */
+const probes = new Map();
+async function probeMedia(sender, file) {
+  try {
+    if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
+    const st = fs.statSync(file);
+    const key = `${file}|${st.size}|${st.mtimeMs}`;
+    if (probes.has(key)) return probes.get(key);
+    const ff = (await ensureFfmpeg((text) => { if (!sender.isDestroyed()) sender.send('sound-status', 0, text); })) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
+    const info = await new Promise((resolve) => {
+      const p = spawn(ff, ['-hide_banner', '-nostdin', '-i', file], { windowsHide: true });
+      let err = '';
+      p.stderr.on('data', (d) => { err += d; });
+      p.on('error', () => resolve(''));
+      p.on('close', () => resolve(err));
+    });
+    const dm = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(info);
+    const duration = dm ? +dm[1] * 3600 + +dm[2] * 60 + +dm[3] : NaN;
+    const videoLine = info.split('\n').find((l) => /Stream #.*Video:/.test(l) && !/attached pic|\(mjpeg|png\b/i.test(l)) || '';
+    const audioLine = info.split('\n').find((l) => /Stream #.*Audio:/.test(l)) || '';
+    if (!videoLine && !audioLine) throw new Error("FFmpeg couldn't read this file");
+    const res = {
+      ok: true,
+      duration,
+      hasVideo: !!videoLine,
+      hasAudio: !!audioLine,
+      // H.264 in 8-bit 4:2:0 can be passed through as-is (fast); anything else is re-encoded.
+      copyVideo: /Video:\s*h264\b/.test(videoLine) && /yuv420p[,\s(]/.test(videoLine) && !/yuv420p10/.test(videoLine),
+    };
+    probes.set(key, res);
+    return res;
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+async function soundStart(sender, id, file, pos, mode = 'audio') {
   const send = (ch, ...args) => { if (!sender.isDestroyed()) sender.send(ch, id, ...args); };
   try {
     if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
-    if (!(await hasSoundTrack(file))) throw new Error('This video has no sound track');
+    const full = mode === 'full';
+    const probe = full ? await probeMedia(sender, file) : null;
+    if (full && !probe.ok) throw new Error(probe.error);
+    if (!full && !(await hasSoundTrack(file))) throw new Error('This video has no sound track');
     const ff = (await ensureFfmpeg((text) => send('sound-status', text))) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
     const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
     if (pos > 0) args.push('-ss', String(pos));
-    args.push('-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
-      '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1');
+    if (full) {
+      // Picture and sound together, timed exactly like the original file.
+      args.push('-copyts', '-start_at_zero', '-i', file, '-map', '0:v:0');
+      if (probe.hasAudio) args.push('-map', '0:a:0');
+      args.push('-sn', '-dn');
+      if (probe.copyVideo) args.push('-c:v', 'copy');
+      else args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
+        '-vf', "scale='min(1920,iw)':-2", '-g', '50');
+      if (probe.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+    } else {
+      args.push('-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+    }
+    args.push('-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1');
     const p = spawn(ff, args, { windowsHide: true });
     soundJobs.set(id, p);
     let err = '';
@@ -521,7 +588,9 @@ async function soundStart(sender, id, file, pos) {
     p.on('error', (e) => send('sound-end', e.message));
     p.on('close', (code) => {
       soundJobs.delete(id);
-      send('sound-end', code === 0 || p.killed ? null : (/matches no streams/i.test(err) ? 'This video has no sound track' : "Couldn't decode the sound"));
+      send('sound-end', code === 0 || p.killed ? null
+        : /matches no streams/i.test(err) ? 'This video has no sound track'
+          : full ? "Couldn't convert this file" : "Couldn't decode the sound");
     });
   } catch (e) {
     send('sound-end', e.message || String(e));
