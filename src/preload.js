@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // A tiny, safe bridge between the window and the main process.
 contextBridge.exposeInMainWorld('driftwave', {
@@ -8,4 +8,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   ready: () => ipcRenderer.send('renderer-ready'),
   /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
   resolveUrl: (url) => ipcRenderer.invoke('resolve-url', url),
+  /** Where a dropped/opened file lives on disk (so its tags can be read). */
+  pathFor: (file) => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } },
+  /** Title, artist, album and cover art from a file's tags. */
+  readTags: (filePath) => ipcRenderer.invoke('read-tags', filePath),
 });

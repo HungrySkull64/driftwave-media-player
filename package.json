@@ -1,7 +1,7 @@
 {
   "name": "driftwave-audio",
   "productName": "Driftwave Audio",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
@@ -137,5 +137,8 @@
     ],
     "publish": null
   },
-  "author": "Driftwave Audio contributors"
+  "author": "Driftwave Audio contributors",
+  "dependencies": {
+    "music-metadata": "^13.6.1"
+  }
 }

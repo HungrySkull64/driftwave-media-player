@@ -21,13 +21,18 @@ Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwa
 | Ctrl+← / Ctrl+→ | Previous / next song |
 | ↑ / ↓ | Volume |
 | M | Mute |
+| I | Show now playing info |
 | Q | Show / hide Up next |
 | Ctrl+O | Open files |
 | Ctrl+L | Open a link (experimental) |
 | V / Shift+V | Next / previous visualizer |
 | F or F11 | Fullscreen (or double-click the visuals) |
 
-Keyboard media keys (play/pause, next, previous) work too.
+Keyboard and headset media keys work, and Driftwave shows up in the Windows media overlay with title, artist and cover art.
+
+**Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals.
+
+**Gapless and crossfade:** songs always play back to back with no gap. Open **⚙** to blend them with a 2–12 second crossfade.
 
 ## Open a link (experimental)
 Press **Ctrl+L** and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. These sites change often, so expect the occasional hiccup.

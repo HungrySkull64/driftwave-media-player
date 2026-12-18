@@ -2,17 +2,19 @@
 
 // ---------- Elements ----------
 const $ = (id) => document.getElementById(id);
-const audio = $('audio');
 const els = {
   play: $('play'), prev: $('prev'), next: $('next'),
   seek: $('seek'), cur: $('cur'), dur: $('dur'),
   volume: $('volume'), mute: $('mute'),
   open: $('open'), emptyOpen: $('emptyOpen'), fileInput: $('fileInput'),
   queuePanel: $('queuePanel'), queueToggle: $('queueToggle'), queue: $('queue'),
-  clearQueue: $('clearQueue'), title: $('title'), subtitle: $('subtitle'),
+  clearQueue: $('clearQueue'), title: $('title'), subtitle: $('subtitle'), thumb: $('thumb'),
   urlBox: $('urlBox'), urlInput: $('urlInput'), urlStatus: $('urlStatus'),
-  empty: $('empty'), dropOverlay: $('dropOverlay'), canvas: $('viz'),
+  empty: $('empty'), dropOverlay: $('dropOverlay'), canvas: $('viz'), stage: $('stage'),
   visBtn: $('visBtn'), fsBtn: $('fsBtn'), visName: $('visName'),
+  nowCard: $('nowCard'), nowArt: $('nowArt'), nowTitle: $('nowTitle'),
+  nowArtist: $('nowArtist'), nowAlbum: $('nowAlbum'),
+  settingsBtn: $('settingsBtn'), settings: $('settings'), xfade: $('xfade'),
 };
 
 const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
@@ -20,30 +22,148 @@ const VIDEO_EXT = /\.(webm|mp4|m4v|mov|mkv|ogv|avi|wmv|flv|mpg|mpeg|ts|3gp)$/i;
 
 // ---------- State ----------
 /**
- * filename: original file name, name: display name,
- * file: File object (drag-drop / Open) or null when opened from Explorer,
- * url: playable URL (blob: created lazily, or file:// from Explorer)
- * @type {{file: File|null, filename: string, name: string, url: string|null}[]}
+ * One entry per item in Up next.
+ *  filename: original file name, name: display name (from tags when available)
+ *  file: File object (drag-drop / Open) or null (Explorer, links)
+ *  path: location on disk when known (used to read tags)
+ *  url: playable URL (blob: created lazily, file:// or http(s))
+ *  tags: {title, artist, album, picture} once read
  */
 let tracks = [];
 let current = -1;
 let seeking = false;
+let volume = 0.8;
 let lastVolume = 0.8;
 let isVideo = false;
+let crossfade = Math.max(0, +(localStorage.getItem('crossfade') ?? 0)) || 0;
 
-// ---------- Audio graph (shared with visualizers) ----------
+// ---------- Two decks ----------
+// Two players take turns, so the next song can be loaded in advance (no gap)
+// and the two can overlap for a crossfade.
+const decks = ['deckA', 'deckB'].map((id) => ({ el: $(id), gain: null, hls: null, track: null }));
+let active = decks[0];
+let audio = active.el;        // the element currently in charge
+const other = () => (active === decks[0] ? decks[1] : decks[0]);
+
 let ctx = null;
+let master = null;
 let analyser = null;
 function ensureAudioGraph() {
   if (ctx) return;
   ctx = new AudioContext();
-  const src = ctx.createMediaElementSource(audio);
   analyser = ctx.createAnalyser();
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.8;
-  src.connect(analyser);
-  analyser.connect(ctx.destination);
+  master = ctx.createGain();
+  master.gain.value = volume;
+  for (const d of decks) {
+    d.gain = ctx.createGain();
+    d.gain.gain.value = d === active ? 1 : 0;
+    ctx.createMediaElementSource(d.el).connect(d.gain);
+    d.gain.connect(analyser);
+  }
+  analyser.connect(master);
+  master.connect(ctx.destination);
 }
+
+function setGain(d, v, over = 0) {
+  if (!d.gain) return;
+  const g = d.gain.gain;
+  const now = ctx.currentTime;
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  if (over > 0) g.linearRampToValueAtTime(v, now + over);
+  else g.setValueAtTime(v, now);
+}
+
+function unloadDeck(d) {
+  if (d.hls) { d.hls.destroy(); d.hls = null; }
+  d.el.pause();
+  d.el.removeAttribute('src');
+  d.el.load();
+  d.track = null;
+}
+
+/** Points a deck at a track, using hls.js for HLS (.m3u8) streams. */
+function loadDeck(d, t) {
+  if (d.hls) { d.hls.destroy(); d.hls = null; }
+  if (!t.url) t.url = URL.createObjectURL(t.file);
+  d.track = t;
+  const remote = /^https?:/i.test(t.url);
+  // Remote streams must be fetched in CORS mode so the visualizer can hear them.
+  if (remote) d.el.crossOrigin = 'anonymous'; else d.el.removeAttribute('crossorigin');
+  if (remote && /\.m3u8(\?|$)/i.test(t.url) && window.Hls?.isSupported()) {
+    d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live });
+    d.hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data.fatal && d === active) els.subtitle.textContent = `Stream error: ${data.details}`;
+    });
+    d.hls.loadSource(t.url);
+    d.hls.attachMedia(d.el);
+  } else {
+    d.el.src = t.url;
+  }
+}
+
+function makeActive(d) {
+  active = d;
+  audio = d.el;
+  for (const x of decks) x.el.classList.toggle('active', x === d);
+}
+
+// ---------- Crossfade / gapless ----------
+let fadeTimer = null;
+function cancelFade() {
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  const o = other();
+  if (o.el.src && !o.el.paused) unloadDeck(o);
+  if (active.gain) { setGain(active, 1); setGain(o, 0); }
+}
+
+/** Songs (not videos or live streams) can blend into each other. */
+const blendable = (t) => t && !t.stream && !VIDEO_EXT.test(t.filename);
+
+/** Load the next song on the idle deck so it starts instantly. */
+function preloadNext() {
+  const t = tracks[current + 1];
+  const o = other();
+  if (!blendable(t) || !blendable(tracks[current])) return;
+  if (o.track === t) return;
+  if (fadeTimer) return; // the idle deck is still fading out
+  loadDeck(o, t);
+}
+
+/** Switch to the next song on the idle deck, fading over `secs` (0 = instant). */
+function advance(secs) {
+  const t = tracks[current + 1];
+  const from = active;
+  const to = other();
+  if (to.track !== t) loadDeck(to, t);
+  to.el.currentTime = 0;
+  current++;
+  makeActive(to);
+  setGain(to, secs ? 0 : 1);
+  if (secs) setGain(to, 1, secs);
+  setGain(from, 0, secs);
+  play();
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => { fadeTimer = null; unloadDeck(from); preloadNext(); }, secs * 1000 + 50);
+  onTrackChanged();
+}
+
+// Watch for the end of the song. Checked often (and also while minimized).
+function checkTransition() {
+  if (current < 0 || fadeTimer || audio.paused || seeking) return;
+  const t = tracks[current];
+  const nextT = tracks[current + 1];
+  if (!blendable(t) || !blendable(nextT)) return;
+  const d = audio.duration;
+  if (!isFinite(d) || d < 1) return;
+  const left = d - audio.currentTime;
+  const fade = Math.min(crossfade, d / 3);
+  if (fade > 0 ? left <= fade : left <= 0.04) advance(fade);
+}
+setInterval(checkTransition, 20);
 
 // ---------- Helpers ----------
 function fmt(sec) {
@@ -62,33 +182,52 @@ function setFill(range) {
   range.style.setProperty('--fill', `${((range.value - min) / (max - min)) * 100}%`);
 }
 
+// ---------- Tags (title, artist, album, cover) ----------
+async function loadTags(t) {
+  if (t.tags !== undefined || !t.path || !window.driftwave?.readTags) return;
+  t.tags = null;
+  let tags = null;
+  try { tags = await window.driftwave.readTags(t.path); } catch { /* unreadable */ }
+  if (!tags) return;
+  t.tags = tags;
+  if (tags.title) t.name = tags.artist ? `${tags.title}` : tags.title;
+  renderQueue();
+  if (tracks[current] === t) { updateNowPlaying(); updateMediaSession(); showNowCard(); }
+}
+
 // ---------- Queue ----------
+function addTracks(list, playNow) {
+  if (!list.length) return;
+  const startIndex = tracks.length;
+  tracks.push(...list);
+  renderQueue();
+  els.empty.classList.add('hidden');
+  list.forEach(loadTags);
+  if (playNow || current === -1 || (audio.paused && (audio.ended || !audio.src))) playIndex(startIndex);
+  else preloadNext();
+}
+
 function addFiles(fileList) {
   const files = Array.from(fileList).filter(
     (f) => f.type.startsWith('audio/') || f.type.startsWith('video/') || MEDIA_EXT.test(f.name)
   );
-  if (!files.length) return;
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const startIndex = tracks.length;
-  for (const file of files) tracks.push({ file, filename: file.name, name: prettyName(file.name), url: null });
-  renderQueue();
-  els.empty.classList.add('hidden');
-  if (current === -1 || audio.ended || (audio.paused && !audio.src)) playIndex(startIndex);
+  addTracks(files.map((file) => ({
+    file, filename: file.name, name: prettyName(file.name), url: null,
+    path: window.driftwave?.pathFor(file) || null,
+  })), false);
 }
 
 /**
  * Files opened from Windows Explorer ("Open with Driftwave", double-click).
  * Like most players, the newly opened file starts playing right away.
- * @param {{name: string, url: string}[]} items
+ * @param {{name: string, url: string, path?: string}[]} items
  */
 function addOpenedFiles(items) {
   const ok = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name));
-  if (!ok.length) return;
-  const startIndex = tracks.length;
-  for (const it of ok) tracks.push({ file: null, filename: it.name, name: prettyName(it.name), url: it.url });
-  renderQueue();
-  els.empty.classList.add('hidden');
-  playIndex(startIndex);
+  addTracks(ok.map((it) => ({
+    file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path || null,
+  })), true);
 }
 
 // Selecting several files in Explorer and pressing Enter opens them one by one
@@ -107,6 +246,7 @@ window.driftwave?.onOpenFiles((items) => {
 
 function removeTrack(i) {
   const [t] = tracks.splice(i, 1);
+  for (const d of decks) if (d.track === t && d !== active) unloadDeck(d);
   if (t.file && t.url) URL.revokeObjectURL(t.url);
   if (i === current) {
     if (tracks.length) {
@@ -114,8 +254,9 @@ function removeTrack(i) {
     } else {
       stopAll();
     }
-  } else if (i < current) {
-    current--;
+  } else {
+    if (i < current) current--;
+    preloadNext();
   }
   renderQueue();
   updateNowPlaying();
@@ -129,10 +270,10 @@ function clearQueue() {
 }
 
 function stopAll() {
-  if (hls) { hls.destroy(); hls = null; }
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  decks.forEach(unloadDeck);
+  if (active.gain) setGain(active, 1);
   current = -1;
   setVideoMode(false);
   updateNowPlaying();
@@ -147,7 +288,8 @@ function renderQueue() {
     if (i === current) li.classList.add('current');
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = (i === current ? '▶ ' : '') + t.name;
+    const artist = t.tags?.artist ? ` · ${t.tags.artist}` : '';
+    name.textContent = (i === current ? '▶ ' : '') + t.name + artist;
     name.title = t.filename;
     const rm = document.createElement('button');
     rm.className = 'rm';
@@ -165,32 +307,32 @@ function renderQueue() {
 function playIndex(i, autoplay = true) {
   if (i < 0 || i >= tracks.length) return;
   ensureAudioGraph();
+  cancelFade();
   const t = tracks[i];
-  if (!t.url) t.url = URL.createObjectURL(t.file);
+  const o = other();
+  if (o.track === t) {
+    // Already loaded on the idle deck: swap to it.
+    unloadDeck(active);
+    makeActive(o);
+    o.el.currentTime = 0;
+  } else {
+    loadDeck(active, t);
+  }
+  setGain(active, 1);
+  setGain(other(), 0);
   current = i;
-  setSource(t);
   if (autoplay) play();
-  updateNowPlaying();
-  renderQueue();
+  onTrackChanged();
 }
 
-/** Points the player at a track, using hls.js for HLS (.m3u8) streams. */
-let hls = null;
-function setSource(t) {
-  if (hls) { hls.destroy(); hls = null; }
-  const remote = /^https?:/i.test(t.url);
-  // Remote streams must be fetched in CORS mode so the visualizer can hear them.
-  if (remote) audio.crossOrigin = 'anonymous'; else audio.removeAttribute('crossorigin');
-  if (remote && /\.m3u8(\?|$)/i.test(t.url) && window.Hls?.isSupported()) {
-    hls = new Hls({ enableWorker: false, lowLatencyMode: t.live });
-    hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (data.fatal) els.subtitle.textContent = `Stream error: ${data.details}`;
-    });
-    hls.loadSource(t.url);
-    hls.attachMedia(audio);
-  } else {
-    audio.src = t.url;
-  }
+function onTrackChanged() {
+  setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
+  updateNowPlaying();
+  updateMediaSession();
+  renderQueue();
+  showNowCard(4000);
+  if (audio.readyState >= 1) els.dur.textContent = durText();
+  preloadNext();
 }
 
 function play() {
@@ -206,8 +348,14 @@ function play() {
   });
 }
 
+function pause() {
+  audio.pause();
+  // Pausing mid-crossfade: finish the switch right away.
+  if (fadeTimer) cancelFade();
+}
+
 function togglePlay() {
-  if (audio.paused) play(); else audio.pause();
+  if (audio.paused) play(); else pause();
 }
 
 function next() {
@@ -220,58 +368,98 @@ function prev() {
   else playIndex(current - 1);
 }
 
+const durText = () => (audio.duration === Infinity ? 'LIVE' : fmt(audio.duration));
+
 function updateNowPlaying() {
   if (current === -1) {
     els.title.textContent = 'Nothing playing';
     els.subtitle.textContent = '';
+    els.thumb.classList.remove('show');
     document.title = 'Driftwave Audio';
+    els.dur.textContent = '0:00';
     return;
   }
   const t = tracks[current];
   const ext = (t.filename.split('.').pop() || '').toUpperCase();
+  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : `${ext}${isVideo ? ' video' : ''}`;
   els.title.textContent = t.name;
-  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : ext;
-  els.subtitle.textContent = `${label}${isVideo ? ' video' : ''} · ${current + 1} of ${tracks.length}`;
-  document.title = `${t.name} – Driftwave Audio`;
+  const artistLine = [t.tags?.artist, t.tags?.album].filter(Boolean).join(' · ');
+  els.subtitle.textContent = artistLine || `${label} · ${current + 1} of ${tracks.length}`;
+  els.subtitle.title = `${label} · ${current + 1} of ${tracks.length}`;
+  if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
+  else els.thumb.classList.remove('show');
+  document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave Audio`;
 }
 
 function updatePlayButton() {
   els.play.textContent = audio.paused ? '▶' : '⏸';
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = current === -1 ? 'none' : audio.paused ? 'paused' : 'playing';
 }
 
-// ---------- Audio events ----------
-audio.addEventListener('play', updatePlayButton);
-audio.addEventListener('pause', updatePlayButton);
-audio.addEventListener('loadedmetadata', () => {
-  els.dur.textContent = audio.duration === Infinity ? 'LIVE' : fmt(audio.duration);
-  setVideoMode(audio.videoWidth > 0);
-  updateNowPlaying();
-});
+// ---------- Now playing card ----------
+let cardTimer = null;
+function showNowCard(ms = 2500) {
+  if (current === -1) return;
+  const t = tracks[current];
+  els.nowTitle.textContent = t.name;
+  els.nowArtist.textContent = t.tags?.artist || '';
+  els.nowAlbum.textContent = [t.tags?.album, t.tags?.year].filter(Boolean).join(' · ');
+  if (t.tags?.picture) { els.nowArt.src = t.tags.picture; els.nowArt.classList.add('show'); }
+  else els.nowArt.classList.remove('show');
+  els.nowCard.classList.add('show');
+  clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => els.nowCard.classList.remove('show'), ms);
+}
+els.stage.addEventListener('mousemove', () => { if (!isVideo) showNowCard(); });
+
+// ---------- Deck events (only the active deck drives the UI) ----------
+const isActive = (e) => e.target === audio;
+for (const d of decks) {
+  const el = d.el;
+  el.addEventListener('play', (e) => isActive(e) && updatePlayButton());
+  el.addEventListener('pause', (e) => isActive(e) && updatePlayButton());
+  el.addEventListener('loadedmetadata', (e) => {
+    if (!isActive(e)) return;
+    els.dur.textContent = durText();
+    setVideoMode(el.videoWidth > 0);
+    updateNowPlaying();
+  });
+  el.addEventListener('timeupdate', (e) => {
+    if (!isActive(e) || seeking) return;
+    els.cur.textContent = fmt(el.currentTime);
+    els.seek.value = isFinite(el.duration) && el.duration ? (el.currentTime / el.duration) * 1000 : 0;
+    setFill(els.seek);
+    if ('mediaSession' in navigator && isFinite(el.duration) && el.duration) {
+      try {
+        navigator.mediaSession.setPositionState({ duration: el.duration, position: Math.min(el.currentTime, el.duration), playbackRate: el.playbackRate });
+      } catch { /* ignore */ }
+    }
+  });
+  el.addEventListener('ended', (e) => {
+    if (!isActive(e)) return;
+    if (current < tracks.length - 1) playIndex(current + 1);
+    else updatePlayButton();
+  });
+  el.addEventListener('error', (e) => {
+    if (!isActive(e) || current === -1) return;
+    setVideoMode(false);
+    const name = tracks[current]?.filename || '';
+    els.subtitle.textContent = VIDEO_EXT.test(name)
+      ? "This video format isn't supported yet, skipping…"
+      : "Can't play this file, skipping…";
+    setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
+  });
+  el.addEventListener('dblclick', toggleFullscreen);
+  // Single click on a video plays/pauses it, like most players.
+  el.addEventListener('click', togglePlay);
+}
 
 /** Videos fill the stage; audio-only files get the visualizer. */
 function setVideoMode(on) {
   isVideo = on;
   document.body.classList.toggle('video-mode', on);
+  if (on) els.nowCard.classList.remove('show');
 }
-audio.addEventListener('timeupdate', () => {
-  if (seeking) return;
-  els.cur.textContent = fmt(audio.currentTime);
-  els.seek.value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0;
-  setFill(els.seek);
-});
-audio.addEventListener('ended', () => {
-  if (current < tracks.length - 1) playIndex(current + 1);
-  else updatePlayButton();
-});
-audio.addEventListener('error', () => {
-  if (current === -1) return;
-  setVideoMode(false);
-  const name = tracks[current]?.filename || '';
-  els.subtitle.textContent = VIDEO_EXT.test(name)
-    ? "This video format isn't supported yet, skipping…"
-    : "Can't play this file, skipping…";
-  setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
-});
 
 // ---------- Controls ----------
 els.play.addEventListener('click', togglePlay);
@@ -295,28 +483,61 @@ function toggleQueue() {
 els.seek.addEventListener('input', () => {
   seeking = true;
   setFill(els.seek);
-  if (audio.duration) els.cur.textContent = fmt((els.seek.value / 1000) * audio.duration);
+  if (isFinite(audio.duration) && audio.duration) els.cur.textContent = fmt((els.seek.value / 1000) * audio.duration);
 });
 els.seek.addEventListener('change', () => {
+  if (fadeTimer) cancelFade();
   if (isFinite(audio.duration) && audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
   seeking = false;
 });
 
+function seekBy(secs) {
+  if (!isFinite(audio.duration)) return;
+  if (fadeTimer) cancelFade();
+  audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + secs));
+}
+
+// Volume lives on the master output, so crossfades and volume don't fight.
 function setVolume(v) {
-  v = Math.max(0, Math.min(1, v));
-  audio.volume = v;
-  els.volume.value = v;
+  volume = Math.max(0, Math.min(1, v));
+  if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
+  els.volume.value = volume;
   setFill(els.volume);
-  els.mute.textContent = v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
+  els.mute.textContent = volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊';
+  localStorage.setItem('volume', volume);
 }
 els.volume.addEventListener('input', () => setVolume(+els.volume.value));
 els.mute.addEventListener('click', toggleMute);
 function toggleMute() {
-  if (audio.volume > 0) { lastVolume = audio.volume; setVolume(0); }
+  if (volume > 0) { lastVolume = volume; setVolume(0); }
   else setVolume(lastVolume || 0.8);
 }
-setVolume(0.8);
+setVolume(+(localStorage.getItem('volume') ?? 0.8));
 setFill(els.seek);
+
+// ---------- Settings ----------
+function renderCrossfade() {
+  for (const b of els.xfade.querySelectorAll('button')) b.classList.toggle('on', +b.dataset.v === crossfade);
+}
+els.xfade.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  crossfade = +b.dataset.v;
+  localStorage.setItem('crossfade', crossfade);
+  renderCrossfade();
+});
+renderCrossfade();
+els.settingsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  els.settings.classList.toggle('hidden');
+  els.settingsBtn.classList.toggle('active', !els.settings.classList.contains('hidden'));
+});
+document.addEventListener('click', (e) => {
+  if (!els.settings.classList.contains('hidden') && !els.settings.contains(e.target)) {
+    els.settings.classList.add('hidden');
+    els.settingsBtn.classList.remove('active');
+  }
+});
 
 // ---------- Keyboard ----------
 document.addEventListener('keydown', (e) => {
@@ -325,27 +546,43 @@ document.addEventListener('keydown', (e) => {
   if (k === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 'ArrowRight' && e.ctrlKey) { e.preventDefault(); next(); }
   else if (k === 'ArrowLeft' && e.ctrlKey) { e.preventDefault(); prev(); }
-  else if (k === 'ArrowRight') { e.preventDefault(); audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5); }
-  else if (k === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
-  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(audio.volume + 0.05); }
-  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
+  else if (k === 'ArrowRight') { e.preventDefault(); seekBy(5); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
+  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volume + 0.05); }
+  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volume - 0.05); }
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();
+  else if (k.toLowerCase() === 'i') showNowCard(4000);
   else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
+  else if (k === 'Escape' && !els.settings.classList.contains('hidden')) els.settings.classList.add('hidden');
 });
 
-// Windows media keys (play/pause, next, previous on keyboards and headsets)
-if ('mediaSession' in navigator) {
-  navigator.mediaSession.setActionHandler('play', play);
-  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-  navigator.mediaSession.setActionHandler('nexttrack', next);
-  navigator.mediaSession.setActionHandler('previoustrack', prev);
-  audio.addEventListener('play', () => {
-    if (current >= 0) navigator.mediaSession.metadata = new MediaMetadata({ title: tracks[current].name });
+// ---------- Media keys & the Windows media overlay ----------
+// Keyboard/headset media keys and the Windows volume flyout talk to this.
+function updateMediaSession() {
+  if (!('mediaSession' in navigator) || current === -1) return;
+  const t = tracks[current];
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: t.name,
+    artist: t.tags?.artist || '',
+    album: t.tags?.album || '',
+    artwork: t.tags?.picture ? [{ src: t.tags.picture, sizes: '512x512' }] : [{ src: 'assets/icon.png', sizes: '256x256', type: 'image/png' }],
   });
+}
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  const on = (action, fn) => { try { ms.setActionHandler(action, fn); } catch { /* unsupported */ } };
+  on('play', play);
+  on('pause', pause);
+  on('stop', () => { pause(); audio.currentTime = 0; });
+  on('nexttrack', next);
+  on('previoustrack', prev);
+  on('seekforward', (d) => seekBy(d.seekOffset || 10));
+  on('seekbackward', (d) => seekBy(-(d.seekOffset || 10)));
+  on('seekto', (d) => { if (isFinite(audio.duration)) { if (fadeTimer) cancelFade(); audio.currentTime = d.seekTime; } });
 }
 
 // ---------- Drag and drop ----------
@@ -405,9 +642,6 @@ els.visBtn.addEventListener('click', nextVis);
 
 // Double-click the visuals for fullscreen. (Modes switch with V / Shift+V or the ✦ button.)
 els.canvas.addEventListener('dblclick', toggleFullscreen);
-audio.addEventListener('dblclick', toggleFullscreen);
-// Single click on a video plays/pauses it, like most players.
-audio.addEventListener('click', togglePlay);
 
 // ---------- Fullscreen ----------
 let idleTimer = null;
@@ -475,10 +709,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  tracks.push({ file: null, filename: res.title, name: res.title, url: res.url, stream: true, live: res.live });
-  renderQueue();
-  els.empty.classList.add('hidden');
-  playIndex(tracks.length - 1);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, stream: true, live: res.live }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });

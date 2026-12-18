@@ -21,7 +21,7 @@ function filesFromArgv(argv) {
 
 function sendFiles(paths) {
   if (!paths.length) return;
-  const items = paths.map((p) => ({ name: path.basename(p), url: pathToFileURL(p).href }));
+  const items = paths.map((p) => ({ name: path.basename(p), url: pathToFileURL(p).href, path: p }));
   if (win && rendererReady) win.webContents.send('open-files', items);
   else pending.push(...items);
 }
@@ -41,6 +41,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false, // keep music timing tight while minimized
     },
   });
   Menu.setApplicationMenu(null);
@@ -69,6 +70,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
+  ipcMain.handle('read-tags', (_e, file) => readTags(file));
 
   app.whenReady().then(() => {
     allowStreamsInVisualizer();
@@ -166,5 +168,30 @@ async function resolveUrl(url) {
     }
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
+  }
+}
+
+// ---------------------------------------------------------------- Tags
+// Title, artist, album and cover art, read from the file itself.
+let mm = null;
+async function readTags(file) {
+  try {
+    if (typeof file !== 'string' || !fs.statSync(file).isFile()) return null;
+    mm ??= await import('music-metadata');
+    const { common } = await mm.parseFile(file, { duration: false, skipPostHeaders: true });
+    let picture = null;
+    const pic = mm.selectCover ? mm.selectCover(common.picture) : common.picture?.[0];
+    if (pic && pic.data && pic.data.length < 8 * 1024 * 1024) {
+      picture = `data:${pic.format || 'image/jpeg'};base64,${Buffer.from(pic.data).toString('base64')}`;
+    }
+    return {
+      title: common.title || null,
+      artist: common.artist || (common.artists && common.artists.join(', ')) || null,
+      album: common.album || null,
+      year: common.year || null,
+      picture,
+    };
+  } catch {
+    return null;
   }
 }

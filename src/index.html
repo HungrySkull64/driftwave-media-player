@@ -10,9 +10,18 @@
 <body>
   <div id="app">
     <main id="stage">
-      <video id="audio" preload="auto" playsinline></video>
+      <video id="deckA" class="deck active" preload="auto" playsinline></video>
+      <video id="deckB" class="deck" preload="auto" playsinline></video>
       <canvas id="viz"></canvas>
       <div id="visName"></div>
+      <div id="nowCard">
+        <img id="nowArt" alt="" />
+        <div class="meta">
+          <div id="nowTitle"></div>
+          <div id="nowArtist"></div>
+          <div id="nowAlbum"></div>
+        </div>
+      </div>
       <div id="empty" class="empty">
         <img class="empty-logo" src="assets/logo.svg" alt="Driftwave Audio" />
         <div class="empty-name">Driftwave Audio</div>
@@ -31,8 +40,11 @@
 
     <footer id="bar">
       <div id="nowPlaying">
-        <div id="title">Nothing playing</div>
-        <div id="subtitle"></div>
+        <img id="thumb" alt="" />
+        <div class="text">
+          <div id="title">Nothing playing</div>
+          <div id="subtitle"></div>
+        </div>
       </div>
 
       <div id="transport">
@@ -52,11 +64,26 @@
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
         <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
         <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
+        <button id="settingsBtn" class="icon" title="Settings">⚙</button>
         <button id="queueToggle" class="icon" title="Up next (Q)">☰</button>
         <button id="mute" class="icon" title="Mute (M)">🔊</button>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
       </div>
     </footer>
+
+    <div id="settings" class="hidden">
+      <div class="row">
+        <span class="label">Crossfade</span>
+        <div id="xfade" class="seg">
+          <button data-v="0" title="No fade: songs follow each other with no gap">Off</button>
+          <button data-v="2">2s</button>
+          <button data-v="5">5s</button>
+          <button data-v="8">8s</button>
+          <button data-v="12">12s</button>
+        </div>
+      </div>
+      <div class="hint">Songs always play back to back with no gap. Crossfade blends them.</div>
+    </div>
 
     <div id="urlBox" class="hidden">
       <input id="urlInput" type="text" spellcheck="false"
