@@ -443,6 +443,7 @@ async function youTubeInfo(bin, url) {
   const ask = async (runtime) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...runtime, '-J', url], 90000));
   const runtime = await jsRuntimeFor(url);
   let json = await ask(runtime);
+  const first = json;
   if (!json.is_live && bestHeight(json) < 480 && runtime !== NODE_RUNTIME) {
     try {
       const again = await ask(NODE_RUNTIME);
@@ -453,11 +454,18 @@ async function youTubeInfo(bin, url) {
       }
     } catch { /* keep what we have */ }
   }
-  return json;
+  return { json, first };
 }
 
+// A single stream with picture and sound together: lower quality, but the
+// most reliable thing YouTube hands out. The last resort before a download.
+const safeStream = (json) => (json.formats || [])
+  .filter((f) => f.url && /^https?$/.test(f.protocol || '') && f.vcodec && f.vcodec !== 'none' && f.acodec && f.acodec !== 'none')
+  .sort((a, b) => (b.height || 0) - (a.height || 0))[0]?.url || null;
+
 async function extractYouTube(bin, url) {
-  const json = await youTubeInfo(bin, url);
+  const { json, first } = await youTubeInfo(bin, url);
+  const safeUrl = safeStream(first) || safeStream(json);
   const title = json.title || url;
   const live = !!json.is_live;
   const fmts = (json.formats || []).filter((f) => f.url);
@@ -481,8 +489,8 @@ async function extractYouTube(bin, url) {
   const master = hlsFmts.find((f) => f.manifest_url)?.manifest_url;
   const hls = hlsMuxed || (master ? { url: master, http_headers: hlsFmts[0].http_headers } : null);
   rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
-  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null };
-  if (hls) return { title, live, url: hls.url };
+  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl };
+  if (hls) return { title, live, url: hls.url, safeUrl };
   const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
   if (muxed) return { title, live, url: muxed.url };
   throw new Error('YouTube gave no playable stream for this video');

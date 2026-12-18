@@ -139,9 +139,12 @@ function loadDeck(d, t, pos = 0) {
   // Remote streams must be fetched in CORS mode so the visualizer can hear them.
   if (remote) d.el.crossOrigin = 'anonymous'; else d.el.removeAttribute('crossorigin');
   if (remote && /\.m3u8(\?|$)|\/hls_(playlist|variant)\//i.test(t.url) && window.Hls?.isSupported()) {
-    d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live, abrEwmaDefaultEstimate: 8e6 }) // start sharp, not at the lowest quality;
+    d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live, abrEwmaDefaultEstimate: 8e6 }); // start sharp, not at the lowest quality
     d.hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (data.fatal && d === active) els.subtitle.textContent = `Stream error: ${data.details}`;
+      if (!data.fatal || d !== active) return;
+      els.subtitle.textContent = `Stream error: ${data.details}`;
+      // Let the usual error handling try the next backup stream.
+      if (!t.live) setTimeout(() => { if (d === active && d.track === t) d.el.dispatchEvent(new Event('error')); }, 0);
     });
     // YouTube offers auto-dubbed sound tracks: pick the original language.
     d.hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_e, data) => {
@@ -640,7 +643,9 @@ function play() {
   ensureAudioGraph();
   if (ctx.state === 'suspended') ctx.resume();
   audio.play().catch((err) => {
-    if (audio.error) return; // the 'error' handler below explains it
+    // A source that won't load is handled (and explained) by the 'error'
+    // handler, which may already be trying another stream.
+    if (audio.error || err.name === 'NotSupportedError') return;
     if (err.name !== 'AbortError') els.subtitle.textContent = `Can't play this file (${err.message})`;
   });
 }
@@ -755,6 +760,18 @@ for (const d of decks) {
       t.triedFallback = true;
       t.url = t.fallbackUrl;
       t.videoUrl = null;
+      setCompanion(null);
+      els.subtitle.textContent = 'Trying another stream…';
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
+    // YouTube: then the simple all-in-one stream (lower quality, very reliable).
+    if (t?.safeUrl && !t.triedSafe) {
+      t.triedSafe = true;
+      t.url = t.safeUrl;
+      t.videoUrl = null;
+      t.fallbackUrl = null;
       setCompanion(null);
       els.subtitle.textContent = 'Trying another stream…';
       loadDeck(active, t);
@@ -1300,7 +1317,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });
