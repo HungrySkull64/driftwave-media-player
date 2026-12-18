@@ -314,10 +314,12 @@ function ensureDeno() {
   return denoJob;
 }
 /** Which JavaScript runtime to lend yt-dlp for this link. */
+// Set when Deno couldn't unlock YouTube's full-quality streams this session.
+let denoFailed = false;
 async function jsRuntimeFor(url) {
   let yt = false;
   try { yt = isYouTube(new URL(url)); } catch { /* not a URL */ }
-  if (!yt) return NODE_RUNTIME; // other sites don't need it
+  if (!yt || denoFailed) return NODE_RUNTIME; // other sites don't need it
   try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
 }
 function ytEnv(bin) {
@@ -434,8 +436,28 @@ function cleanYouTubeUrl(u) {
 // Many YouTube videos carry auto-dubbed sound tracks; always prefer the original.
 const origRank = (f) => (/original/i.test(`${f.format_note || ''} ${f.format || ''}`) ? 100 : 0) + (f.language_preference ?? 0);
 
+// Without a working JavaScript runtime YouTube only hands out a low-quality
+// (360p) stream, so check what we got and retry with the built-in runtime.
+const bestHeight = (json) => Math.max(0, ...(json.formats || []).filter((f) => f.url && f.vcodec && f.vcodec !== 'none').map((f) => f.height || 0));
+async function youTubeInfo(bin, url) {
+  const ask = async (runtime) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...runtime, '-J', url], 90000));
+  const runtime = await jsRuntimeFor(url);
+  let json = await ask(runtime);
+  if (!json.is_live && bestHeight(json) < 480 && runtime !== NODE_RUNTIME) {
+    try {
+      const again = await ask(NODE_RUNTIME);
+      if (bestHeight(again) > bestHeight(json)) {
+        console.warn('Deno could not unlock YouTube streams; using the built-in runtime from now on');
+        denoFailed = true;
+        json = again;
+      }
+    } catch { /* keep what we have */ }
+  }
+  return json;
+}
+
 async function extractYouTube(bin, url) {
-  const json = JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...(await jsRuntimeFor(url)), '-J', url], 90000));
+  const json = await youTubeInfo(bin, url);
   const title = json.title || url;
   const live = !!json.is_live;
   const fmts = (json.formats || []).filter((f) => f.url);

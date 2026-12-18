@@ -139,7 +139,7 @@ function loadDeck(d, t, pos = 0) {
   // Remote streams must be fetched in CORS mode so the visualizer can hear them.
   if (remote) d.el.crossOrigin = 'anonymous'; else d.el.removeAttribute('crossorigin');
   if (remote && /\.m3u8(\?|$)|\/hls_(playlist|variant)\//i.test(t.url) && window.Hls?.isSupported()) {
-    d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live });
+    d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live, abrEwmaDefaultEstimate: 8e6 }) // start sharp, not at the lowest quality;
     d.hls.on(Hls.Events.ERROR, (_e, data) => {
       if (data.fatal && d === active) els.subtitle.textContent = `Stream error: ${data.details}`;
     });
