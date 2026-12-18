@@ -138,17 +138,32 @@ function run(bin, args, timeout = 60000) {
   });
 }
 
-async function extract(bin, url) {
-  // Prefer a single stream with both audio and video (HLS for live sites).
+async function ytPrint(bin, url, format, extra = []) {
   const out = await run(bin, [
-    '--no-playlist', '--no-warnings',
-    '-f', 'b[protocol^=m3u8]/b/best',
+    '--no-playlist', '--no-warnings', ...extra,
+    '-f', format,
     '--print', 'title', '--print', 'is_live', '--print', 'urls',
     url,
   ]);
-  const [title, isLive, streamUrl] = out.trim().split(/\r?\n/);
-  if (!streamUrl) throw new Error('No playable stream found');
-  return { url: streamUrl, title: title || url, live: isLive === 'True' };
+  const [title, isLive, ...urls] = out.trim().split(/\r?\n/);
+  if (!urls.length || !urls[0]) throw new Error('No playable stream found');
+  return { title: title || url, live: isLive === 'True', url: urls[0] };
+}
+
+async function extract(bin, url) {
+  // 1) A single stream with both audio and video (HLS for live sites like Twitch).
+  try {
+    return await ytPrint(bin, url, 'b[protocol^=m3u8]/b');
+  } catch (err) {
+    if (!/format is not available|No playable stream/i.test(err.message)) throw err;
+  }
+  // 2) Sites like YouTube now often serve video and audio separately.
+  //    Fetch both; the player keeps them in sync (audio drives the visualizer).
+  const [video, audio] = await Promise.all([
+    ytPrint(bin, url, 'bv*[height<=1080][vcodec!=none]/bv*').catch(() => null),
+    ytPrint(bin, url, 'ba/bestaudio'),
+  ]);
+  return { ...audio, url: audio.url, videoUrl: video?.url || null };
 }
 
 async function resolveUrl(url) {

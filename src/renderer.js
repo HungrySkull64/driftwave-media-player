@@ -110,6 +110,39 @@ function makeActive(d) {
   for (const x of decks) x.el.classList.toggle('active', x === d);
 }
 
+// ---------- Companion video ----------
+// Some sites (YouTube) send picture and sound as separate streams. The deck
+// plays the sound (so the visualizer and controls work as usual) and this muted
+// video follows along in sync.
+const companion = $('companion');
+let companionFor = null;
+function setCompanion(t) {
+  if (t && t.videoUrl) {
+    if (companionFor === t) return;
+    companionFor = t;
+    companion.src = t.videoUrl;
+    document.body.classList.add('has-companion');
+  } else if (companionFor) {
+    companionFor = null;
+    companion.pause();
+    companion.removeAttribute('src');
+    companion.load();
+    document.body.classList.remove('has-companion');
+  }
+}
+function syncCompanion() {
+  if (!companionFor || companion.readyState < 1) return;
+  if (audio.paused && !companion.paused) companion.pause();
+  if (!audio.paused && companion.paused) companion.play().catch(() => {});
+  if (Math.abs(companion.currentTime - audio.currentTime) > 0.3) companion.currentTime = audio.currentTime;
+}
+setInterval(syncCompanion, 250);
+companion.addEventListener('loadedmetadata', () => {
+  if (companionFor) { setVideoMode(companion.videoWidth > 0); updateNowPlaying(); syncCompanion(); }
+});
+companion.addEventListener('dblclick', () => toggleFullscreen());
+companion.addEventListener('click', () => togglePlay());
+
 // ---------- Crossfade / gapless ----------
 let fadeTimer = null;
 function cancelFade() {
@@ -273,6 +306,7 @@ function stopAll() {
   clearTimeout(fadeTimer);
   fadeTimer = null;
   decks.forEach(unloadDeck);
+  setCompanion(null);
   if (active.gain) setGain(active, 1);
   current = -1;
   setVideoMode(false);
@@ -326,6 +360,7 @@ function playIndex(i, autoplay = true) {
 }
 
 function onTrackChanged() {
+  setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
   updateNowPlaying();
   updateMediaSession();
@@ -416,8 +451,9 @@ els.stage.addEventListener('mousemove', () => { if (!isVideo) showNowCard(); });
 const isActive = (e) => e.target === audio;
 for (const d of decks) {
   const el = d.el;
-  el.addEventListener('play', (e) => isActive(e) && updatePlayButton());
-  el.addEventListener('pause', (e) => isActive(e) && updatePlayButton());
+  el.addEventListener('play', (e) => { if (isActive(e)) { updatePlayButton(); syncCompanion(); } });
+  el.addEventListener('pause', (e) => { if (isActive(e)) { updatePlayButton(); syncCompanion(); } });
+  el.addEventListener('seeked', (e) => isActive(e) && syncCompanion());
   el.addEventListener('loadedmetadata', (e) => {
     if (!isActive(e)) return;
     els.dur.textContent = durText();
@@ -456,6 +492,7 @@ for (const d of decks) {
 
 /** Videos fill the stage; audio-only files get the visualizer. */
 function setVideoMode(on) {
+  if (companionFor && companion.videoWidth > 0) on = true;
   isVideo = on;
   document.body.classList.toggle('video-mode', on);
   if (on) els.nowCard.classList.remove('show');
@@ -466,6 +503,10 @@ els.play.addEventListener('click', togglePlay);
 els.next.addEventListener('click', next);
 els.prev.addEventListener('click', prev);
 els.open.addEventListener('click', () => els.fileInput.click());
+$('linkBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (els.urlBox.classList.contains('hidden')) openUrlBox(); else closeUrlBox();
+});
 els.emptyOpen.addEventListener('click', () => els.fileInput.click());
 els.fileInput.addEventListener('change', () => {
   addFiles(els.fileInput.files);
@@ -709,7 +750,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, stream: true, live: res.live }], true);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });

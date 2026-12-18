@@ -35,7 +35,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 **Gapless and crossfade:** songs always play back to back with no gap. Open **⚙** to blend them with a 2–12 second crossfade.
 
 ## Open a link (experimental)
-Press **Ctrl+L** and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. These sites change often, so expect the occasional hiccup.
+Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work.
 
 ## Visualizers
 Twelve modes: Spectrum, Swirl, Tunnel, Starburst, Plasma, Kaleidoscope, Vortex, Sunburst, Spirograph, Terrain, Warp and Mandala. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. The app remembers your last mode.
