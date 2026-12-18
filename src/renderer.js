@@ -145,7 +145,9 @@ function loadDeck(d, t) {
       if (i < 0) i = list.findIndex((a) => a.default);
       if (i < 0) i = list.findIndex((a) => (a.lang || '').toLowerCase().startsWith(lang));
       if (i >= 0 && d.hls.audioTrack !== i) d.hls.audioTrack = i;
+      if (d === active) refreshLang();
     });
+    d.hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => { if (d === active) refreshLang(); });
     d.hls.loadSource(t.url);
     d.hls.attachMedia(d.el);
   } else {
@@ -157,7 +159,30 @@ function makeActive(d) {
   active = d;
   audio = d.el;
   for (const x of decks) x.el.classList.toggle('active', x === d);
+  refreshLang();
 }
+
+// ---------- Language picker ----------
+// Only appears (in ⚙) when a link offers several sound tracks, e.g. YouTube dubs.
+const langRow = $('langRow');
+const langSel = $('langSel');
+function refreshLang() {
+  const h = active?.hls;
+  const list = h?.audioTracks || [];
+  langRow.classList.toggle('hidden', list.length < 2);
+  if (list.length < 2) return;
+  langSel.replaceChildren(...list.map((a, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    const name = a.name || a.lang || `Track ${i + 1}`;
+    o.textContent = /original/i.test(name) ? `${name.replace(/\s*original\s*/i, ' ').trim()} (original)` : name;
+    return o;
+  }));
+  langSel.value = String(h.audioTrack);
+}
+langSel.addEventListener('change', () => {
+  if (active?.hls) active.hls.audioTrack = +langSel.value;
+});
 
 // ---------- Companion video ----------
 // Some sites (YouTube) send picture and sound as separate streams. The deck

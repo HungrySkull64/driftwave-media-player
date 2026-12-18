@@ -174,3 +174,6 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #dlStatus:empty { display: none; }
 #dlStatus.error { color: #ff6b8a; }
 #dlStatus .link { color: var(--accent2); }
+
+#langSel { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 12px; padding: 4px 8px; max-width: 220px; outline: none; }
+#langSel:focus { border-color: var(--accent); }
