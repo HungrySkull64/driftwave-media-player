@@ -101,6 +101,8 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     sendFiles(filesFromArgv(process.argv));
     setTimeout(keepYtDlpFresh, 30000);
+    // Leftover from v0.9.7 (sound was converted to files before live decoding existed).
+    fs.rm(path.join(app.getPath('userData'), 'sound-cache'), { recursive: true, force: true }, () => {});
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
@@ -108,6 +110,18 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+
+  // Privacy: temporary copies and the web cache don't outlive the app.
+  let cleaned = false;
+  app.on('before-quit', (e) => {
+    if (cleaned) return;
+    e.preventDefault();
+    cleaned = true;
+    for (const job of soundJobs.values()) { try { job.kill(); } catch { /* gone */ } }
+    try { fs.rmSync(path.join(app.getPath('userData'), 'link-cache'), { recursive: true, force: true }); } catch { /* in use */ }
+    Promise.race([session.defaultSession.clearCache(), new Promise((r) => setTimeout(r, 1500))])
+      .catch(() => {}).finally(() => app.quit());
   });
 }
 
@@ -263,10 +277,49 @@ async function ensureYtDlp() {
 }
 
 /**
- * YouTube now needs a JavaScript runtime to unlock its streams. Driftwave
- * lends yt-dlp its own built-in Node.js (Electron can run as plain Node).
+ * YouTube now needs a JavaScript runtime to unlock its streams. We use Deno,
+ * which yt-dlp recommends because it runs that code in a sandbox (no access
+ * to your files or network). It's downloaded (and checksum-verified) the first
+ * time a YouTube link is used. If that ever fails, we fall back to the app's
+ * own built-in Node.js (Electron can run as plain Node).
  */
-const JS_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
+const NODE_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
+const denoPath = () => path.join(app.getPath('userData'), 'deno', process.platform === 'win32' ? 'deno.exe' : 'deno');
+let denoJob = null;
+function ensureDeno() {
+  const exe = denoPath();
+  if (fs.existsSync(exe)) return Promise.resolve(exe);
+  denoJob ??= (async () => {
+    const target = process.platform === 'win32' ? 'x86_64-pc-windows-msvc'
+      : process.platform === 'darwin' ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+        : 'x86_64-unknown-linux-gnu';
+    const name = `deno-${target}.zip`;
+    const base = 'https://github.com/denoland/deno/releases/latest/download/';
+    const [res, sums] = await Promise.all([net.fetch(base + name), net.fetch(base + name + '.sha256sum')]);
+    if (!res.ok || !sums.ok) throw new Error(`Couldn't download Deno (HTTP ${res.ok ? sums.status : res.status})`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const want = ((await sums.text()).match(/[a-f0-9]{64}/i) || [])[0];
+    if (!want || sha256(buf) !== want.toLowerCase()) throw new Error('Deno failed its safety check (checksum mismatch)');
+    const dir = path.dirname(exe);
+    fs.mkdirSync(dir, { recursive: true });
+    const zip = path.join(dir, name);
+    fs.writeFileSync(zip, buf);
+    if (process.platform === 'win32') await run('tar', ['-xf', zip, '-C', dir], 120000);
+    else await run('unzip', ['-o', zip, '-d', dir], 120000);
+    fs.rmSync(zip, { force: true });
+    if (!fs.existsSync(exe)) throw new Error('Deno download looked wrong');
+    if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
+    return exe;
+  })().finally(() => { denoJob = null; });
+  return denoJob;
+}
+/** Which JavaScript runtime to lend yt-dlp for this link. */
+async function jsRuntimeFor(url) {
+  let yt = false;
+  try { yt = isYouTube(new URL(url)); } catch { /* not a URL */ }
+  if (!yt) return NODE_RUNTIME; // other sites don't need it
+  try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
+}
 function ytEnv(bin) {
   return /yt-dlp/i.test(path.basename(bin))
     ? { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
@@ -288,7 +341,7 @@ function run(bin, args, timeout = 60000) {
 
 async function ytPrint(bin, url, format, extra = []) {
   const out = await run(bin, [
-    '--no-playlist', '--no-warnings', ...JS_RUNTIME, ...extra,
+    '--no-playlist', '--no-warnings', ...(await jsRuntimeFor(url)), ...extra,
     '-f', format,
     '--print', 'title', '--print', 'is_live', '--print', '%(http_headers)j', '--print', '%(cookies)j', '--print', 'urls',
     url,
@@ -382,7 +435,7 @@ function cleanYouTubeUrl(u) {
 const origRank = (f) => (/original/i.test(`${f.format_note || ''} ${f.format || ''}`) ? 100 : 0) + (f.language_preference ?? 0);
 
 async function extractYouTube(bin, url) {
-  const json = JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...JS_RUNTIME, '-J', url], 90000));
+  const json = JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...(await jsRuntimeFor(url)), '-J', url], 90000));
   const title = json.title || url;
   const live = !!json.is_live;
   const fmts = (json.formats || []).filter((f) => f.url);
@@ -708,10 +761,11 @@ async function showSaved(file) {
   return shell.openPath(dir);
 }
 
-function ytDownload(bin, args, onProgress) {
+async function ytDownload(bin, args, onProgress) {
+  const runtime = await jsRuntimeFor(args[args.length - 1]);
   return new Promise((resolve, reject) => {
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
-    const p = spawn(bin, ['--encoding', 'utf-8', ...JS_RUNTIME, ...args], { windowsHide: true, env: ytEnv(bin) });
+    const p = spawn(bin, ['--encoding', 'utf-8', ...runtime, ...args], { windowsHide: true, env: ytEnv(bin) });
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;
