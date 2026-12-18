@@ -1,11 +1,11 @@
 {
-  "name": "driftwave-audio",
+  "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
   "version": "0.9.1",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
-  "repository": "github:blurp64/driftwave-audio",
+  "repository": "github:blurp64/driftwave-media-player",
   "scripts": {
     "start": "electron .",
     "package:win": "electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 blurp64\" --win32metadata.CompanyName=blurp64",

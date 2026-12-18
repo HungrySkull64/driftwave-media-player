@@ -5,7 +5,7 @@
 A minimal, open-source audio player with trippy visualizers. No library to manage, no clutter: drop in some files and press play. Built with Electron.
 
 ## Download
-Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-audio/releases), unzip it and run **Driftwave Media Player.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
+Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-media-player/releases), unzip it and run **Driftwave Media Player.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
 
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
