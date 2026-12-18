@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, net } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -67,7 +68,10 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
+
   app.whenReady().then(() => {
+    allowStreamsInVisualizer();
     createWindow();
     sendFiles(filesFromArgv(process.argv));
     app.on('activate', () => {
@@ -78,4 +82,89 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
+}
+
+// ---------------------------------------------------------------- Open URL
+// Experimental: play links. Direct media/stream links play as-is; pages like
+// YouTube, Twitch or Kick are turned into a stream URL by yt-dlp, the same open
+// source helper VLC and mpv users rely on. It's downloaded on first use.
+
+const DIRECT_MEDIA = /\.(mp3|aac|m4a|ogg|opus|flac|wav|mp4|m4v|webm|mov|mkv|m3u8)(\?|#|$)/i;
+
+/**
+ * Streams from other sites normally can't feed the visualizer (browsers mute
+ * cross-origin audio for Web Audio). Mark them shareable so visuals keep working.
+ */
+function allowStreamsInVisualizer() {
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, cb) => {
+    const headers = {};
+    for (const [k, v] of Object.entries(details.responseHeaders || {})) {
+      if (!/^access-control-allow-(origin|credentials)$/i.test(k)) headers[k] = v;
+    }
+    headers['Access-Control-Allow-Origin'] = ['*'];
+    cb({ responseHeaders: headers });
+  });
+}
+
+function ytDlpPath() {
+  return path.join(app.getPath('userData'), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+}
+
+async function ensureYtDlp() {
+  const file = ytDlpPath();
+  if (fs.existsSync(file)) return file;
+  const asset = process.platform === 'win32' ? 'yt-dlp.exe' : process.platform === 'darwin' ? 'yt-dlp_macos' : 'yt-dlp_linux';
+  const res = await net.fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
+  if (!res.ok) throw new Error(`Couldn't download yt-dlp (HTTP ${res.status})`);
+  const tmp = file + '.part';
+  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+  if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755);
+  fs.renameSync(tmp, file);
+  return file;
+}
+
+function run(bin, args, timeout = 60000) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const line = (stderr || err.message).trim().split('\n').pop();
+        const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0];
+        reject(new Error(msg.length > 180 ? msg.slice(0, 177) + '…' : msg));
+      }
+      else resolve(stdout);
+    });
+  });
+}
+
+async function extract(bin, url) {
+  // Prefer a single stream with both audio and video (HLS for live sites).
+  const out = await run(bin, [
+    '--no-playlist', '--no-warnings',
+    '-f', 'b[protocol^=m3u8]/b/best',
+    '--print', 'title', '--print', 'is_live', '--print', 'urls',
+    url,
+  ]);
+  const [title, isLive, streamUrl] = out.trim().split(/\r?\n/);
+  if (!streamUrl) throw new Error('No playable stream found');
+  return { url: streamUrl, title: title || url, live: isLive === 'True' };
+}
+
+async function resolveUrl(url) {
+  try {
+    const u = new URL(url.trim());
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
+    if (DIRECT_MEDIA.test(u.pathname)) {
+      return { ok: true, url: u.href, title: decodeURIComponent(u.pathname.split('/').pop() || u.host), live: false };
+    }
+    const bin = await ensureYtDlp();
+    try {
+      return { ok: true, ...(await extract(bin, u.href)) };
+    } catch (first) {
+      // Sites change often; a fresh yt-dlp usually fixes it.
+      try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
+      try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { throw first; }
+    }
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
 }

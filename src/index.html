@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; media-src 'self' blob: file:; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+        content="default-src 'self'; media-src 'self' blob: file: http: https:; connect-src 'self' http: https: blob:; img-src 'self' data:; style-src 'self'; script-src 'self'" />
   <title>Driftwave Audio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -58,10 +58,17 @@
       </div>
     </footer>
 
+    <div id="urlBox" class="hidden">
+      <input id="urlInput" type="text" spellcheck="false"
+             placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
+      <div id="urlStatus"></div>
+    </div>
+
     <div id="dropOverlay" class="hidden"><div>Drop to add</div></div>
     <input id="fileInput" type="file" multiple
            accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm,.mp4,.m4v,.mov,.mkv" hidden />
   </div>
+  <script src="vendor/hls.min.js"></script>
   <script src="visualizers.js"></script>
   <script src="renderer.js"></script>
 </body>

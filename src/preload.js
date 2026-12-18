@@ -6,4 +6,6 @@ contextBridge.exposeInMainWorld('driftwave', {
   onOpenFiles: (cb) => ipcRenderer.on('open-files', (_e, items) => cb(items)),
   /** Signals that the window is ready to receive files. */
   ready: () => ipcRenderer.send('renderer-ready'),
+  /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
+  resolveUrl: (url) => ipcRenderer.invoke('resolve-url', url),
 });

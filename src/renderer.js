@@ -10,6 +10,7 @@ const els = {
   open: $('open'), emptyOpen: $('emptyOpen'), fileInput: $('fileInput'),
   queuePanel: $('queuePanel'), queueToggle: $('queueToggle'), queue: $('queue'),
   clearQueue: $('clearQueue'), title: $('title'), subtitle: $('subtitle'),
+  urlBox: $('urlBox'), urlInput: $('urlInput'), urlStatus: $('urlStatus'),
   empty: $('empty'), dropOverlay: $('dropOverlay'), canvas: $('viz'),
   visBtn: $('visBtn'), fsBtn: $('fsBtn'), visName: $('visName'),
 };
@@ -128,6 +129,7 @@ function clearQueue() {
 }
 
 function stopAll() {
+  if (hls) { hls.destroy(); hls = null; }
   audio.pause();
   audio.removeAttribute('src');
   audio.load();
@@ -166,10 +168,29 @@ function playIndex(i, autoplay = true) {
   const t = tracks[i];
   if (!t.url) t.url = URL.createObjectURL(t.file);
   current = i;
-  audio.src = t.url;
+  setSource(t);
   if (autoplay) play();
   updateNowPlaying();
   renderQueue();
+}
+
+/** Points the player at a track, using hls.js for HLS (.m3u8) streams. */
+let hls = null;
+function setSource(t) {
+  if (hls) { hls.destroy(); hls = null; }
+  const remote = /^https?:/i.test(t.url);
+  // Remote streams must be fetched in CORS mode so the visualizer can hear them.
+  if (remote) audio.crossOrigin = 'anonymous'; else audio.removeAttribute('crossorigin');
+  if (remote && /\.m3u8(\?|$)/i.test(t.url) && window.Hls?.isSupported()) {
+    hls = new Hls({ enableWorker: false, lowLatencyMode: t.live });
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data.fatal) els.subtitle.textContent = `Stream error: ${data.details}`;
+    });
+    hls.loadSource(t.url);
+    hls.attachMedia(audio);
+  } else {
+    audio.src = t.url;
+  }
 }
 
 function play() {
@@ -209,7 +230,8 @@ function updateNowPlaying() {
   const t = tracks[current];
   const ext = (t.filename.split('.').pop() || '').toUpperCase();
   els.title.textContent = t.name;
-  els.subtitle.textContent = `${ext}${isVideo ? ' video' : ''} · ${current + 1} of ${tracks.length}`;
+  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : ext;
+  els.subtitle.textContent = `${label}${isVideo ? ' video' : ''} · ${current + 1} of ${tracks.length}`;
   document.title = `${t.name} – Driftwave Audio`;
 }
 
@@ -221,7 +243,7 @@ function updatePlayButton() {
 audio.addEventListener('play', updatePlayButton);
 audio.addEventListener('pause', updatePlayButton);
 audio.addEventListener('loadedmetadata', () => {
-  els.dur.textContent = fmt(audio.duration);
+  els.dur.textContent = audio.duration === Infinity ? 'LIVE' : fmt(audio.duration);
   setVideoMode(audio.videoWidth > 0);
   updateNowPlaying();
 });
@@ -276,7 +298,7 @@ els.seek.addEventListener('input', () => {
   if (audio.duration) els.cur.textContent = fmt((els.seek.value / 1000) * audio.duration);
 });
 els.seek.addEventListener('change', () => {
-  if (audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
+  if (isFinite(audio.duration) && audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
   seeking = false;
 });
 
@@ -312,6 +334,7 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
+  else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
 });
 
 // Windows media keys (play/pause, next, previous on keyboards and headsets)
@@ -422,3 +445,40 @@ requestAnimationFrame(frame);
 
 // Tell the main process we're ready for files opened from Explorer.
 window.driftwave?.ready();
+
+// ---------- Open URL (experimental, Ctrl+L) ----------
+function openUrlBox() {
+  els.urlBox.classList.remove('hidden');
+  els.urlStatus.textContent = '';
+  els.urlStatus.classList.remove('error');
+  els.urlInput.select();
+  els.urlInput.focus();
+}
+function closeUrlBox() {
+  els.urlBox.classList.add('hidden');
+  els.urlInput.blur();
+}
+els.urlInput.addEventListener('keydown', async (e) => {
+  e.stopPropagation();               // don't trigger player shortcuts while typing
+  if (e.key === 'Escape') return closeUrlBox();
+  if (e.key !== 'Enter') return;
+  const link = els.urlInput.value.trim();
+  if (!link) return;
+  els.urlStatus.classList.remove('error');
+  els.urlStatus.textContent = 'Finding the stream… (the first YouTube/Twitch link takes a little longer)';
+  els.urlInput.disabled = true;
+  const res = await window.driftwave.resolveUrl(link);
+  els.urlInput.disabled = false;
+  if (!res.ok) {
+    els.urlStatus.textContent = `Couldn't play that link: ${res.error}`;
+    els.urlStatus.classList.add('error');
+    els.urlInput.focus();
+    return;
+  }
+  tracks.push({ file: null, filename: res.title, name: res.title, url: res.url, stream: true, live: res.live });
+  renderQueue();
+  els.empty.classList.add('hidden');
+  playIndex(tracks.length - 1);
+  els.urlInput.value = '';
+  closeUrlBox();
+});

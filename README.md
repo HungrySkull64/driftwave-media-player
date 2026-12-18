@@ -23,10 +23,14 @@ Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwa
 | M | Mute |
 | Q | Show / hide Up next |
 | Ctrl+O | Open files |
+| Ctrl+L | Open a link (experimental) |
 | V / Shift+V | Next / previous visualizer |
 | F or F11 | Fullscreen (or double-click the visuals) |
 
 Keyboard media keys (play/pause, next, previous) work too.
+
+## Open a link (experimental)
+Press **Ctrl+L** and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. These sites change often, so expect the occasional hiccup.
 
 ## Visualizers
 Twelve modes: Spectrum, Swirl, Tunnel, Starburst, Plasma, Kaleidoscope, Vortex, Sunburst, Spirograph, Terrain, Warp and Mandala. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. The app remembers your last mode.
