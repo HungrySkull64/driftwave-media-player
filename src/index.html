@@ -11,8 +11,10 @@
   <div id="app">
     <main id="stage">
       <canvas id="viz"></canvas>
+      <div id="visName"></div>
       <div id="empty" class="empty">
-        <div class="empty-icon">♪</div>
+        <img class="empty-logo" src="assets/logo.svg" alt="Driftwave Audio" />
+        <div class="empty-name">Driftwave Audio</div>
         <p>Drop audio files here</p>
         <button id="emptyOpen" class="pill">Open files</button>
       </div>
@@ -47,6 +49,8 @@
 
       <div id="right">
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
+        <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
+        <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
         <button id="queueToggle" class="icon" title="Up next (Q)">☰</button>
         <button id="mute" class="icon" title="Mute (M)">🔊</button>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
@@ -58,6 +62,7 @@
            accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm" hidden />
     <audio id="audio" preload="auto"></audio>
   </div>
+  <script src="visualizers.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

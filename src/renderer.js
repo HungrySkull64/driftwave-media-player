@@ -11,6 +11,7 @@ const els = {
   queuePanel: $('queuePanel'), queueToggle: $('queueToggle'), queue: $('queue'),
   clearQueue: $('clearQueue'), title: $('title'), subtitle: $('subtitle'),
   empty: $('empty'), dropOverlay: $('dropOverlay'), canvas: $('viz'),
+  visBtn: $('visBtn'), fsBtn: $('fsBtn'), visName: $('visName'),
 };
 
 const AUDIO_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|webm|weba|mp4)$/i;
@@ -256,6 +257,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();
+  else if (k.toLowerCase() === 'v' && !e.ctrlKey) { e.shiftKey ? prevVis() : nextVis(); }
+  else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
 });
 
@@ -288,40 +291,82 @@ window.addEventListener('drop', (e) => {
   if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
 });
 
-// ---------- Simple visualizer (placeholder until step 2) ----------
+// ---------- Visualizers ----------
 const g = els.canvas.getContext('2d');
-let freq = null;
+const VIS = window.VISUALIZERS;
+const snapshot = window.createAudioSnapshot();
+let visIndex = Math.min(VIS.length - 1, Math.max(0, +(localStorage.getItem('visIndex') || 0)));
+let toastTimer = null;
+
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const r = els.canvas.getBoundingClientRect();
   els.canvas.width = Math.max(1, Math.round(r.width * dpr));
   els.canvas.height = Math.max(1, Math.round(r.height * dpr));
+  VIS[visIndex].reset?.();
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-function draw() {
-  requestAnimationFrame(draw);
-  const W = els.canvas.width, H = els.canvas.height;
-  g.clearRect(0, 0, W, H);
-  if (!analyser || current === -1) return;
-  if (!freq) freq = new Uint8Array(analyser.frequencyBinCount);
-  analyser.getByteFrequencyData(freq);
-
-  const bars = 64;
-  const gap = W / bars;
-  const grad = g.createLinearGradient(0, H, 0, H * 0.2);
-  grad.addColorStop(0, '#8b7cff');
-  grad.addColorStop(1, '#3ee6c8');
-  g.fillStyle = grad;
-  for (let i = 0; i < bars; i++) {
-    // log-ish spacing so bass doesn't take over the whole screen
-    const idx = Math.floor(Math.pow(i / bars, 2) * (freq.length * 0.7));
-    const v = freq[idx] / 255;
-    const h = Math.max(2, v * H * 0.75);
-    g.globalAlpha = 0.35 + v * 0.65;
-    g.fillRect(i * gap + gap * 0.15, H - h, gap * 0.7, h);
-  }
-  g.globalAlpha = 1;
+function showToast(text) {
+  els.visName.textContent = text;
+  els.visName.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.visName.classList.remove('show'), 1400);
 }
-draw();
+
+function setVis(i) {
+  visIndex = (i + VIS.length) % VIS.length;
+  localStorage.setItem('visIndex', visIndex);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, els.canvas.width, els.canvas.height);
+  VIS[visIndex].reset?.();
+  showToast(`${VIS[visIndex].name}  ·  ${visIndex + 1}/${VIS.length}`);
+}
+const nextVis = () => setVis(visIndex + 1);
+const prevVis = () => setVis(visIndex - 1);
+els.visBtn.addEventListener('click', nextVis);
+
+// Click the visuals for the next mode, double-click for fullscreen.
+let clickTimer = null;
+els.canvas.addEventListener('click', () => {
+  if (current === -1) return;
+  clearTimeout(clickTimer);
+  clickTimer = setTimeout(nextVis, 230);
+});
+els.canvas.addEventListener('dblclick', () => { clearTimeout(clickTimer); toggleFullscreen(); });
+
+// ---------- Fullscreen ----------
+let idleTimer = null;
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+els.fsBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => {
+  document.body.classList.toggle('fullscreen', !!document.fullscreenElement);
+  els.fsBtn.classList.toggle('active', !!document.fullscreenElement);
+  wake();
+  setTimeout(resizeCanvas, 50);
+});
+// In fullscreen the controls hide until you move the mouse.
+function wake() {
+  document.body.classList.add('awake');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.remove('awake'), 2500);
+}
+document.addEventListener('mousemove', wake);
+
+// ---------- Render loop ----------
+let lastT = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = (now - lastT) / 1000;
+  lastT = now;
+  const W = els.canvas.width, H = els.canvas.height;
+  if (!analyser || current === -1) { g.clearRect(0, 0, W, H); return; }
+  const a = snapshot(analyser, now / 1000, dt);
+  VIS[visIndex].draw(g, W, H, a);
+}
+requestAnimationFrame(frame);

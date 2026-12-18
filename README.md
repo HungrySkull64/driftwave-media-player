@@ -1,3 +1,5 @@
+<p align="center"><img src="build/icon.png" width="128" alt="Driftwave Audio logo"></p>
+
 # Driftwave Audio
 
 A minimal, open-source audio player with trippy visualizers. No library to manage, no clutter: drop in some files and press play. Built with Electron.
@@ -19,8 +21,15 @@ Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwa
 | M | Mute |
 | Q | Show / hide Up next |
 | Ctrl+O | Open files |
+| V / Shift+V | Next / previous visualizer |
+| F or F11 | Fullscreen (or double-click the visuals) |
 
 Keyboard media keys (play/pause, next, previous) work too.
+
+## Visualizers
+Twelve modes: Spectrum, Swirl, Tunnel, Starburst, Plasma, Kaleidoscope, Vortex, Sunburst, Spirograph, Terrain, Warp and Mandala. Click the visuals (or press **V**) to switch, double-click for fullscreen. The app remembers your last mode.
+
+Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 
 ## Develop
 ```
@@ -30,10 +39,11 @@ npm run package:win  # build dist/Driftwave Audio-win32-x64/Driftwave Audio.exe
 ```
 
 ## Roadmap
-1. Bare-bones player (done)
-2. Visualizers: multiple trippy modes, fullscreen
-3. Installer, open-with for audio files, remember settings
-4. Optional: lightweight playlists
+1. ~~Bare-bones player~~ (v0.1)
+2. ~~Visualizers: trippy modes, fullscreen~~ (v0.2)
+3. Video and more media formats (MP4 and friends)
+4. Installer, open-with for audio files, remember settings
+5. Optional: lightweight playlists
 
 ## License
 [MIT](LICENSE)

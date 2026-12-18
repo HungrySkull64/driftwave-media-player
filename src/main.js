@@ -10,6 +10,7 @@ function createWindow() {
     backgroundColor: '#0b0b12',
     title: 'Driftwave Audio',
     autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
