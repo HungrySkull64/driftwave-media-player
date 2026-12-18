@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   updateYtDlp: () => ipcRenderer.invoke('update-ytdlp'),
   onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, text) => cb(text)),
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
-  soundStart: (id, file, pos, mode) => ipcRenderer.send('sound-start', id, file, pos, mode),
+  soundStart: (id, file, pos, mode, track) => ipcRenderer.send('sound-start', id, file, pos, mode, track),
   /** Length, picture and sound of any file, read with FFmpeg. */
   probeMedia: (file) => ipcRenderer.invoke('probe-media', file),
   soundStop: (id) => ipcRenderer.send('sound-stop', id),

@@ -1,4 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, session, net, dialog, shell } = require('electron');
+
+// Lets the player see (and switch) the sound tracks inside MKV/MP4 files.
+app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 const { execFile, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -86,7 +89,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('update-ytdlp', () => updateYtDlpNow());
   ipcMain.handle('cache-link', (e, url) => cacheLink(e.sender, url));
   ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
-  ipcMain.on('sound-start', (e, id, file, pos, mode) => soundStart(e.sender, id, file, pos, mode));
+  ipcMain.on('sound-start', (e, id, file, pos, mode, track) => soundStart(e.sender, id, file, pos, mode, track));
   ipcMain.handle('probe-media', (e, file) => probeMedia(e.sender, file));
   ipcMain.on('sound-stop', (_e, id) => soundStop(id));
   ipcMain.on('sound-flow', (_e, id, go) => soundFlow(id, go));
@@ -708,9 +711,23 @@ async function probeMedia(sender, file) {
     const videoLine = info.split('\n').find((l) => /Stream #.*Video:/.test(l) && !/attached pic|\(mjpeg|png\b/i.test(l)) || '';
     const audioLine = info.split('\n').find((l) => /Stream #.*Audio:/.test(l)) || '';
     if (!videoLine && !audioLine) throw new Error("FFmpeg couldn't read this file");
+    // Each sound track's language and name, for the language picker.
+    const lines = info.split('\n');
+    const audioTracks = [];
+    lines.forEach((l, i) => {
+      const m = /Stream #\d+:\d+(?:\[\w+\])?(?:\((\w+)\))?: Audio:/.exec(l);
+      if (!m) return;
+      let title = '';
+      for (let j = i + 1; j < lines.length && !/Stream #/.test(lines[j]); j++) {
+        const tm = /^\s+title\s*:\s*(.+)$/.exec(lines[j]);
+        if (tm) { title = tm[1].trim(); break; }
+      }
+      audioTracks.push({ lang: m[1] && m[1] !== 'und' ? m[1] : '', title });
+    });
     const res = {
       ok: true,
       duration,
+      audioTracks,
       hasVideo: !!videoLine,
       hasAudio: !!audioLine,
       // H.264 in 8-bit 4:2:0 can be passed through as-is (fast); anything else is re-encoded.
@@ -723,7 +740,8 @@ async function probeMedia(sender, file) {
   }
 }
 
-async function soundStart(sender, id, file, pos, mode = 'audio') {
+async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
+  const aMap = `0:a:${Number.isInteger(track) && track >= 0 && track < 64 ? track : 0}`;
   const send = (ch, ...args) => { if (!sender.isDestroyed()) sender.send(ch, id, ...args); };
   try {
     if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
@@ -737,14 +755,14 @@ async function soundStart(sender, id, file, pos, mode = 'audio') {
     if (full) {
       // Picture and sound together, timed exactly like the original file.
       args.push('-copyts', '-start_at_zero', '-i', file, '-map', '0:v:0');
-      if (probe.hasAudio) args.push('-map', '0:a:0');
+      if (probe.hasAudio) args.push('-map', aMap);
       args.push('-sn', '-dn');
       if (probe.copyVideo) args.push('-c:v', 'copy');
       else args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
         '-vf', "scale='min(1920,iw)':-2", '-g', '50');
       if (probe.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
     } else {
-      args.push('-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+      args.push('-i', file, '-map', aMap, '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2');
     }
     args.push('-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1');
     const p = spawn(ff, args, { windowsHide: true });

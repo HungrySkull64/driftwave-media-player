@@ -211,8 +211,36 @@ function makeActive(d) {
 // Only appears (in ⚙) when a link offers several sound tracks, e.g. YouTube dubs.
 const langRow = $('langRow');
 const langSel = $('langSel');
+// Language names from track codes ("jpn" -> "Japanese").
+const langName = (code) => {
+  if (!code) return '';
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code; } catch { return code; }
+};
+const trackLabel = (title, lang, i) => {
+  const name = langName(lang);
+  if (title && name && !title.toLowerCase().includes(name.toLowerCase())) return `${title} (${name})`;
+  return title || name || `Track ${i + 1}`;
+};
 function refreshLang() {
   const h = active?.hls;
+  const t = active?.track;
+  // Local files: sound tracks inside the file (MKV dubs etc.).
+  if (!h && t?.path) {
+    const live = t.soundFix === 'live';
+    const native = !live ? [...(active.el.audioTracks || [])] : [];
+    const list = live ? (t.langList || []).map((a, i) => trackLabel(a.title, a.lang, i))
+      : native.map((a, i) => trackLabel(a.label, a.language, i));
+    langRow.classList.toggle('hidden', list.length < 2);
+    if (list.length < 2) return;
+    langSel.replaceChildren(...list.map((name, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = name;
+      return o;
+    }));
+    langSel.value = String(live ? (t.audioIdx || 0) : Math.max(0, native.findIndex((a) => a.enabled)));
+    return;
+  }
   const list = h?.audioTracks || [];
   langRow.classList.toggle('hidden', list.length < 2);
   if (list.length < 2) return;
@@ -226,8 +254,24 @@ function refreshLang() {
   langSel.value = String(h.audioTrack);
 }
 langSel.addEventListener('change', () => {
-  if (active?.hls) active.hls.audioTrack = +langSel.value;
+  const n = +langSel.value;
+  if (active?.hls) { active.hls.audioTrack = n; return; }
+  const t = active?.track;
+  if (!t) return;
+  if (t.soundFix === 'live') {
+    // FFmpeg is decoding the sound: restart it on the chosen track, same spot.
+    if ((t.audioIdx || 0) === n) return;
+    t.audioIdx = n;
+    const pos = audio.currentTime, wasPlaying = !audio.paused;
+    loadDeck(active, t, pos);
+    if (wasPlaying) audio.play().catch(() => {});
+    return;
+  }
+  const native = active.el.audioTracks;
+  if (native) for (let i = 0; i < native.length; i++) native[i].enabled = i === n;
 });
+// Files with several sound tracks: refresh the picker when they show up.
+for (const d of decks) d.el.audioTracks?.addEventListener?.('addtrack', () => { if (d === active) refreshLang(); });
 
 // ---------- Silent videos (Dolby/DTS sound) ----------
 // Some videos (most MKVs) carry Dolby/DTS sound the engine can't decode. When a
@@ -248,6 +292,8 @@ function checkSilentVideo(el) {
     t.soundFix = 'live';
     t.videoUrl = t.url;
     t.soundDuration = el.duration;
+    // learn the file's sound tracks for the language picker
+    window.driftwave.probeMedia?.(t.path).then((p) => { t.langList = p?.audioTracks || []; if (active.track === t) refreshLang(); });
     const pos = el.currentTime;
     const wasPlaying = !el.paused;
     setCompanion(t);
@@ -276,6 +322,7 @@ function tryConvert(t, el, pictureOnly = false) {
       return;
     }
     t.soundFix = 'live';
+    t.langList = p.audioTracks || [];
     t.convert = p.hasVideo ? 'full' : 'audio';
     t.convertAudio = p.hasAudio;
     t.soundDuration = p.duration;
@@ -316,7 +363,7 @@ function startSound(s, pos) {
   // Full conversions keep the file's own timing; sound-only streams start at 0.
   s.offset = s.t.convert === 'full' ? 0 : pos;
   s.needOffset = true;
-  window.driftwave.soundStart(s.id, s.t.path, pos, s.t.convert === 'full' ? 'full' : 'audio');
+  window.driftwave.soundStart(s.id, s.t.path, pos, s.t.convert === 'full' ? 'full' : 'audio', s.t.audioIdx || 0);
 }
 function pumpSound(s) {
   if (!s.sb || s.sb.updating || s.d.sound !== s) return;
@@ -432,6 +479,15 @@ function syncCompanion() {
 setInterval(syncCompanion, 250);
 companion.addEventListener('loadedmetadata', () => {
   if (companionFor) { setVideoMode(companion.videoWidth > 0); updateNowPlaying(); syncCompanion(); }
+});
+// The picture stream of a link can drop too (e.g. after skipping ahead):
+// reload it, and syncCompanion() puts it back at the right moment.
+companion.addEventListener('error', () => {
+  const t = companionFor;
+  if (!t || !t.videoUrl) return;
+  t.picRetries = (t.picRetries || 0) + 1;
+  if (t.picRetries > 3) return;
+  setTimeout(() => { if (companionFor === t) { companion.src = t.videoUrl; } }, 300);
 });
 companion.addEventListener('dblclick', videoDblClick);
 companion.addEventListener('click', videoClick);
@@ -638,6 +694,7 @@ function playIndex(i, autoplay = true) {
   ensureAudioGraph();
   cancelFade();
   const t = tracks[i];
+  applyResume(t);
   const o = other();
   if (o.track === t) {
     // Already loaded on the idle deck: swap to it.
@@ -761,10 +818,12 @@ for (const d of decks) {
     if (t?.start && !t.startDone && isFinite(el.duration) && t.start < el.duration) {
       t.startDone = true;
       el.currentTime = t.start;
+      if (t.resumed) showToast(`Resuming at ${fmt(t.start)}`);
     }
     els.dur.textContent = durText();
     setVideoMode(el.videoWidth > 0);
     updateNowPlaying();
+    refreshLang();
     // A video whose picture the engine can't decode (plays as sound only): convert it.
     if (t && !t.stream && !t.soundFix && el.videoWidth === 0 && VIDEO_EXT.test(t.filename || '')) tryConvert(t, el, true);
   });
@@ -772,6 +831,9 @@ for (const d of decks) {
     if (!isActive(e) || seeking) return;
     checkSilentVideo(el);
     els.cur.textContent = fmt(el.currentTime);
+    const tt = tracks[current];
+    if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) tt.retries = 0; }
+    saveResume(el);
     els.seek.value = isFinite(el.duration) && el.duration ? (el.currentTime / el.duration) * 1000 : 0;
     setFill(els.seek);
     if ('mediaSession' in navigator && isFinite(el.duration) && el.duration) {
@@ -780,17 +842,47 @@ for (const d of decks) {
       } catch { /* ignore */ }
     }
   });
+  el.addEventListener('pause', (e) => { if (isActive(e)) saveResume(el, true); });
+  // A link stuck buffering for 10 s (YouTube sometimes stalls after a skip)
+  // is treated like an error, so it reconnects instead of hanging.
+  let stallTimer = null;
+  el.addEventListener('waiting', (e) => {
+    if (!isActive(e) || !tracks[current]?.stream || tracks[current]?.live) return;
+    clearTimeout(stallTimer);
+    const at = el.currentTime;
+    stallTimer = setTimeout(() => {
+      if (audio === el && !el.paused && Math.abs(el.currentTime - at) < 0.1) el.dispatchEvent(new Event('error'));
+    }, 10000);
+  });
+  el.addEventListener('playing', () => clearTimeout(stallTimer));
   el.addEventListener('ended', (e) => {
     if (!isActive(e)) return;
+    forgetResume(tracks[current]);
     if (current < tracks.length - 1) playIndex(current + 1);
     else updatePlayButton();
   });
   el.addEventListener('error', (e) => {
     if (!isActive(e) || current === -1) return;
     const t = tracks[current];
+    // Keep your place when switching streams.
+    const here = isFinite(el.currentTime) && el.currentTime > 1 ? el.currentTime : (t?.lastPos || 0);
+    const keepPlace = () => { if (here > 1) { t.start = here; t.startDone = false; t.resumed = false; } };
+    // A link that was already playing fine and then hiccups (often right after
+    // skipping ahead): reload the same full-quality streams at the same spot,
+    // twice at most, before settling for a backup stream.
+    if (t?.stream && !t.live && t.playedOk && (t.retries || 0) < 2 && !t.triedFallback && !t.triedSafe) {
+      t.retries = (t.retries || 0) + 1;
+      keepPlace();
+      els.subtitle.textContent = 'Reconnecting…';
+      if (t.videoUrl) { companion.src = t.videoUrl; }
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
     // YouTube: if the separate picture/sound streams refuse, try the backup stream once.
     if (t?.fallbackUrl && !t.triedFallback) {
       t.triedFallback = true;
+      keepPlace();
       t.url = t.fallbackUrl;
       t.videoUrl = null;
       setCompanion(null);
@@ -802,6 +894,7 @@ for (const d of decks) {
     // YouTube: then the simple all-in-one stream (lower quality, very reliable).
     if (t?.safeUrl && !t.triedSafe) {
       t.triedSafe = true;
+      keepPlace();
       t.url = t.safeUrl;
       t.videoUrl = null;
       t.fallbackUrl = null;
@@ -960,6 +1053,65 @@ setSpeed(1);
 function renderSeg(seg, value) {
   for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(value));
 }
+
+// ---------- Resume long videos ----------
+// For anything over 20 minutes, remember where you stopped (just the file or
+// link and a time; nothing else). Spots are forgotten after 7 days, when you
+// finish the video, or when you press "clear" in ⚙.
+const RESUME_MIN_LEN = 20 * 60, RESUME_DAYS = 7;
+let resumeOn = localStorage.getItem('resumeOn') !== 'off';
+let resumeLastSave = 0;
+const resumeKey = (t) => t?.live ? null : (t?.path || t?.pageUrl || null);
+function resumeLoad() {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem('resume') || '{}') || {}; } catch { /* start fresh */ }
+  const cutoff = Date.now() - RESUME_DAYS * 864e5;
+  for (const k of Object.keys(all)) if (!(all[k]?.at > cutoff)) delete all[k];
+  return all;
+}
+function resumeStore(all) {
+  const keys = Object.keys(all).sort((x, y) => all[y].at - all[x].at).slice(0, 50);
+  localStorage.setItem('resume', JSON.stringify(Object.fromEntries(keys.map((k) => [k, all[k]]))));
+}
+function applyResume(t) {
+  const key = resumeKey(t);
+  if (!resumeOn || !key || t.start || t.resumeChecked) return;
+  t.resumeChecked = true;
+  const spot = resumeLoad()[key];
+  if (spot?.pos > 30) { t.start = spot.pos; t.startDone = false; t.resumed = true; }
+}
+function saveResume(el, now = false) {
+  const t = tracks[current], key = resumeKey(t);
+  if (!resumeOn || !key || active.track !== t || el.readyState < 1 || !isFinite(el.duration) || el.duration < RESUME_MIN_LEN) return;
+  if (!now && performance.now() - resumeLastSave < 5000) return;
+  resumeLastSave = performance.now();
+  const all = resumeLoad();
+  if (el.currentTime < 30 || el.currentTime > el.duration - 90) delete all[key]; // barely started, or basically done
+  else all[key] = { pos: Math.floor(el.currentTime), at: Date.now() };
+  resumeStore(all);
+}
+function forgetResume(t) {
+  const key = resumeKey(t);
+  if (!key) return;
+  const all = resumeLoad();
+  delete all[key];
+  resumeStore(all);
+}
+const resumeSeg = $('resumeSeg');
+resumeSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  resumeOn = b.dataset.v === 'on';
+  localStorage.setItem('resumeOn', resumeOn ? 'on' : 'off');
+  if (!resumeOn) localStorage.removeItem('resume'); // off means nothing is kept
+  renderSeg(resumeSeg, resumeOn ? 'on' : 'off');
+});
+renderSeg(resumeSeg, resumeOn ? 'on' : 'off');
+$('resumeClear').addEventListener('click', () => {
+  localStorage.removeItem('resume');
+  showToast('Saved spots cleared');
+});
+resumeStore(resumeLoad()); // drop anything older than 7 days right away
 
 // Clicking a video: pause/play (optional). The click waits a moment so a
 // double-click (fullscreen) never pauses and restarts the video.
