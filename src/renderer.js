@@ -525,6 +525,18 @@ for (const d of decks) {
   });
   el.addEventListener('error', (e) => {
     if (!isActive(e) || current === -1) return;
+    const t = tracks[current];
+    // YouTube: if the separate picture/sound streams refuse, try the backup stream once.
+    if (t?.fallbackUrl && !t.triedFallback) {
+      t.triedFallback = true;
+      t.url = t.fallbackUrl;
+      t.videoUrl = null;
+      setCompanion(null);
+      els.subtitle.textContent = 'Trying another stream…';
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
     setVideoMode(false);
     const name = tracks[current]?.filename || '';
     els.subtitle.textContent = VIDEO_EXT.test(name)
@@ -893,7 +905,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });

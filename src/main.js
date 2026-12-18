@@ -87,6 +87,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     allowStreamsInVisualizer();
+    dressStreamRequests();
     createWindow();
     sendFiles(filesFromArgv(process.argv));
     app.on('activate', () => {
@@ -118,6 +119,25 @@ function allowStreamsInVisualizer() {
     }
     headers['Access-Control-Allow-Origin'] = ['*'];
     cb({ responseHeaders: headers });
+  });
+}
+
+/**
+ * YouTube ties each stream link to the app that asked for it. Send the same
+ * browser identity yt-dlp used, and look like the YouTube site, or the
+ * streams answer "forbidden".
+ */
+let streamUA = null;
+function rememberStreamHeaders(h) {
+  if (h && h['User-Agent']) streamUA = h['User-Agent'];
+}
+function dressStreamRequests() {
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['*://*.googlevideo.com/*'] }, (details, cb) => {
+    const headers = { ...details.requestHeaders };
+    if (streamUA) headers['User-Agent'] = streamUA;
+    headers.Origin = 'https://www.youtube.com';
+    headers.Referer = 'https://www.youtube.com/';
+    cb({ requestHeaders: headers });
   });
 }
 
@@ -213,7 +233,13 @@ async function extractYouTube(bin, url) {
     .sort((a, b) => score(b) - score(a))[0];
   const audio = fmts.filter((f) => direct(f) && f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
     .sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
-  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null };
+  // A ready-made HLS stream (picture + sound together) is the backup if the
+  // separate streams refuse to play.
+  const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec && f.vcodec !== 'none' && (f.height || 0) <= 1080)
+    .sort((a, b) => score(b) - score(a))[0];
+  rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
+  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null };
+  if (hls) return { title, live, url: hls.url };
   const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
   if (muxed) return { title, live, url: muxed.url };
   throw new Error('YouTube gave no playable stream for this video');
