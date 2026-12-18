@@ -54,8 +54,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 - **EQ:** Flat, Bass, Vocal, Treble or Punch.
 - **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
-- **Language:** files with several sound tracks (MKV dubs and the like) get a Language picker in ⚙, just like YouTube links.
-- **Language:** appears when a link has several sound tracks (like YouTube's auto-dubs). The original is picked by default.
+- **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.
 - **Visuals:** choose which visualizers are in rotation and auto-switch every song, every minute or every 5 minutes.
 
 ## Open a link (experimental)
