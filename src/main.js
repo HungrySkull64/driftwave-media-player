@@ -190,12 +190,68 @@ async function ytPrint(bin, url, format, extra = []) {
   const out = await run(bin, [
     '--no-playlist', '--no-warnings', ...JS_RUNTIME, ...extra,
     '-f', format,
-    '--print', 'title', '--print', 'is_live', '--print', 'urls',
+    '--print', 'title', '--print', 'is_live', '--print', '%(http_headers)j', '--print', '%(cookies)j', '--print', 'urls',
     url,
   ]);
-  const [title, isLive, ...urls] = out.trim().split(/\r?\n/);
+  const [title, isLive, headersJson, cookiesJson, ...urls] = out.trim().split(/\r?\n/);
   if (!urls.length || !urls[0]) throw new Error('No playable stream found');
-  return { title: title || url, live: isLive === 'True', url: urls[0] };
+  let headers = null, cookies = null;
+  try { headers = JSON.parse(headersJson); } catch { /* none */ }
+  try { cookies = JSON.parse(cookiesJson); } catch { /* none */ }
+  return { title: title || url, live: isLive === 'True', url: viaProxy(urls[0], headers, cookies) };
+}
+
+// ---------------------------------------------------------------- Stream relay
+/**
+ * Some sites (TikTok, many others) only hand their video files to requests that
+ * carry the site's cookies and "came from" its pages. The window can't send
+ * those, so a tiny relay on this computer (127.0.0.1 only) fetches the file with
+ * the right credentials and passes it through, seeking included.
+ */
+const http = require('http');
+const relays = new Map();
+let relayPort = 0;
+const relayReady = new Promise((resolve) => {
+  const srv = http.createServer(async (req, res) => {
+    const r = relays.get((req.url || '').split('/')[2]);
+    if (!r) { res.writeHead(404); return res.end(); }
+    const ac = new AbortController();
+    res.on('close', () => ac.abort());
+    try {
+      const headers = { ...r.headers };
+      if (req.headers.range) headers.Range = req.headers.range;
+      const up = await fetch(r.url, { headers, redirect: 'follow', signal: ac.signal });
+      const out = { 'access-control-allow-origin': '*', 'accept-ranges': 'bytes' };
+      for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+        const v = up.headers.get(k);
+        if (v) out[k] = v;
+      }
+      res.writeHead(up.status, out);
+      if (!up.body) return res.end();
+      require('stream').Readable.fromWeb(up.body).on('error', () => res.destroy()).pipe(res);
+    } catch {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    }
+  });
+  srv.listen(0, '127.0.0.1', () => { relayPort = srv.address().port; resolve(); });
+  srv.on('error', () => resolve());
+});
+function cookieHeader(cookies) {
+  if (!cookies || typeof cookies !== 'string') return '';
+  const skip = /^(domain|path|expires|max-age|secure|httponly|samesite|version|comment)$/i;
+  return cookies.split(/;\s*/).map((p) => p.trim()).filter((p) => p.includes('=') && !skip.test(p.split('=')[0])).join('; ');
+}
+function viaProxy(url, headers, cookies) {
+  if (!relayPort || /\.m3u8(\?|$)/i.test(url) || !/^https?:/i.test(url)) return url;
+  const cookie = cookieHeader(cookies);
+  if (!cookie && !headers?.Referer) return url; // plain links play directly
+  const h = { ...(headers || {}) };
+  if (cookie) h.Cookie = cookie;
+  const id = require('crypto').randomBytes(8).toString('hex');
+  relays.set(id, { url, headers: h });
+  if (relays.size > 50) relays.delete(relays.keys().next().value);
+  return `http://127.0.0.1:${relayPort}/s/${id}/video`;
 }
 
 const isYouTube = (u) => /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname);
