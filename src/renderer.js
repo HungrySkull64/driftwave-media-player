@@ -135,6 +135,17 @@ function loadDeck(d, t) {
     d.hls.on(Hls.Events.ERROR, (_e, data) => {
       if (data.fatal && d === active) els.subtitle.textContent = `Stream error: ${data.details}`;
     });
+    // YouTube offers auto-dubbed sound tracks: pick the original language.
+    d.hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_e, data) => {
+      const list = data.audioTracks || [];
+      if (list.length < 2) return;
+      const label = (a) => `${a.name || ''} ${a.attrs?.NAME || ''}`;
+      const lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+      let i = list.findIndex((a) => /original/i.test(label(a)));
+      if (i < 0) i = list.findIndex((a) => a.default);
+      if (i < 0) i = list.findIndex((a) => (a.lang || '').toLowerCase().startsWith(lang));
+      if (i >= 0 && d.hls.audioTrack !== i) d.hls.audioTrack = i;
+    });
     d.hls.loadSource(t.url);
     d.hls.attachMedia(d.el);
   } else {

@@ -218,6 +218,9 @@ function cleanYouTubeUrl(u) {
  * YouTube: one call for all the details, then pick the best picture (up to
  * 1080p, preferring H.264 for smooth playback) and the best sound ourselves.
  */
+// Many YouTube videos carry auto-dubbed sound tracks; always prefer the original.
+const origRank = (f) => (/original/i.test(`${f.format_note || ''} ${f.format || ''}`) ? 100 : 0) + (f.language_preference ?? 0);
+
 async function extractYouTube(bin, url) {
   const json = JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...JS_RUNTIME, '-J', url], 90000));
   const title = json.title || url;
@@ -232,7 +235,7 @@ async function extractYouTube(bin, url) {
   const video = fmts.filter((f) => direct(f) && f.vcodec && f.vcodec !== 'none' && (!f.acodec || f.acodec === 'none') && (f.height || 0) <= 1080)
     .sort((a, b) => score(b) - score(a))[0];
   const audio = fmts.filter((f) => direct(f) && f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
-    .sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
+    .sort((a, b) => origRank(b) - origRank(a) || (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
   // A ready-made HLS stream (picture + sound together) is the backup if the
   // separate streams refuse to play.
   // YouTube's HLS variants are often picture-only; the master playlist
