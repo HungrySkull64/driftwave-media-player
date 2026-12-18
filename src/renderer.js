@@ -300,6 +300,9 @@ function detachSound(d) {
   d.sound = null;
   if (s.id) { window.driftwave.soundStop(s.id); soundById.delete(s.id); }
 }
+window.driftwave?.onCacheStatus?.((text) => {
+  if (tracks[current]?.caching) els.subtitle.textContent = text;
+});
 window.driftwave?.onSound?.((kind, id, payload) => {
   const s = soundById.get(id);
   if (!s) return;
@@ -713,6 +716,30 @@ for (const d of decks) {
       els.subtitle.textContent = 'Trying another stream…';
       loadDeck(active, t);
       active.el.play().catch(() => {});
+      return;
+    }
+    // Links that refuse to stream: fetch a copy with yt-dlp and play that.
+    if (t?.stream && t.pageUrl && !t.live && !t.triedCache && /^https?:/i.test(t.pageUrl) && window.driftwave?.cacheLink) {
+      t.triedCache = true;
+      t.caching = true;
+      els.subtitle.textContent = 'Loading a copy…';
+      window.driftwave.cacheLink(t.pageUrl).then((res) => {
+        t.caching = false;
+        if (!res?.ok) {
+          if (tracks[current] === t) {
+            els.subtitle.textContent = `Can't play this link (${res?.error || 'unknown error'}), skipping…`;
+            setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2500);
+          }
+          return;
+        }
+        t.url = res.url;
+        t.videoUrl = null;
+        t.fallbackUrl = null;
+        if (tracks[current] !== t) return;
+        setCompanion(null);
+        loadDeck(active, t);
+        audio.play().catch(() => {});
+      });
       return;
     }
     setVideoMode(false);

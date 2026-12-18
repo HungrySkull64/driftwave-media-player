@@ -80,6 +80,7 @@ if (!app.requestSingleInstanceLock()) {
     return getDownloadDir();
   });
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
+  ipcMain.handle('cache-link', (e, url) => cacheLink(e.sender, url));
   ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
   ipcMain.on('sound-start', (e, id, file, pos) => soundStart(e.sender, id, file, pos));
   ipcMain.on('sound-stop', (_e, id) => soundStop(id));
@@ -321,7 +322,7 @@ async function extract(bin, url) {
   }
   // 1) A single stream with both audio and video (HLS for live sites like Twitch).
   try {
-    return await ytPrint(bin, url, 'b[protocol^=m3u8]/b');
+    return await ytPrint(bin, url, 'b[protocol^=m3u8]/b[vcodec^=avc]/b[vcodec^=h264]/b');
   } catch (err) {
     if (!/format is not available|No playable stream/i.test(err.message)) throw err;
   }
@@ -448,6 +449,43 @@ async function ensureFfmpeg(onStatus) {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.rmSync(zip, { force: true });
   return exe;
+}
+
+// ---------------------------------------------------------------- Link backup
+/**
+ * Last resort for links that refuse to stream (some sites lock their files to
+ * their own player): let yt-dlp fetch a copy into a small cache, then play that.
+ * Quick for short clips (TikTok, Instagram, X…). Keeps the 5 most recent.
+ */
+async function cacheLink(sender, pageUrl) {
+  const send = (text) => { if (!sender.isDestroyed()) sender.send('cache-status', text); };
+  try {
+    const u = new URL(pageUrl);
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links');
+    const bin = await ensureYtDlp();
+    const dir = path.join(app.getPath('userData'), 'link-cache');
+    fs.mkdirSync(dir, { recursive: true });
+    const common = ['--no-playlist', '--no-warnings', '--newline', '--progress',
+      '--progress-template', 'download:dl:%(progress._percent_str)s',
+      '-P', dir, '-o', '%(id)s.%(ext)s', '--print', 'after_move:FILE:%(filepath)s'];
+    const onProgress = (pct) => send(`Loading a copy… ${Math.round(pct)}%`);
+    send('Loading a copy…');
+    let file;
+    try {
+      file = await ytDownload(bin, [...common, '-f', 'b[vcodec^=avc]/b[vcodec^=h264]/b', u.href], onProgress);
+    } catch (err) {
+      if (!/format is not available/i.test(err.message)) throw err;
+      const ff = await ensureFfmpeg(send);
+      file = await ytDownload(bin, [...common, ...(ff ? ['--ffmpeg-location', ff] : []), '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
+    }
+    if (!file || !fs.existsSync(file)) throw new Error("Couldn't load a copy");
+    const old = fs.readdirSync(dir).map((f) => path.join(dir, f)).filter((f) => f !== file && fs.statSync(f).isFile())
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(4);
+    for (const f of old) fs.rmSync(f, { force: true });
+    return { ok: true, url: pathToFileURL(file).href };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
 }
 
 // ---------------------------------------------------------------- Sound fix

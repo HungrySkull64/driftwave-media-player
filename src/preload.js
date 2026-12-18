@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('driftwave', {
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
   /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
+  /** Last resort for a link that won't stream: fetch a copy, then play it. */
+  cacheLink: (url) => ipcRenderer.invoke('cache-link', url),
+  onCacheStatus: (cb) => ipcRenderer.on('cache-status', (_e, text) => cb(text)),
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
   soundStart: (id, file, pos) => ipcRenderer.send('sound-start', id, file, pos),
   soundStop: (id) => ipcRenderer.send('sound-stop', id),
