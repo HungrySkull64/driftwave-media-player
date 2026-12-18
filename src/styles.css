@@ -199,3 +199,12 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #milkdrop { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; background: #000; }
 #milkdrop[hidden] { display: none; }
 body.video-mode #milkdrop { display: none; }
+
+/* Small note while a stream is still climbing to HD. */
+#qualBadge { position: absolute; top: 14px; right: 14px; z-index: 4; display: flex; align-items: center; gap: 7px;
+  padding: 4px 10px; border-radius: 999px; background: rgba(19, 19, 29, .75); border: 1px solid var(--line);
+  color: var(--muted); font-size: 11px; letter-spacing: .03em; pointer-events: none; }
+#qualBadge[hidden] { display: none; }
+#qualBadge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); animation: qpulse 1.2s ease-in-out infinite; }
+#qualBadge.backup::before { background: var(--muted); animation: none; }
+@keyframes qpulse { 50% { opacity: .25; } }

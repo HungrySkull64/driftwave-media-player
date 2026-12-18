@@ -116,6 +116,7 @@ function setGain(d, v, over = 0) {
 
 function unloadDeck(d) {
   if (d.hls) { d.hls.destroy(); d.hls = null; }
+  setQuality(d, null);
   detachSound(d);
   d.el.pause();
   d.el.removeAttribute('src');
@@ -123,9 +124,24 @@ function unloadDeck(d) {
   d.track = null;
 }
 
+// ---------- Quality note ----------
+// While a stream is still climbing to HD (or we fell back to a lower-quality
+// backup), a small note in the corner says so.
+const qualBadge = $('qualBadge');
+function setQuality(d, text, backup = false) {
+  d.quality = text ? { text, backup } : null;
+  if (d === active) showQuality();
+}
+function showQuality() {
+  const q = active?.quality;
+  qualBadge.hidden = !q;
+  if (q) { qualBadge.textContent = q.text; qualBadge.classList.toggle('backup', q.backup); }
+}
+
 /** Points a deck at a track, using hls.js for HLS (.m3u8) streams. */
 function loadDeck(d, t, pos = 0) {
   if (d.hls) { d.hls.destroy(); d.hls = null; }
+  setQuality(d, t.url && t.url === t.safeUrl ? 'Backup stream, lower quality' : null, true);
   detachSound(d);
   if (!t.url) t.url = URL.createObjectURL(t.file);
   d.track = t;
@@ -158,6 +174,22 @@ function loadDeck(d, t, pos = 0) {
       if (i >= 0 && d.hls.audioTrack !== i) d.hls.audioTrack = i;
       if (d === active) refreshLang();
     });
+    // Start at the sharpest picture (up to 1080p) and show a note while it's lower.
+    const topLevel = () => {
+      let best = -1;
+      (d.hls?.levels || []).forEach((l, i) => { if ((l.height || 0) <= 1080 && (best < 0 || (l.height || 0) >= (d.hls.levels[best].height || 0))) best = i; });
+      return best;
+    };
+    d.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      const top = topLevel();
+      if (!t.live && top >= 0) d.hls.startLevel = top;
+    });
+    d.hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
+      const top = topLevel();
+      const h = d.hls?.levels?.[data.level]?.height || 0;
+      const topH = d.hls?.levels?.[top]?.height || 0;
+      setQuality(d, h && topH && h < topH ? `Loading HD… ${h}p` : null);
+    });
     d.hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => { if (d === active) refreshLang(); });
     d.hls.loadSource(t.url);
     d.hls.attachMedia(d.el);
@@ -172,6 +204,7 @@ function makeActive(d) {
   audio = d.el;
   for (const x of decks) x.el.classList.toggle('active', x === d);
   refreshLang();
+  showQuality();
 }
 
 // ---------- Language picker ----------
