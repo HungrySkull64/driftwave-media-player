@@ -1683,7 +1683,18 @@ function randomVis() {
   const r = rotation().filter((i) => i !== visIndex);
   if (r.length) setVis(r[Math.floor(Math.random() * r.length)]);
 }
+// The rotation chips fold away (closed by default) to keep ⚙ short.
+const visFold = $('visFold');
+function foldChips(open) {
+  els.visChips.classList.toggle('hidden', !open);
+  els.visAll.classList.toggle('hidden', !open);
+  visFold.setAttribute('aria-expanded', String(open));
+  localStorage.setItem('visFold', open ? 'open' : 'closed');
+}
+visFold.addEventListener('click', () => foldChips(els.visChips.classList.contains('hidden')));
+foldChips(localStorage.getItem('visFold') === 'open');
 function renderChips() {
+  $('visCount').textContent = `· ${VIS.filter((v) => !visOff.has(v.name)).length || VIS.length} of ${VIS.length}`;
   els.visChips.replaceChildren(...VIS.map((v) => {
     const b = document.createElement('button');
     b.textContent = v.name;

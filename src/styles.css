@@ -254,3 +254,9 @@ body.mini .empty-logo { width: 56px; height: 56px; }
 body.mini .empty p, body.mini .empty-name { display: none; }
 #miniBtn { font-size: 16px; }
 body.mini #miniBtn { color: var(--accent2); }
+
+/* Foldable "In rotation" list in ⚙ */
+.fold { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 0; color: var(--text); }
+.fold .caret { color: var(--muted); font-size: 11px; transition: transform .15s; display: inline-block; }
+.fold[aria-expanded="true"] .caret { transform: rotate(90deg); }
+.fold:hover .caret { color: var(--text); }
