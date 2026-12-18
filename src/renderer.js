@@ -451,7 +451,7 @@ function updateNowPlaying() {
     els.title.textContent = 'Nothing playing';
     els.subtitle.textContent = '';
     els.thumb.classList.remove('show');
-    document.title = 'Driftwave Audio';
+    document.title = 'Driftwave Media Player';
     els.dur.textContent = '0:00';
     return;
   }
@@ -464,7 +464,7 @@ function updateNowPlaying() {
   els.subtitle.title = `${label} · ${current + 1} of ${tracks.length}`;
   if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
   else els.thumb.classList.remove('show');
-  document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave Audio`;
+  document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave`;
 }
 
 function updatePlayButton() {

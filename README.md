@@ -1,11 +1,11 @@
-<p align="center"><img src="build/icon.png" width="128" alt="Driftwave Audio logo"></p>
+<p align="center"><img src="build/icon.png" width="128" alt="Driftwave Media Player logo"></p>
 
-# Driftwave Audio
+# Driftwave Media Player
 
 A minimal, open-source audio player with trippy visualizers. No library to manage, no clutter: drop in some files and press play. Built with Electron.
 
 ## Download
-Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-audio/releases), unzip it and run **Driftwave Audio.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
+Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-audio/releases), unzip it and run **Driftwave Media Player.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
 
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
@@ -49,7 +49,7 @@ Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src
 ```
 npm install
 npm start            # run the app
-npm run package:win  # build dist/Driftwave Audio-win32-x64/Driftwave Audio.exe
+npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Media Player.exe
 ```
 
 ## Roadmap

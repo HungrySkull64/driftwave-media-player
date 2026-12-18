@@ -1,7 +1,7 @@
 'use strict';
 
 /*
- * Driftwave Audio visualizers.
+ * Driftwave Media Player visualizers.
  *
  * Each visualizer is an object with:
  *   name    – shown when you switch to it

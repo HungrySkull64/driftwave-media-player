@@ -1,14 +1,14 @@
 {
   "name": "driftwave-audio",
-  "productName": "Driftwave Audio",
-  "version": "0.8.2",
+  "productName": "Driftwave Media Player",
+  "version": "0.9.0",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
   "repository": "github:blurp64/driftwave-audio",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"Driftwave Audio\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico",
+    "package:win": "electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico",
     "dist:win": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "io.github.blurp64.driftwave",
-    "productName": "Driftwave Audio",
+    "productName": "Driftwave Media Player",
     "directories": {
       "buildResources": "build",
       "output": "dist/installer"
@@ -42,8 +42,8 @@
       "runAfterFinish": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "shortcutName": "Driftwave Audio",
-      "artifactName": "Driftwave-Audio-Setup-${version}.${ext}"
+      "shortcutName": "Driftwave Media Player",
+      "artifactName": "Driftwave-Media-Player-Setup-${version}.${ext}"
     },
     "fileAssociations": [
       {
@@ -125,7 +125,7 @@
     ],
     "publish": null
   },
-  "author": "Driftwave Audio contributors",
+  "author": "Driftwave Media Player contributors",
   "dependencies": {
     "music-metadata": "^13.6.1"
   }
