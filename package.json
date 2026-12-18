@@ -1,7 +1,7 @@
 {
   "name": "driftwave-audio",
   "productName": "Driftwave Audio",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
@@ -50,84 +50,72 @@
         "ext": "mp3",
         "name": "MP3 audio",
         "description": "MP3 audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "wav",
         "name": "WAV audio",
         "description": "WAV audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "flac",
         "name": "FLAC audio",
         "description": "FLAC audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "ogg",
         "name": "OGG audio",
         "description": "OGG audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "opus",
         "name": "Opus audio",
         "description": "Opus audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "m4a",
         "name": "M4A audio",
         "description": "M4A audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "aac",
         "name": "AAC audio",
         "description": "AAC audio",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "mp4",
         "name": "MP4 video",
         "description": "MP4 video",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "m4v",
         "name": "M4V video",
         "description": "M4V video",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "mov",
         "name": "QuickTime video",
         "description": "QuickTime video",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "mkv",
         "name": "Matroska video",
         "description": "Matroska video",
-        "icon": "icon",
         "role": "Viewer"
       },
       {
         "ext": "webm",
         "name": "WebM video",
         "description": "WebM video",
-        "icon": "icon",
         "role": "Viewer"
       }
     ],

@@ -497,6 +497,12 @@ for (const d of decks) {
   el.addEventListener('seeked', (e) => isActive(e) && syncCompanion());
   el.addEventListener('loadedmetadata', (e) => {
     if (!isActive(e)) return;
+    // Links with a timestamp (e.g. YouTube ...&t=2406s) start there, once.
+    const t = tracks[current];
+    if (t?.start && !t.startDone && isFinite(el.duration) && t.start < el.duration) {
+      t.startDone = true;
+      el.currentTime = t.start;
+    }
     els.dur.textContent = durText();
     setVideoMode(el.videoWidth > 0);
     updateNowPlaying();
@@ -887,7 +893,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live, pageUrl: link }], true);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0 }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });

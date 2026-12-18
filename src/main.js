@@ -138,9 +138,20 @@ async function ensureYtDlp() {
   return file;
 }
 
+/**
+ * YouTube now needs a JavaScript runtime to unlock its streams. Driftwave
+ * lends yt-dlp its own built-in Node.js (Electron can run as plain Node).
+ */
+const JS_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
+function ytEnv(bin) {
+  return /yt-dlp/i.test(path.basename(bin))
+    ? { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
+    : process.env;
+}
+
 function run(bin, args, timeout = 60000) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
       if (err) {
         const line = (stderr || err.message).trim().split('\n').pop();
         const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0];
@@ -153,7 +164,7 @@ function run(bin, args, timeout = 60000) {
 
 async function ytPrint(bin, url, format, extra = []) {
   const out = await run(bin, [
-    '--no-playlist', '--no-warnings', ...extra,
+    '--no-playlist', '--no-warnings', ...JS_RUNTIME, ...extra,
     '-f', format,
     '--print', 'title', '--print', 'is_live', '--print', 'urls',
     url,
@@ -163,15 +174,64 @@ async function ytPrint(bin, url, format, extra = []) {
   return { title: title || url, live: isLive === 'True', url: urls[0] };
 }
 
+const isYouTube = (u) => /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname);
+
+/** "2406", "2406s", "40m6s", "1h2m3s" -> seconds */
+function parseStart(t) {
+  if (!t) return 0;
+  if (/^\d+s?$/.test(t)) return parseInt(t, 10);
+  const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : 0;
+}
+
+/** Keep just the video id: timestamps, playlists and radio mixes confuse extraction. */
+function cleanYouTubeUrl(u) {
+  const start = parseStart(u.searchParams.get('t') || u.searchParams.get('start'));
+  let id = u.searchParams.get('v');
+  if (u.hostname.endsWith('youtu.be')) id = u.pathname.slice(1).split('/')[0];
+  const m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{6,})/);
+  if (m) id = m[2];
+  return { url: id ? `https://www.youtube.com/watch?v=${id}` : u.href, start };
+}
+
+/**
+ * YouTube: one call for all the details, then pick the best picture (up to
+ * 1080p, preferring H.264 for smooth playback) and the best sound ourselves.
+ */
+async function extractYouTube(bin, url) {
+  const json = JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...JS_RUNTIME, '-J', url], 90000));
+  const title = json.title || url;
+  const live = !!json.is_live;
+  const fmts = (json.formats || []).filter((f) => f.url);
+  const direct = (f) => /^https?$/.test(f.protocol || '');
+  if (live) {
+    const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0));
+    if (hls[0]) return { title, live, url: hls[0].url };
+  }
+  const score = (f) => (f.height || 0) * 10 + (/^avc1/.test(f.vcodec || '') ? 5 : /^vp0?9/.test(f.vcodec || '') ? 3 : 0) + (f.fps > 30 ? 1 : 0);
+  const video = fmts.filter((f) => direct(f) && f.vcodec && f.vcodec !== 'none' && (!f.acodec || f.acodec === 'none') && (f.height || 0) <= 1080)
+    .sort((a, b) => score(b) - score(a))[0];
+  const audio = fmts.filter((f) => direct(f) && f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
+    .sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
+  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null };
+  const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
+  if (muxed) return { title, live, url: muxed.url };
+  throw new Error('YouTube gave no playable stream for this video');
+}
+
 async function extract(bin, url) {
+  const u = new URL(url);
+  if (isYouTube(u)) {
+    const { url: clean, start } = cleanYouTubeUrl(u);
+    return { ...(await extractYouTube(bin, clean)), start, pageUrl: clean };
+  }
   // 1) A single stream with both audio and video (HLS for live sites like Twitch).
   try {
     return await ytPrint(bin, url, 'b[protocol^=m3u8]/b');
   } catch (err) {
     if (!/format is not available|No playable stream/i.test(err.message)) throw err;
   }
-  // 2) Sites like YouTube now often serve video and audio separately.
-  //    Fetch both; the player keeps them in sync (audio drives the visualizer).
+  // 2) Some sites serve video and audio separately: fetch both, play in sync.
   const [video, audio] = await Promise.all([
     ytPrint(bin, url, 'bv*[height<=1080][vcodec!=none]/bv*').catch(() => null),
     ytPrint(bin, url, 'ba/bestaudio'),
@@ -318,7 +378,7 @@ async function showSaved(file) {
 function ytDownload(bin, args, onProgress) {
   return new Promise((resolve, reject) => {
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
-    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+    const p = spawn(bin, ['--encoding', 'utf-8', ...JS_RUNTIME, ...args], { windowsHide: true, env: ytEnv(bin) });
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;
