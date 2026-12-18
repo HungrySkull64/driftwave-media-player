@@ -59,7 +59,6 @@ const EQ_PRESETS = {
   vocal:  [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1],
   treble: [0, 0, 0, 0, 0, 1, 3, 5, 6, 7],
   smile:  [5, 4, 2, 0, -2, -2, 0, 2, 4, 5],
-  night:  [2, 2, 1, 0, 0, -1, -2, -3, -4, -5],
 };
 let eqPreset = EQ_PRESETS[localStorage.getItem('eq')] ? localStorage.getItem('eq') : 'flat';
 function applyEq(name) {
@@ -346,6 +345,7 @@ function stopAll() {
   fadeTimer = null;
   decks.forEach(unloadDeck);
   setCompanion(null);
+  setTimeout(updateDownloadButton);
   if (active.gain) setGain(active, 1);
   current = -1;
   setVideoMode(false);
@@ -399,6 +399,7 @@ function playIndex(i, autoplay = true) {
 }
 
 function onTrackChanged() {
+  updateDownloadButton();
   if (autoVis === 'song' && current > 0) randomVis();
   setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
@@ -886,10 +887,78 @@ els.urlInput.addEventListener('keydown', async (e) => {
     els.urlInput.focus();
     return;
   }
-  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live }], true);
+  addTracks([{ file: null, filename: res.title, name: res.title, url: res.url, videoUrl: res.videoUrl || null, stream: true, live: res.live, pageUrl: link }], true);
   els.urlInput.value = '';
   closeUrlBox();
 });
 
 // Restore the auto-switch setting.
 setAutoVis(autoVis);
+
+// ---------- Download (only while a link is playing) ----------
+const dl = {
+  btn: $('dlBtn'), menu: $('dlMenu'), dir: $('dlDir'), status: $('dlStatus'),
+  busy: false, lastFile: null,
+};
+function updateDownloadButton() {
+  const t = tracks[current];
+  const can = !!(t && t.pageUrl && !t.live);
+  dl.btn.classList.toggle('hidden', !can && !dl.busy);
+  if (!can && !dl.busy) dl.menu.classList.add('hidden');
+}
+dl.btn.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  dl.menu.classList.toggle('hidden');
+  if (!dl.menu.classList.contains('hidden')) dl.dir.textContent = `Saves to ${await window.driftwave.downloadDir()}`;
+});
+document.addEventListener('click', (e) => {
+  if (!dl.menu.classList.contains('hidden') && !dl.menu.contains(e.target) && e.target !== dl.btn) dl.menu.classList.add('hidden');
+});
+$('dlChange').addEventListener('click', async () => {
+  dl.dir.textContent = `Saves to ${await window.driftwave.chooseDownloadDir()}`;
+});
+$('dlTerms').addEventListener('click', (e) => {
+  e.preventDefault();
+  dl.status.classList.remove('error');
+  dl.status.textContent = "Many sites' terms don't allow downloading, and most music and video is copyrighted. Save your own content, public-domain or Creative Commons material, or things you otherwise have permission to keep.";
+});
+for (const b of dl.menu.querySelectorAll('.dl-opt')) {
+  b.addEventListener('click', async () => {
+    const t = tracks[current];
+    if (!t?.pageUrl || dl.busy) return;
+    dl.busy = true;
+    dl.btn.classList.add('busy');
+    dl.menu.querySelectorAll('.dl-opt').forEach((x) => (x.disabled = true));
+    dl.status.classList.remove('error');
+    dl.status.textContent = 'Starting…';
+    await window.driftwave.download(t.pageUrl, b.dataset.mode);
+    dl.busy = false;
+    dl.btn.classList.remove('busy');
+    dl.menu.querySelectorAll('.dl-opt').forEach((x) => (x.disabled = false));
+    updateDownloadButton();
+  });
+}
+window.driftwave?.onDownloadStatus((m) => {
+  if (m.state === 'progress') {
+    dl.status.textContent = `Saving… ${Math.round(m.pct)}%`;
+    dl.btn.title = `Saving… ${Math.round(m.pct)}%`;
+  } else if (m.state === 'status') {
+    dl.status.textContent = m.text;
+  } else if (m.state === 'done') {
+    dl.lastFile = m.file;
+    dl.btn.title = 'Save this link';
+    dl.status.replaceChildren('Saved. ');
+    const show = document.createElement('button');
+    show.className = 'link';
+    show.textContent = 'Show in folder';
+    show.addEventListener('click', () => window.driftwave.showFile(dl.lastFile));
+    dl.status.append(show);
+    dl.menu.classList.remove('hidden');
+  } else if (m.state === 'error') {
+    dl.btn.title = 'Save this link';
+    dl.status.textContent = `Couldn't save: ${m.error}`;
+    dl.status.classList.add('error');
+    dl.menu.classList.remove('hidden');
+  }
+});
+updateDownloadButton();

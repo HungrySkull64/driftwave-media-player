@@ -33,13 +33,15 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 
 **Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals.
 
-**Gapless and crossfade:** songs always play back to back with no gap. Open **⚙** to blend them with a 2–12 second crossfade, or pick an EQ preset (Bass, Vocal, Treble, Punch, Night).
+**Gapless and crossfade:** songs always play back to back with no gap. Open **⚙** to blend them with a 2–12 second crossfade, or pick an EQ preset (Bass, Vocal, Treble, Punch).
 
 ## Open a link (experimental)
-Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
+Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. 
+
+While a link is playing, a **⬇** button lets you save it (video, or audio only) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
-Twenty-one modes, from Spectrum and Tunnel to Acid Tunnel, Julia Dream and Prism. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
+Fifteen modes, from Spectrum and Tunnel to Vortex, Kaleidoscope and Fireworks. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
 
 Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 

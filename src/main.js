@@ -1,5 +1,5 @@
-const { app, BrowserWindow, Menu, ipcMain, session, net, dialog } = require('electron');
-const { execFile } = require('child_process');
+const { app, BrowserWindow, Menu, ipcMain, session, net, dialog, shell } = require('electron');
+const { execFile, spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -72,6 +72,14 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
   ipcMain.handle('read-tags', (_e, file) => readTags(file));
   ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
+  ipcMain.handle('download-link', (e, url, mode) => downloadLink(e.sender, url, mode));
+  ipcMain.handle('download-dir', () => getDownloadDir());
+  ipcMain.handle('choose-download-dir', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Save downloads to…', defaultPath: getDownloadDir(), properties: ['openDirectory', 'createDirectory'] });
+    if (!r.canceled && r.filePaths[0]) saveConfig({ downloadDir: r.filePaths[0] });
+    return getDownloadDir();
+  });
+  ipcMain.handle('show-file', (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Play a folder', properties: ['openDirectory'] });
     return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
@@ -238,4 +246,115 @@ function scanFolder(dir) {
   };
   try { if (fs.statSync(dir).isDirectory()) walk(dir, 0); } catch { /* not a folder */ }
   return out;
+}
+
+// ---------------------------------------------------------------- Settings file
+const configFile = () => path.join(app.getPath('userData'), 'config.json');
+function loadConfig() {
+  try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch { return {}; }
+}
+function saveConfig(patch) {
+  fs.writeFileSync(configFile(), JSON.stringify({ ...loadConfig(), ...patch }, null, 2));
+}
+function getDownloadDir() {
+  return loadConfig().downloadDir || path.join(app.getPath('music'), 'Driftwave');
+}
+
+// ---------------------------------------------------------------- Download a link
+// Only offered while a link is playing. Users are responsible for respecting
+// each site's terms and copyright (see DISCLAIMER.md).
+
+/** FFmpeg is only needed to join separate video + audio streams (e.g. YouTube). */
+async function ensureFfmpeg(onStatus) {
+  const dir = path.join(app.getPath('userData'), 'ffmpeg');
+  const exe = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (fs.existsSync(exe)) return exe;
+  if (process.platform !== 'win32') return null; // use the system ffmpeg elsewhere
+  onStatus('Getting the video joiner (one-time download, about 140 MB)…');
+  const url = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
+  const res = await net.fetch(url);
+  if (!res.ok) throw new Error(`Couldn't download FFmpeg (HTTP ${res.status})`);
+  fs.mkdirSync(dir, { recursive: true });
+  const zip = path.join(dir, 'ffmpeg.zip');
+  fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+  // Windows 10+ ships tar, which can unpack zip files.
+  const tmp = path.join(dir, 'unpack');
+  fs.mkdirSync(tmp, { recursive: true });
+  await run('tar', ['-xf', zip, '-C', tmp], 180000);
+  const find = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { const r = find(f); if (r) return r; } else if (e.name.toLowerCase() === 'ffmpeg.exe') return f;
+    }
+    return null;
+  };
+  const found = find(tmp);
+  if (!found) throw new Error('FFmpeg download looked wrong');
+  fs.copyFileSync(found, exe);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(zip, { force: true });
+  return exe;
+}
+
+function ytDownload(bin, args, onProgress) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(bin, args, { windowsHide: true });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => {
+      out += d;
+      for (const line of String(d).split(/\r?\n/)) {
+        const m = line.match(/^dl:\s*([\d.]+)%/);
+        if (m) onProgress(+m[1]);
+      }
+    });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', reject);
+    p.on('close', (code) => {
+      if (code === 0) {
+        const file = out.split(/\r?\n/).filter((l) => l.startsWith('FILE:')).pop();
+        resolve(file ? file.slice(5).trim() : null);
+      } else {
+        const line = err.trim().split('\n').pop() || `yt-dlp exited with ${code}`;
+        reject(new Error(line.replace(/^ERROR:\s*/, '').split('; please report')[0].slice(0, 180)));
+      }
+    });
+  });
+}
+
+async function downloadLink(sender, pageUrl, mode) {
+  const send = (msg) => { if (!sender.isDestroyed()) sender.send('download-status', msg); };
+  try {
+    const u = new URL(pageUrl);
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links can be saved');
+    const bin = await ensureYtDlp();
+    const dir = getDownloadDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const common = [
+      '--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--progress',
+      '--progress-template', 'download:dl:%(progress._percent_str)s',
+      '-P', dir, '-o', '%(title).150B [%(id)s].%(ext)s',
+      '--print', 'after_move:FILE:%(filepath)s',
+    ];
+    const onProgress = (pct) => send({ state: 'progress', pct });
+    send({ state: 'progress', pct: 0 });
+    let file;
+    if (mode === 'audio') {
+      file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress);
+    } else {
+      try {
+        // A single file that already has picture and sound: no joining needed.
+        file = await ytDownload(bin, [...common, '-f', 'b[ext=mp4]/b', u.href], onProgress);
+      } catch (err) {
+        if (!/format is not available/i.test(err.message)) throw err;
+        const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
+        const extra = ff ? ['--ffmpeg-location', ff] : [];
+        file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
+      }
+    }
+    send({ state: 'done', file, dir });
+    return { ok: true, file };
+  } catch (err) {
+    send({ state: 'error', error: err.message || String(err) });
+    return { ok: false, error: err.message || String(err) };
+  }
 }

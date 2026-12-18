@@ -16,4 +16,10 @@ contextBridge.exposeInMainWorld('driftwave', {
   scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
   /** Ask the user to pick a folder, then scan it. */
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
+  /** Save the link that's playing ('video' or 'audio'). */
+  download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
+  onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),
+  downloadDir: () => ipcRenderer.invoke('download-dir'),
+  chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
+  showFile: (file) => ipcRenderer.invoke('show-file', file),
 });

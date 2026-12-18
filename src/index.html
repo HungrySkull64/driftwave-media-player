@@ -64,6 +64,7 @@
       <div id="right">
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
         <button id="linkBtn" class="icon" title="Open a link (Ctrl+L)">🔗</button>
+        <button id="dlBtn" class="icon hidden" title="Save this link">⬇</button>
         <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
         <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
         <button id="settingsBtn" class="icon" title="Settings">⚙</button>
@@ -93,7 +94,6 @@
           <button data-v="vocal">Vocal</button>
           <button data-v="treble">Treble</button>
           <button data-v="smile">Punch</button>
-          <button data-v="night">Night</button>
         </div>
       </div>
 
@@ -111,6 +111,14 @@
         <span class="label">In rotation <button id="visAll" class="link">all</button></span>
       </div>
       <div id="visChips" class="chips"></div>
+    </div>
+
+    <div id="dlMenu" class="hidden">
+      <button data-mode="video" class="dl-opt">Save video</button>
+      <button data-mode="audio" class="dl-opt">Save audio only</button>
+      <div class="dl-dir"><span id="dlDir"></span> <button id="dlChange" class="link">change</button></div>
+      <div id="dlStatus"></div>
+      <div class="hint">Only save things you have the right to. <a id="dlTerms" href="#">Why?</a></div>
     </div>
 
     <div id="urlBox" class="hidden">
