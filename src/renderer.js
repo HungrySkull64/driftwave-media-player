@@ -38,6 +38,61 @@ let lastVolume = 0.8;
 let isVideo = false;
 let crossfade = Math.max(0, +(localStorage.getItem('crossfade') ?? 0)) || 0;
 
+// Shuffle and repeat (buttons in Up next). Repeat: 'off' | 'all' | 'one'.
+let shuffle = localStorage.getItem('shuffle') === 'on';
+let repeat = ['off', 'all', 'one'].includes(localStorage.getItem('repeat')) ? localStorage.getItem('repeat') : 'off';
+let shuffleCache = { idx: -1, track: null }; // the random pick for "next", kept until it plays
+const shufflePlayed = new Set();              // songs already played in this shuffle pass
+let dragFrom = -1;                            // queue item being dragged (-1 = none)
+let wheelAcc = 0;                             // trackpads send many small scroll steps
+
+/** Index of the track that plays after the current one, or -1 for none. */
+function nextIndex(atEnd = false) {
+  const n = tracks.length;
+  if (!n || current < 0) return -1;
+  if (atEnd && repeat === 'one') return current;
+  if (shuffle) {
+    const c = shuffleCache;
+    if (c.track && tracks[c.idx] === c.track && c.idx !== current) return c.idx;
+    shufflePlayed.add(tracks[current]);
+    let pool = tracks.map((_, i) => i).filter((i) => i !== current && !shufflePlayed.has(tracks[i]));
+    if (!pool.length && repeat === 'all') {
+      shufflePlayed.clear();
+      shufflePlayed.add(tracks[current]);
+      pool = tracks.map((_, i) => i).filter((i) => i !== current);
+    }
+    if (!pool.length) return -1;
+    const idx = pool[Math.floor(Math.random() * pool.length)];
+    shuffleCache = { idx, track: tracks[idx] };
+    return idx;
+  }
+  if (current + 1 < n) return current + 1;
+  return repeat === 'all' ? 0 : -1;
+}
+function setShuffle(on) {
+  shuffle = on;
+  localStorage.setItem('shuffle', on ? 'on' : 'off');
+  shufflePlayed.clear();
+  shuffleCache = { idx: -1, track: null };
+  renderQueueTools();
+  preloadNext();
+}
+function cycleRepeat() {
+  repeat = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off';
+  localStorage.setItem('repeat', repeat);
+  renderQueueTools();
+  showToast(repeat === 'off' ? 'Repeat off' : repeat === 'all' ? 'Repeat all' : 'Repeat this song');
+  preloadNext();
+}
+function renderQueueTools() {
+  const sb = $('shuffleBtn'), rb = $('repeatBtn');
+  if (!sb || !rb) return;
+  sb.classList.toggle('on', shuffle);
+  rb.classList.toggle('on', repeat !== 'off');
+  rb.textContent = repeat === 'one' ? '🔂' : '🔁';
+  rb.title = `Repeat: ${repeat === 'off' ? 'off' : repeat === 'all' ? 'all' : 'this song'} (click to change)`;
+}
+
 // ---------- Two decks ----------
 // Two players take turns, so the next song can be loaded in advance (no gap)
 // and the two can overlap for a crossfade.
@@ -558,9 +613,10 @@ const blendable = (t) => t && !t.stream && !VIDEO_EXT.test(t.filename);
 
 /** Load the next song on the idle deck so it starts instantly. */
 function preloadNext() {
-  const t = tracks[current + 1];
+  const ni = nextIndex();
+  const t = tracks[ni];
   const o = other();
-  if (!blendable(t) || !blendable(tracks[current])) return;
+  if (ni < 0 || !blendable(t) || !blendable(tracks[current])) return;
   if (o.track === t) return;
   if (fadeTimer) return; // the idle deck is still fading out
   loadDeck(o, t);
@@ -568,12 +624,14 @@ function preloadNext() {
 
 /** Switch to the next song on the idle deck, fading over `secs` (0 = instant). */
 function advance(secs) {
-  const t = tracks[current + 1];
+  const ni = nextIndex();
+  if (ni < 0) return;
+  const t = tracks[ni];
   const from = active;
   const to = other();
   if (to.track !== t) loadDeck(to, t);
   to.el.currentTime = 0;
-  current++;
+  current = ni;
   makeActive(to);
   setGain(to, secs ? 0 : 1);
   if (secs) setGain(to, 1, secs);
@@ -586,9 +644,9 @@ function advance(secs) {
 
 // Watch for the end of the song. Checked often (and also while minimized).
 function checkTransition() {
-  if (current < 0 || fadeTimer || audio.paused || seeking || sleepMode === 'song') return;
+  if (current < 0 || fadeTimer || audio.paused || seeking || sleepMode === 'song' || repeat === 'one') return;
   const t = tracks[current];
-  const nextT = tracks[current + 1];
+  const nextT = tracks[nextIndex()];
   if (!blendable(t) || !blendable(nextT)) return;
   const d = audio.duration;
   if (!isFinite(d) || d < 1) return;
@@ -738,9 +796,27 @@ function renderQueue() {
     rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(i); });
     li.append(name, rm);
     li.addEventListener('click', () => { if (i !== current) playIndex(i); });
+    // Drag to reorder.
+    li.draggable = true;
+    li.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'track'); li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => { dragFrom = -1; li.classList.remove('dragging'); els.queue.querySelectorAll('li.drop').forEach((x) => x.classList.remove('drop')); });
+    li.addEventListener('dragover', (e) => { if (dragFrom < 0) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; li.classList.add('drop'); });
+    li.addEventListener('dragleave', () => li.classList.remove('drop'));
+    li.addEventListener('drop', (e) => { if (dragFrom < 0) return; e.preventDefault(); li.classList.remove('drop'); moveTrack(dragFrom, i); dragFrom = -1; });
     els.queue.append(li);
   });
-  els.next.disabled = current >= tracks.length - 1;
+  els.next.disabled = current >= 0 && nextIndex() < 0;
+}
+
+/** Drag a song in Up next to a new place. */
+function moveTrack(from, to) {
+  if (from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return;
+  const cur = tracks[current];
+  const [t] = tracks.splice(from, 1);
+  tracks.splice(to, 0, t);
+  if (cur) current = tracks.indexOf(cur);
+  renderQueue();
+  preloadNext();
 }
 
 // ---------- Playback ----------
@@ -818,7 +894,9 @@ function togglePlay() {
 }
 
 function next() {
-  if (current < tracks.length - 1) playIndex(current + 1);
+  if (current < 0) { if (tracks.length) playIndex(0); return; }
+  const i = nextIndex();
+  if (i >= 0) playIndex(i);
 }
 
 function prev() {
@@ -926,7 +1004,8 @@ for (const d of decks) {
     if (!isActive(e)) return;
     forgetResume(tracks[current]);
     if (sleepMode === 'song') { setSleep('off', true); updatePlayButton(); showToast('Sleep timer: stopped', 3000); return; }
-    if (current < tracks.length - 1) playIndex(current + 1);
+    const ni = nextIndex(true);
+    if (ni >= 0) playIndex(ni);
     else updatePlayButton();
   });
   el.addEventListener('error', (e) => {
@@ -1034,6 +1113,9 @@ els.fileInput.addEventListener('change', () => {
 });
 els.queueToggle.addEventListener('click', toggleQueue);
 els.clearQueue.addEventListener('click', clearQueue);
+$('shuffleBtn').addEventListener('click', () => setShuffle(!shuffle));
+$('repeatBtn').addEventListener('click', cycleRepeat);
+renderQueueTools();
 
 function toggleQueue() {
   els.queuePanel.classList.toggle('hidden');
@@ -1057,6 +1139,16 @@ function seekBy(secs) {
   if (fadeTimer) cancelFade();
   audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + secs));
 }
+
+// Scroll over the timebar to skip 5 seconds; over the volume to change it.
+function wheelSteps(e) {
+  wheelAcc += e.deltaY;
+  const n = Math.trunc(wheelAcc / 100);
+  if (n) wheelAcc -= n * 100;
+  return -n; // scrolling up = forward / louder
+}
+els.seek.addEventListener('wheel', (e) => { e.preventDefault(); const s = wheelSteps(e); if (s) seekBy(5 * s); }, { passive: false });
+els.volume.addEventListener('wheel', (e) => { e.preventDefault(); const s = wheelSteps(e); if (s) setVolume(volume + 0.05 * s); }, { passive: false });
 
 // Volume lives on the master output, so crossfades and volume don't fight.
 function setVolume(v) {
@@ -1254,6 +1346,9 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
+  else if (k === '?') toggleKeys();
+  else if (k === '[' || k === ']') jumpChapter(k === ']' ? 1 : -1);
+  else if (k === 'Escape' && !$('keys').classList.contains('hidden')) toggleKeys(false);
   else if (k === 'Escape' && !els.settings.classList.contains('hidden')) els.settings.classList.add('hidden');
 });
 
@@ -1305,6 +1400,7 @@ async function prepareSubs(t) {
       window.driftwave.findSubs(t.path).catch(() => []),
       window.driftwave.probeMedia ? window.driftwave.probeMedia(t.path).catch(() => null) : null,
     ]);
+    t.chapters = probe?.chapters || [];
     for (const f of files || []) {
       const tag = f.tag || '';
       const lang = tag.split('.')[0] || '';
@@ -1549,9 +1645,38 @@ function playPending(i, autoplay) {
 }
 /** While one plays, quietly look up the next playlist entry. */
 function prefetchNext() {
-  const n = tracks[current + 1];
+  const n = tracks[nextIndex()];
   if (n?.pending && !n.resolving) setTimeout(() => { if (tracks[current + 1] === n && n.pending) resolveLater(n); }, 4000);
 }
+
+// ---------- Chapters ([ and ]) ----------
+// Chapters come from the file itself (MP4/MKV chapter marks), so they work for local videos.
+function jumpChapter(dir) {
+  if (current < 0 || !isFinite(audio.duration)) return;
+  const ch = tracks[current]?.chapters || [];
+  if (!ch.length) return showToast('No chapters in this file');
+  const now = audio.currentTime;
+  let at, label;
+  if (dir > 0) {
+    at = ch.findIndex((c) => c.start > now + 0.5);
+    if (at < 0) return showToast('Last chapter');
+    label = ch[at].title || `Chapter ${at + 1}`;
+  } else {
+    at = -1;
+    for (let i = ch.length - 1; i >= 0; i--) if (ch[i].start < now - 2) { at = i; break; }
+    label = at < 0 ? 'Start' : (ch[at].title || `Chapter ${at + 1}`);
+  }
+  if (fadeTimer) cancelFade();
+  audio.currentTime = at < 0 ? 0 : ch[at].start;
+  showToast(label);
+}
+
+// ---------- Shortcut sheet (?) ----------
+function toggleKeys(force) {
+  const k = $('keys');
+  k.classList.toggle('hidden', !(force ?? k.classList.contains('hidden')));
+}
+$('keys').addEventListener('click', () => toggleKeys(false));
 
 // ---------- Media keys & the Windows media overlay ----------
 // Keyboard/headset media keys and the Windows volume flyout talk to this.
@@ -1582,6 +1707,7 @@ if ('mediaSession' in navigator) {
 let dragDepth = 0;
 window.addEventListener('dragenter', (e) => {
   e.preventDefault();
+  if (dragFrom >= 0) return; // reordering the queue, not dropping files
   dragDepth++;
   els.dropOverlay.classList.remove('hidden');
 });

@@ -30,9 +30,13 @@ function sendFiles(paths) {
 }
 
 function createWindow() {
+  // Come back to the size and place you left (if that spot is still on a screen).
+  const saved = loadConfig().winBounds;
+  const fits = !!saved && saved.width >= 520 && saved.height >= 380 && onScreen(saved);
   win = new BrowserWindow({
-    width: 900,
-    height: 600,
+    width: fits ? saved.width : 900,
+    height: fits ? saved.height : 600,
+    ...(fits ? { x: saved.x, y: saved.y } : {}),
     minWidth: 520,
     minHeight: 380,
     backgroundColor: '#0b0b12',
@@ -48,8 +52,18 @@ function createWindow() {
     },
   });
   Menu.setApplicationMenu(null);
+  if (fits && saved.max) win.maximize();
   win.loadFile(path.join(__dirname, 'index.html'));
-  win.on('close', () => { if (mini) { try { saveConfig({ miniBounds: win.getBounds() }); } catch { /* ignore */ } } });
+  win.on('close', () => {
+    try {
+      if (mini) {
+        saveConfig({ miniBounds: win.getBounds() });
+        if (normalBounds) saveConfig({ winBounds: { ...normalBounds.bounds, max: normalBounds.max } });
+      } else {
+        saveConfig({ winBounds: { ...win.getNormalBounds(), max: win.isMaximized() } });
+      }
+    } catch { /* ignore */ }
+  });
   win.on('closed', () => { win = null; rendererReady = false; mini = false; normalBounds = null; });
 }
 
@@ -835,9 +849,22 @@ async function probeMedia(sender, file) {
       }
       subTracks.push({ index, lang: m[1] && m[1] !== 'und' ? m[1] : '', title, forced: /\(forced\)/.test(l) });
     });
+    // Chapter marks (MP4/MKV), for the [ and ] keys.
+    const chapters = [];
+    lines.forEach((l, i) => {
+      const m = /Chapter #\d+:\d+: start ([\d.]+), end/.exec(l);
+      if (!m) return;
+      let title = '';
+      for (let j = i + 1; j < lines.length && !/Chapter #|Stream #|Duration:/.test(lines[j]); j++) {
+        const tm = /^\s+title\s*:\s*(.+)$/.exec(lines[j]);
+        if (tm) { title = tm[1].trim(); break; }
+      }
+      chapters.push({ start: +m[1], title });
+    });
     const res = {
       ok: true,
       duration,
+      chapters: chapters.slice(0, 300),
       audioTracks,
       subTracks,
       hasVideo: !!videoLine,

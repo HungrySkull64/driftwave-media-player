@@ -37,7 +37,11 @@
     <aside id="queuePanel" class="hidden">
       <header>
         <span>Up next</span>
-        <button id="clearQueue" class="link" title="Clear list">Clear</button>
+        <span class="qtools">
+          <button id="shuffleBtn" class="link" title="Shuffle">Shuffle</button>
+          <button id="repeatBtn" class="link" title="Repeat">🔁</button>
+          <button id="clearQueue" class="link" title="Clear list">Clear</button>
+        </span>
       </header>
       <ol id="queue"></ol>
     </aside>
@@ -194,6 +198,31 @@
       <input id="urlInput" type="text" spellcheck="false"
              placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
       <div id="urlStatus"></div>
+    </div>
+
+    <div id="keys" class="hidden" role="dialog" aria-label="Keyboard shortcuts">
+      <div class="keys-box">
+        <div class="section">Keyboard</div>
+        <div class="kgrid">
+          <kbd>Space</kbd><span>Play / pause</span>
+          <kbd>← →</kbd><span>Back / forward 5 seconds</span>
+          <kbd>Ctrl ← →</kbd><span>Previous / next song</span>
+          <kbd>[ ]</kbd><span>Previous / next chapter</span>
+          <kbd>&lt; &gt;</kbd><span>Slower / faster</span>
+          <kbd>↑ ↓</kbd><span>Volume</span>
+          <kbd>M</kbd><span>Mute</span>
+          <kbd>C</kbd><span>Subtitles on / off</span>
+          <kbd>S</kbd><span>Snapshot</span>
+          <kbd>P</kbd><span>Mini player</span>
+          <kbd>I</kbd><span>Now playing info</span>
+          <kbd>Q</kbd><span>Show / hide Up next</span>
+          <kbd>V</kbd><span>Next visualizer (Shift+V for previous)</span>
+          <kbd>F</kbd><span>Fullscreen</span>
+          <kbd>Ctrl+O</kbd><span>Open files (Ctrl+Shift+O for a folder)</span>
+          <kbd>Ctrl+L</kbd><span>Open a link</span>
+        </div>
+        <div class="hint">Scroll over the timebar to skip 5 seconds, or over the volume to change it. Press ? or Esc to close.</div>
+      </div>
     </div>
 
     <div id="dropOverlay" class="hidden"><div>Drop to add</div></div>

@@ -260,3 +260,20 @@ body.mini #miniBtn { color: var(--accent2); }
 .fold .caret { color: var(--muted); font-size: 11px; transition: transform .15s; display: inline-block; }
 .fold[aria-expanded="true"] .caret { transform: rotate(90deg); }
 .fold:hover .caret { color: var(--text); }
+
+/* Queue tools: shuffle, repeat, clear */
+.qtools { display: flex; align-items: center; gap: 12px; }
+.qtools .link { font-size: 12px; color: var(--muted); }
+.qtools .link.on { color: var(--accent2); }
+#queue li.drop { box-shadow: inset 0 2px 0 var(--accent2); }
+#queue li.dragging { opacity: .4; }
+
+/* Shortcut sheet (?) */
+#keys { position: fixed; inset: 0; z-index: 30; background: rgba(11, 11, 18, .72); display: grid; place-items: center; }
+.keys-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px;
+  width: min(520px, 90vw); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+.keys-box .section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 10px; }
+.kgrid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; font-size: 13px; }
+.kgrid kbd { font: inherit; font-size: 12px; color: var(--accent2); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+.keys-box .hint { font-size: 11px; color: var(--muted); margin-top: 12px; }

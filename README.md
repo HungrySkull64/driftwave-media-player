@@ -13,7 +13,7 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
 - **Gapless playback and crossfade**, 10-band **EQ presets** and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
-- **Drop a whole folder** to play everything in it.
+- **Drop a whole folder** to play everything in it. Shuffle and repeat, and drag songs in Up next to reorder them.
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
 - **Mini player** that stays on top, **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
@@ -47,6 +47,8 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | V / Shift+V | Next / previous visualizer |
 | F or F11 | Fullscreen (or double-click the visuals) |
 | C | Subtitles on / off |
+| [ / ] | Previous / next chapter |
+| ? | Show all shortcuts |
 | S | Snapshot (saved to Pictures\Driftwave) |
 | P | Mini player (small, stays on top) |
 
@@ -59,6 +61,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 - **EQ:** Flat, Bass, Vocal, Treble or Punch.
 - **Level volume:** evens out loud and quiet songs and videos (on by default).
 - **Sleep:** fade out and stop after this song, or after 15 minutes, 30 minutes or an hour.
+- **Timebar and volume:** scroll the mouse wheel over the timebar to skip 5 seconds, or over the volume slider to change it.
 - **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
 - **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.
