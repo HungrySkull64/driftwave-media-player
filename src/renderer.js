@@ -116,6 +116,7 @@ function setGain(d, v, over = 0) {
 
 function unloadDeck(d) {
   if (d.hls) { d.hls.destroy(); d.hls = null; }
+  detachSound(d);
   d.el.pause();
   d.el.removeAttribute('src');
   d.el.load();
@@ -123,10 +124,17 @@ function unloadDeck(d) {
 }
 
 /** Points a deck at a track, using hls.js for HLS (.m3u8) streams. */
-function loadDeck(d, t) {
+function loadDeck(d, t, pos = 0) {
   if (d.hls) { d.hls.destroy(); d.hls = null; }
+  detachSound(d);
   if (!t.url) t.url = URL.createObjectURL(t.file);
   d.track = t;
+  if (t.soundFix === 'live') {
+    d.el.removeAttribute('crossorigin');
+    attachSound(d, t, pos);
+    applySpeed();
+    return;
+  }
   const remote = /^https?:/i.test(t.url);
   // Remote streams must be fetched in CORS mode so the visualizer can hear them.
   if (remote) d.el.crossOrigin = 'anonymous'; else d.el.removeAttribute('crossorigin');
@@ -186,37 +194,127 @@ langSel.addEventListener('change', () => {
 });
 
 // ---------- Silent videos (Dolby/DTS sound) ----------
-// If a local video plays but no sound gets decoded, convert the sound once with
-// FFmpeg and play it alongside the original picture.
+// Some videos (most MKVs) carry Dolby/DTS sound the engine can't decode. When a
+// local video plays with no sound, FFmpeg decodes it live (like VLC) and the
+// deck plays that stream while the original picture plays alongside.
+const SOUND_MIME = 'audio/mp4; codecs="mp4a.40.2"';
+let soundSeq = 0;
+const soundById = new Map();
+
 function checkSilentVideo(el) {
   const t = tracks[current];
-  if (!t || !t.path || t.soundFix || t.videoUrl || !window.driftwave?.fixAudio) return;
-  if (el.videoWidth === 0 || el.currentTime < 1 || el.webkitAudioDecodedByteCount !== 0) return;
-  t.soundFix = 'working';
-  els.subtitle.textContent = 'Converting sound…';
-  window.driftwave.fixAudio(t.path, el.duration).then((res) => {
-    if (!res?.ok) {
-      t.soundFix = 'failed';
-      if (tracks[current] === t) els.subtitle.textContent = res?.error || "Couldn't convert the sound";
+  if (!t || !t.path || t.soundFix || t.videoUrl || !window.driftwave?.soundStart || !window.MediaSource) return;
+  if (el.videoWidth === 0 || el.currentTime < 0.6 || el.webkitAudioDecodedByteCount !== 0) return;
+  t.soundFix = 'live';
+  t.videoUrl = t.url;
+  t.soundDuration = el.duration;
+  const pos = el.currentTime;
+  const wasPlaying = !el.paused;
+  setCompanion(t);
+  loadDeck(active, t, pos);
+  if (wasPlaying) audio.play().catch(() => {});
+}
+
+/** Feed a deck from FFmpeg's live sound stream, starting at `pos` seconds. */
+function attachSound(d, t, pos) {
+  const ms = new MediaSource();
+  const s = { d, t, ms, sb: null, queue: [], id: 0, ended: false, paused: false, offset: pos };
+  d.sound = s;
+  d.el.src = URL.createObjectURL(ms);
+  ms.addEventListener('sourceopen', () => {
+    if (d.sound !== s) return;
+    if (isFinite(t.soundDuration)) ms.duration = t.soundDuration;
+    s.sb = ms.addSourceBuffer(SOUND_MIME);
+    s.sb.addEventListener('updateend', () => pumpSound(s));
+    startSound(s, pos);
+    if (pos > 0) d.el.currentTime = pos;
+  }, { once: true });
+  d.el.addEventListener('seeking', () => onSoundSeek(s));
+  d.el.addEventListener('timeupdate', () => flowSound(s));
+}
+function startSound(s, pos) {
+  if (s.id) { window.driftwave.soundStop(s.id); soundById.delete(s.id); }
+  s.id = ++soundSeq;
+  soundById.set(s.id, s);
+  s.queue = [];
+  s.ended = false;
+  s.paused = false;
+  s.offset = pos;
+  s.needOffset = true;
+  window.driftwave.soundStart(s.id, s.t.path, pos);
+}
+function pumpSound(s) {
+  if (!s.sb || s.sb.updating || s.d.sound !== s) return;
+  if (s.clearTo != null) {
+    const to = s.clearTo; s.clearTo = null;
+    try { s.sb.remove(0, to); return; } catch { /* ignore */ }
+  }
+  if (s.needOffset) {
+    s.needOffset = false;
+    try { s.sb.abort(); s.sb.timestampOffset = s.offset; } catch { /* ignore */ }
+  }
+  const chunk = s.queue.shift();
+  if (chunk) {
+    try { s.sb.appendBuffer(chunk); } catch (e) {
+      // Buffer full: drop what's already been heard and try again shortly.
+      s.queue.unshift(chunk);
+      if (e.name === 'QuotaExceededError') { s.clearTo = Math.max(0, s.d.el.currentTime - 5); setTimeout(() => pumpSound(s), 200); }
+    }
+  } else if (s.ended && s.ms.readyState === 'open') {
+    try { s.ms.endOfStream(); } catch { /* ignore */ }
+  }
+}
+function bufferedAhead(el) {
+  const b = el.buffered;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= el.currentTime + 0.5 && b.end(i) > el.currentTime) return b.end(i) - el.currentTime;
+  return 0;
+}
+// Keep about a minute decoded ahead; let FFmpeg rest beyond that.
+function flowSound(s) {
+  if (s.d.sound !== s || !s.id) return;
+  const ahead = bufferedAhead(s.d.el);
+  if (!s.paused && ahead > 90) { s.paused = true; window.driftwave.soundFlow(s.id, false); }
+  else if (s.paused && ahead < 45) { s.paused = false; window.driftwave.soundFlow(s.id, true); }
+  if (s.sb && !s.sb.updating && s.d.el.currentTime > 120 && s.d.el.buffered.length && s.d.el.buffered.start(0) < s.d.el.currentTime - 90) {
+    s.clearTo = s.d.el.currentTime - 60; pumpSound(s);
+  }
+}
+function onSoundSeek(s) {
+  if (s.d.sound !== s) return;
+  const el = s.d.el;
+  if (!el.buffered.length && Math.abs(el.currentTime - s.offset) < 1) return; // already starting there
+  const b = el.buffered;
+  for (let i = 0; i < b.length; i++) if (el.currentTime >= b.start(i) && el.currentTime < b.end(i) - 1) return;
+  s.clearTo = s.ms.duration || 1e9;
+  startSound(s, Math.max(0, el.currentTime - 0.2));
+  pumpSound(s);
+}
+function detachSound(d) {
+  const s = d.sound;
+  if (!s) return;
+  d.sound = null;
+  if (s.id) { window.driftwave.soundStop(s.id); soundById.delete(s.id); }
+}
+window.driftwave?.onSound?.((kind, id, payload) => {
+  const s = soundById.get(id);
+  if (!s) return;
+  if (kind === 'data') { s.queue.push(payload); pumpSound(s); }
+  else if (kind === 'status') { if (s.d === active) els.subtitle.textContent = payload; }
+  else if (kind === 'end') {
+    soundById.delete(id);
+    if (payload) {
+      if (s.d === active) els.subtitle.textContent = payload;
+      // Couldn't decode: go back to the silent original so the picture still plays.
+      s.t.soundFix = 'failed';
+      s.t.url = s.t.videoUrl; s.t.videoUrl = null;
+      const pos = s.d.el.currentTime;
+      detachSound(s.d);
+      if (s.d === active) { setCompanion(null); loadDeck(s.d, s.t); s.t.start = pos; s.t.startDone = false; audio.play().catch(() => {}); }
       return;
     }
-    t.soundFix = 'done';
-    const original = t.url;
-    t.videoUrl = original;
-    t.url = res.url;
-    if (tracks[current] !== t) return;
-    const pos = audio.currentTime;
-    const wasPlaying = !audio.paused;
-    t.start = pos; t.startDone = false;
-    setCompanion(t);
-    loadDeck(active, t);
-    if (wasPlaying) audio.play().catch(() => {});
-    updateNowPlaying();
-  });
-}
-window.driftwave?.onFixAudioStatus((text) => {
-  const t = tracks[current];
-  if (t?.soundFix === 'working') els.subtitle.textContent = text;
+    s.ended = true;
+    pumpSound(s);
+  }
 });
 
 // ---------- Companion video ----------

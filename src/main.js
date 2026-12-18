@@ -80,7 +80,9 @@ if (!app.requestSingleInstanceLock()) {
     return getDownloadDir();
   });
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
-  ipcMain.handle('fix-audio', (e, file, duration) => fixAudio(e.sender, file, duration));
+  ipcMain.on('sound-start', (e, id, file, pos) => soundStart(e.sender, id, file, pos));
+  ipcMain.on('sound-stop', (_e, id) => soundStop(id));
+  ipcMain.on('sound-flow', (_e, id, go) => soundFlow(id, go));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Play a folder', properties: ['openDirectory'] });
     return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
@@ -394,57 +396,49 @@ async function ensureFfmpeg(onStatus) {
 // ---------------------------------------------------------------- Sound fix
 /**
  * Many MKV (and some MP4) videos carry Dolby (AC-3/E-AC-3), DTS or TrueHD sound,
- * which the built-in engine can't decode, so they play silently. Convert just
- * the sound to AAC stereo once (cached), then play it alongside the picture.
+ * which the built-in engine can't decode, so they'd play silently. Like VLC, we
+ * decode that sound live with FFmpeg as the video plays, starting from where
+ * you are, and hand it to the window as a stream (AAC in fragmented MP4).
  */
-const fixing = new Map();
-function fixAudio(sender, file, duration) {
-  if (typeof file !== 'string' || !fs.existsSync(file)) return { ok: false, error: 'File not found' };
-  if (!fixing.has(file)) fixing.set(file, doFixAudio(sender, file, duration).finally(() => fixing.delete(file)));
-  return fixing.get(file);
-}
-async function doFixAudio(sender, file, duration) {
-  const send = (text) => { if (!sender.isDestroyed()) sender.send('fix-audio-status', text); };
+const soundJobs = new Map();
+async function hasSoundTrack(file) {
   try {
-    const st = fs.statSync(file);
-    const dir = path.join(app.getPath('userData'), 'sound-cache');
-    fs.mkdirSync(dir, { recursive: true });
-    const key = require('crypto').createHash('sha1').update(`${file}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 16);
-    const out = path.join(dir, `${key}.m4a`);
-    if (fs.existsSync(out)) return { ok: true, url: pathToFileURL(out).href };
-    // Videos with no sound at all: nothing to fix (and no need to fetch FFmpeg).
-    try {
-      mm ??= await import('music-metadata');
-      const { format } = await mm.parseFile(file, { duration: false, skipCovers: true });
-      if (format.trackInfo?.length && !format.trackInfo.some((t) => t.audio)) return { ok: false, error: 'This video has no sound track' };
-    } catch { /* unknown layout: try FFmpeg anyway */ }
-    const ff = (await ensureFfmpeg(send)) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
-    send('Converting sound… 0%');
-    const tmp = out + '.part.m4a';
-    await new Promise((resolve, reject) => {
-      const p = spawn(ff, ['-hide_banner', '-nostats', '-y', '-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn',
-        '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', '-progress', 'pipe:1', tmp], { windowsHide: true });
-      let err = '';
-      p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-      p.stdout.on('data', (d) => {
-        const m = /out_time_(?:ms|us)=(\d+)/.exec(String(d));
-        if (m && duration > 0) send(`Converting sound… ${Math.min(99, Math.round(+m[1] / 1e6 / duration * 100))}%`);
-      });
-      p.on('error', reject);
-      p.on('close', (code) => {
-        if (code === 0) return resolve();
-        reject(new Error(/matches no streams|does not contain any stream/i.test(err) ? 'This video has no sound track' : 'Couldn\'t convert the sound'));
-      });
+    mm ??= await import('music-metadata');
+    const { format } = await mm.parseFile(file, { duration: false, skipCovers: true });
+    return !format.trackInfo?.length || format.trackInfo.some((t) => t.audio);
+  } catch { return true; }
+}
+async function soundStart(sender, id, file, pos) {
+  const send = (ch, ...args) => { if (!sender.isDestroyed()) sender.send(ch, id, ...args); };
+  try {
+    if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
+    if (!(await hasSoundTrack(file))) throw new Error('This video has no sound track');
+    const ff = (await ensureFfmpeg((text) => send('sound-status', text))) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
+    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
+    if (pos > 0) args.push('-ss', String(pos));
+    args.push('-i', file, '-map', '0:a:0', '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2',
+      '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1');
+    const p = spawn(ff, args, { windowsHide: true });
+    soundJobs.set(id, p);
+    let err = '';
+    p.stdout.on('data', (chunk) => send('sound-data', chunk));
+    p.stderr.on('data', (d) => { err = (err + d).slice(-1000); });
+    p.on('error', (e) => send('sound-end', e.message));
+    p.on('close', (code) => {
+      soundJobs.delete(id);
+      send('sound-end', code === 0 || p.killed ? null : (/matches no streams/i.test(err) ? 'This video has no sound track' : "Couldn't decode the sound"));
     });
-    fs.renameSync(tmp, out);
-    // Keep the cache small: only the 10 most recent conversions.
-    const old = fs.readdirSync(dir).filter((f) => f.endsWith('.m4a') && !f.includes('.part'))
-      .map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t).slice(10);
-    for (const o of old) fs.rmSync(path.join(dir, o.f), { force: true });
-    return { ok: true, url: pathToFileURL(out).href };
-  } catch (err) {
-    return { ok: false, error: err.message || String(err) };
+  } catch (e) {
+    send('sound-end', e.message || String(e));
   }
+}
+function soundStop(id) {
+  const p = soundJobs.get(id);
+  if (p) { p.kill(); soundJobs.delete(id); }
+}
+function soundFlow(id, go) {
+  const p = soundJobs.get(id);
+  if (p) go ? p.stdout.resume() : p.stdout.pause();
 }
 
 /**

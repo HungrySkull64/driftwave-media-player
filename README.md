@@ -25,7 +25,7 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
 - Video codecs: H.264, VP8/VP9 and AV1, plus H.265/HEVC where your graphics card supports it. AVI/WMV aren't supported yet.
-- Videos with Dolby or DTS sound (common in MKV files) get their sound converted once with FFmpeg, which is downloaded the first time it's needed (about 140 MB). After that they play straight away.
+- Videos with Dolby or DTS sound (common in MKV files) play with sound too: like VLC, Driftwave decodes it live with FFmpeg as the video plays. FFmpeg is downloaded once, the first time it's needed (about 140 MB).
 - Click a video to pause it, double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.
 

@@ -22,7 +22,13 @@ contextBridge.exposeInMainWorld('driftwave', {
   downloadDir: () => ipcRenderer.invoke('download-dir'),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
-  /** Convert a video's sound (Dolby/DTS…) into something playable. */
-  fixAudio: (file, duration) => ipcRenderer.invoke('fix-audio', file, duration),
-  onFixAudioStatus: (cb) => ipcRenderer.on('fix-audio-status', (_e, msg) => cb(msg)),
+  /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
+  soundStart: (id, file, pos) => ipcRenderer.send('sound-start', id, file, pos),
+  soundStop: (id) => ipcRenderer.send('sound-stop', id),
+  soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),
+  onSound: (cb) => {
+    ipcRenderer.on('sound-data', (_e, id, chunk) => cb('data', id, chunk));
+    ipcRenderer.on('sound-end', (_e, id, error) => cb('end', id, error));
+    ipcRenderer.on('sound-status', (_e, id, text) => cb('status', id, text));
+  },
 });
