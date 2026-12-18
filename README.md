@@ -27,7 +27,7 @@ Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwa
 Keyboard media keys (play/pause, next, previous) work too.
 
 ## Visualizers
-Twelve modes: Spectrum, Swirl, Tunnel, Starburst, Plasma, Kaleidoscope, Vortex, Sunburst, Spirograph, Terrain, Warp and Mandala. Click the visuals (or press **V**) to switch, double-click for fullscreen. The app remembers your last mode.
+Twelve modes: Spectrum, Swirl, Tunnel, Starburst, Plasma, Kaleidoscope, Vortex, Sunburst, Spirograph, Terrain, Warp and Mandala. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. The app remembers your last mode.
 
 Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 

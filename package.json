@@ -1,7 +1,7 @@
 {
   "name": "driftwave-audio",
   "productName": "Driftwave Audio",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A minimal, open-source audio player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",

@@ -82,7 +82,6 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
   border: 1px solid var(--line); color: var(--text); font-size: 13px; letter-spacing: .04em;
   opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: pre; }
 #visName.show { opacity: 1; transform: translate(-50%, 0); }
-#viz { cursor: pointer; }
 
 /* Fullscreen: visuals take over, controls float in on mouse move */
 body.fullscreen #app { grid-template-columns: 1fr; grid-template-areas: "stage" "stage"; }

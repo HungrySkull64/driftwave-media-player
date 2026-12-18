@@ -328,14 +328,8 @@ const nextVis = () => setVis(visIndex + 1);
 const prevVis = () => setVis(visIndex - 1);
 els.visBtn.addEventListener('click', nextVis);
 
-// Click the visuals for the next mode, double-click for fullscreen.
-let clickTimer = null;
-els.canvas.addEventListener('click', () => {
-  if (current === -1) return;
-  clearTimeout(clickTimer);
-  clickTimer = setTimeout(nextVis, 230);
-});
-els.canvas.addEventListener('dblclick', () => { clearTimeout(clickTimer); toggleFullscreen(); });
+// Double-click the visuals for fullscreen. (Modes switch with V / Shift+V or the ✦ button.)
+els.canvas.addEventListener('dblclick', toggleFullscreen);
 
 // ---------- Fullscreen ----------
 let idleTimer = null;
