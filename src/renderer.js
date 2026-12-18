@@ -15,6 +15,7 @@ const els = {
   nowCard: $('nowCard'), nowArt: $('nowArt'), nowTitle: $('nowTitle'),
   nowArtist: $('nowArtist'), nowAlbum: $('nowAlbum'),
   settingsBtn: $('settingsBtn'), settings: $('settings'), xfade: $('xfade'),
+  eq: $('eq'), autoVis: $('autoVis'), visChips: $('visChips'), visAll: $('visAll'),
 };
 
 const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
@@ -47,6 +48,31 @@ const other = () => (active === decks[0] ? decks[1] : decks[0]);
 
 let ctx = null;
 let master = null;
+let preamp = null;
+let eqFilters = [];
+
+// ---------- EQ presets (dB per band) ----------
+const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_PRESETS = {
+  flat:   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  bass:   [7, 6, 5, 3, 1, 0, 0, 0, 0, 0],
+  vocal:  [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1],
+  treble: [0, 0, 0, 0, 0, 1, 3, 5, 6, 7],
+  smile:  [5, 4, 2, 0, -2, -2, 0, 2, 4, 5],
+  night:  [2, 2, 1, 0, 0, -1, -2, -3, -4, -5],
+};
+let eqPreset = EQ_PRESETS[localStorage.getItem('eq')] ? localStorage.getItem('eq') : 'flat';
+function applyEq(name) {
+  eqPreset = name;
+  localStorage.setItem('eq', name);
+  if (!ctx) return;
+  const gains = EQ_PRESETS[name];
+  const t = ctx.currentTime;
+  eqFilters.forEach((f, i) => f.gain.setTargetAtTime(gains[i], t, 0.05));
+  // Turn the input down by most of the biggest boost so loud songs don't clip.
+  const boost = Math.max(0, ...gains);
+  preamp.gain.setTargetAtTime(Math.pow(10, (-boost * 0.7) / 20), t, 0.05);
+}
 let analyser = null;
 function ensureAudioGraph() {
   if (ctx) return;
@@ -56,13 +82,26 @@ function ensureAudioGraph() {
   analyser.smoothingTimeConstant = 0.8;
   master = ctx.createGain();
   master.gain.value = volume;
+  // 10-band EQ: decks -> EQ -> analyser (visuals see the EQ'd sound) -> volume
+  eqFilters = EQ_FREQS.map((f, i) => {
+    const b = ctx.createBiquadFilter();
+    b.type = i === 0 ? 'lowshelf' : i === EQ_FREQS.length - 1 ? 'highshelf' : 'peaking';
+    b.frequency.value = f;
+    b.Q.value = 1.1;
+    return b;
+  });
+  eqFilters.reduce((a, b) => (a.connect(b), b));
+  preamp = ctx.createGain();
+  preamp.connect(eqFilters[0]);
+  eqFilters[eqFilters.length - 1].connect(analyser);
   for (const d of decks) {
     d.gain = ctx.createGain();
     d.gain.gain.value = d === active ? 1 : 0;
     ctx.createMediaElementSource(d.el).connect(d.gain);
-    d.gain.connect(analyser);
+    d.gain.connect(preamp);
   }
   analyser.connect(master);
+  applyEq(eqPreset);
   master.connect(ctx.destination);
 }
 
@@ -360,6 +399,7 @@ function playIndex(i, autoplay = true) {
 }
 
 function onTrackChanged() {
+  if (autoVis === 'song' && current > 0) randomVis();
   setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
   updateNowPlaying();
@@ -568,6 +608,24 @@ els.xfade.addEventListener('click', (e) => {
   renderCrossfade();
 });
 renderCrossfade();
+
+function renderSeg(seg, value) {
+  for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(value));
+}
+els.eq.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  applyEq(b.dataset.v);
+  renderSeg(els.eq, eqPreset);
+});
+renderSeg(els.eq, eqPreset);
+
+els.autoVis.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  setAutoVis(b.dataset.v);
+});
+
 els.settingsBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   els.settings.classList.toggle('hidden');
@@ -596,6 +654,7 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'i') showNowCard(4000);
   else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
+  else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
   else if (k === 'Escape' && !els.settings.classList.contains('hidden')) els.settings.classList.add('hidden');
@@ -641,8 +700,30 @@ window.addEventListener('drop', (e) => {
   e.preventDefault();
   dragDepth = 0;
   els.dropOverlay.classList.add('hidden');
-  if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+  const dt = e.dataTransfer;
+  if (!dt?.files?.length) return;
+  // Folders: ask the main process for everything inside, in order.
+  const folders = [];
+  [...dt.items].forEach((it, i) => {
+    const entry = it.webkitGetAsEntry?.();
+    if (entry?.isDirectory) folders.push(dt.files[i]);
+  });
+  addFiles(dt.files);
+  for (const f of folders) {
+    const dir = window.driftwave?.pathFor(f);
+    if (dir) window.driftwave.scanFolder(dir).then((items) => addFolderItems(items));
+  }
 });
+
+function addFolderItems(items) {
+  addTracks(items.map((it) => ({
+    file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path,
+  })), false);
+}
+async function openFolder() {
+  if (!window.driftwave?.pickFolder) return;
+  addFolderItems(await window.driftwave.pickFolder());
+}
 
 // ---------- Visualizers ----------
 const g = els.canvas.getContext('2d');
@@ -675,10 +756,65 @@ function setVis(i) {
   g.globalAlpha = 1;
   g.clearRect(0, 0, els.canvas.width, els.canvas.height);
   VIS[visIndex].reset?.();
-  showToast(`${VIS[visIndex].name}  ·  ${visIndex + 1}/${VIS.length}`);
+  const n = rotation().length;
+  const pos = rotation().indexOf(visIndex);
+  showToast(`${VIS[visIndex].name}  ·  ${pos >= 0 ? pos + 1 : '–'}/${n}`);
+  if (autoVis !== 'off' && autoVis !== 'song') restartAutoTimer();
 }
-const nextVis = () => setVis(visIndex + 1);
-const prevVis = () => setVis(visIndex - 1);
+
+// ---------- Rotation (favourites) and auto-switch ----------
+// Modes you switch off are skipped by V / Shift+V and by auto-switch.
+let visOff = new Set(JSON.parse(localStorage.getItem('visOff') || '[]'));
+const rotation = () => {
+  const on = VIS.map((v, i) => i).filter((i) => !visOff.has(VIS[i].name));
+  return on.length ? on : VIS.map((v, i) => i);
+};
+function stepVis(dir) {
+  const r = rotation();
+  const pos = r.indexOf(visIndex);
+  if (pos === -1) return setVis(dir > 0 ? (r.find((i) => i > visIndex) ?? r[0]) : ([...r].reverse().find((i) => i < visIndex) ?? r[r.length - 1]));
+  setVis(r[(pos + dir + r.length) % r.length]);
+}
+const nextVis = () => stepVis(1);
+const prevVis = () => stepVis(-1);
+function randomVis() {
+  const r = rotation().filter((i) => i !== visIndex);
+  if (r.length) setVis(r[Math.floor(Math.random() * r.length)]);
+}
+function renderChips() {
+  els.visChips.replaceChildren(...VIS.map((v) => {
+    const b = document.createElement('button');
+    b.textContent = v.name;
+    b.classList.toggle('on', !visOff.has(v.name));
+    b.addEventListener('click', () => {
+      if (visOff.has(v.name)) visOff.delete(v.name); else visOff.add(v.name);
+      localStorage.setItem('visOff', JSON.stringify([...visOff]));
+      renderChips();
+    });
+    return b;
+  }));
+}
+els.visAll.addEventListener('click', () => {
+  visOff = visOff.size ? new Set() : new Set(VIS.map((v) => v.name).filter((n, i) => i !== visIndex));
+  localStorage.setItem('visOff', JSON.stringify([...visOff]));
+  renderChips();
+});
+renderChips();
+
+let autoVis = localStorage.getItem('autoVis') || 'off';
+let autoTimer = null;
+function restartAutoTimer() {
+  clearInterval(autoTimer);
+  autoTimer = null;
+  const secs = +autoVis;
+  if (secs > 0) autoTimer = setInterval(() => { if (!audio.paused && !isVideo) randomVis(); }, secs * 1000);
+}
+function setAutoVis(v) {
+  autoVis = v;
+  localStorage.setItem('autoVis', v);
+  renderSeg(els.autoVis, v);
+  restartAutoTimer();
+}
 els.visBtn.addEventListener('click', nextVis);
 
 // Double-click the visuals for fullscreen. (Modes switch with V / Shift+V or the ✦ button.)
@@ -754,3 +890,6 @@ els.urlInput.addEventListener('keydown', async (e) => {
   els.urlInput.value = '';
   closeUrlBox();
 });
+
+// Restore the auto-switch setting.
+setAutoVis(autoVis);

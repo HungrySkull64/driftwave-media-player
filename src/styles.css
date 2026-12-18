@@ -136,10 +136,12 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #nowArtist:empty, #nowAlbum:empty { display: none; }
 
 /* Settings popover */
-#settings { position: fixed; right: 18px; bottom: 78px; z-index: 15; width: 300px;
+#settings { position: fixed; right: 18px; bottom: 78px; z-index: 15; width: 400px; max-height: calc(100vh - 110px); overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
-#settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
+#settings .section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 4px; }
+#settings .section:first-child { margin-top: 0; }
 #settings .label { font-size: 13px; }
 #settings .hint { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.4; }
 .seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
@@ -149,3 +151,10 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 
 #linkBtn { font-size: 13px; filter: grayscale(1) brightness(1.6); }
 #linkBtn:hover { filter: none; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chips button { font-size: 11px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--muted); background: var(--bg); }
+.chips button.on { border-color: var(--accent); color: var(--text); background: rgba(139, 124, 255, .18); }
+.chips button:hover { color: var(--text); }
+#visAll { margin-left: 6px; text-transform: none; }

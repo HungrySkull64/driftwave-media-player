@@ -483,7 +483,351 @@ const mandala = {
   },
 };
 
-window.VISUALIZERS = [spectrum, swirl, tunnel, particles, plasma, kaleido, vortex, sun, spiro, terrain, warp, mandala];
+
+// ------------------------------------------------------------------ Aurora
+// Soft ribbons of light drifting across the sky, swelling with the music.
+const aurora = {
+  name: 'Aurora',
+  draw(g, W, H, a) {
+    fade(g, W, H, 0.22, '4,3,12');
+    g.globalCompositeOperation = 'lighter';
+    const bands = 5;
+    for (let b = 0; b < bands; b++) {
+      const v = band(a.freq, b * 3 + 2, bands * 3 + 2, 0.5);
+      const hue = (150 + b * 35 + a.t * 8) % 360;
+      const baseY = H * (0.25 + b * 0.1);
+      const amp = H * (0.05 + v * 0.18);
+      g.beginPath();
+      for (let x = 0; x <= W; x += W / 80) {
+        const y = baseY
+          + Math.sin(x * 0.004 + a.t * (0.4 + b * 0.13) + b) * amp
+          + Math.sin(x * 0.011 - a.t * 0.7) * amp * 0.35;
+        x === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+      }
+      const grad = g.createLinearGradient(0, baseY - amp, 0, baseY + amp * 2.5);
+      grad.addColorStop(0, `hsla(${hue},100%,60%,0)`);
+      grad.addColorStop(0.3, `hsla(${hue},100%,60%,${0.04 + v * 0.14})`);
+      grad.addColorStop(1, `hsla(${(hue + 40) % 360},100%,50%,0)`);
+      g.lineTo(W, baseY + amp * 2.5); g.lineTo(0, baseY + amp * 2.5); g.closePath();
+      g.fillStyle = grad;
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+  },
+};
+
+// --------------------------------------------------------------- Lava lamp
+// Metaballs rendered at low resolution and smoothed up: gooey, glowing blobs.
+const lava = {
+  name: 'Lava Lamp',
+  buf: null, img: null, w: 0, h: 0, balls: [],
+  reset() { this.buf = null; this.balls = []; },
+  draw(g, W, H, a) {
+    const w = 120, h = Math.max(1, Math.round(120 * H / W));
+    if (!this.buf || this.w !== w || this.h !== h) {
+      this.buf = document.createElement('canvas');
+      this.buf.width = w; this.buf.height = h;
+      this.img = this.buf.getContext('2d').createImageData(w, h);
+      this.w = w; this.h = h;
+      this.balls = Array.from({ length: 7 }, (_, i) => ({
+        x: Math.random() * w, y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 14, vy: (Math.random() - 0.5) * 14, r: 5 + Math.random() * 5, k: i,
+      }));
+    }
+    const speed = 0.6 + a.bass * 2.5;
+    for (const b of this.balls) {
+      b.x += b.vx * a.dt * speed; b.y += b.vy * a.dt * speed;
+      if (b.x < 0 || b.x > w) b.vx *= -1;
+      if (b.y < 0 || b.y > h) b.vy *= -1;
+      b.rr = b.r * (1 + band(a.freq, b.k + 1, 9, 0.4) * 0.9);
+    }
+    const d = this.img.data;
+    const hue = a.t * 0.2;
+    let p = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let f = 0;
+        for (const b of this.balls) {
+          const dx = x - b.x, dy = y - b.y;
+          f += (b.rr * b.rr) / (dx * dx + dy * dy + 1);
+        }
+        const v = Math.min(1, Math.max(0, (f - 1) * 2.5));
+        const c = hue + x / w * 1.5 + y / h;
+        d[p++] = v * (Math.sin(c) * 0.5 + 0.5) * 255;
+        d[p++] = v * (Math.sin(c + 2.1) * 0.5 + 0.5) * 255;
+        d[p++] = v * (Math.sin(c + 4.2) * 0.5 + 0.5) * 255;
+        d[p++] = 255;
+      }
+    }
+    this.buf.getContext('2d').putImageData(this.img, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.buf, 0, 0, W, H);
+  },
+};
+
+// ------------------------------------------------------------ Fractal tree
+const tree = {
+  name: 'Fractal Tree',
+  draw(g, W, H, a) {
+    fade(g, W, H, 0.25);
+    const len = Math.min(W, H) * 0.22 * (1 + a.bass * 0.25);
+    const spread = 0.35 + a.mid * 0.6 + Math.sin(a.t * 0.5) * 0.1;
+    const sway = Math.sin(a.t * 0.8) * 0.15 + (a.treble - 0.2) * 0.2;
+    g.lineCap = 'round';
+    g.globalCompositeOperation = 'lighter';
+    const branch = (x, y, ang, l, depth) => {
+      if (depth > 9 || l < 2) return;
+      const x2 = x + Math.cos(ang) * l, y2 = y + Math.sin(ang) * l;
+      const v = band(a.freq, depth, 10, 0.5);
+      g.strokeStyle = `hsla(${(a.t * 20 + depth * 28) % 360},100%,${45 + v * 30}%,${0.35 + v * 0.5})`;
+      g.lineWidth = Math.max(1, (10 - depth) * Math.min(W, H) * 0.0012);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+      const k = 0.68 + v * 0.08;
+      branch(x2, y2, ang - spread + sway, l * k, depth + 1);
+      branch(x2, y2, ang + spread + sway, l * k, depth + 1);
+    };
+    // mirrored trees growing from the bottom and the top
+    branch(W / 2, H, -Math.PI / 2, len, 0);
+    branch(W / 2, 0, Math.PI / 2, len * 0.6, 2);
+    g.globalCompositeOperation = 'source-over';
+  },
+};
+
+// --------------------------------------------------------------- Fireworks
+const fireworks = {
+  name: 'Fireworks',
+  sparks: [],
+  cool: 0,
+  reset() { this.sparks = []; this.cool = 0; },
+  burst(W, H, a) {
+    const x = W * (0.15 + Math.random() * 0.7), y = H * (0.15 + Math.random() * 0.45);
+    const hue = Math.random() * 360;
+    const n = 70 + Math.floor(a.level * 120);
+    const sp = Math.min(W, H) * (0.25 + a.bass * 0.35);
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.7);
+      this.sparks.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, life: 1, hue: (hue + Math.random() * 40) % 360 });
+    }
+  },
+  draw(g, W, H, a) {
+    fade(g, W, H, 0.16);
+    this.cool -= a.dt;
+    if ((a.beat && this.cool <= 0) || (this.cool < -0.6 && a.level > 0.02)) { this.burst(W, H, a); this.cool = 0.18; }
+    const grav = H * 0.35;
+    const sz = Math.max(2, Math.min(W, H) * 0.005);
+    g.globalCompositeOperation = 'lighter';
+    const keep = [];
+    for (const p of this.sparks) {
+      p.vx *= 0.985; p.vy = p.vy * 0.985 + grav * a.dt;
+      p.x += p.vx * a.dt; p.y += p.vy * a.dt;
+      p.life -= a.dt * 0.55;
+      if (p.life <= 0) continue;
+      g.fillStyle = `hsla(${p.hue},100%,${55 + p.life * 25}%,${p.life})`;
+      g.fillRect(p.x, p.y, sz, sz);
+      keep.push(p);
+    }
+    this.sparks = keep.length > 6000 ? keep.slice(-6000) : keep;
+    g.globalCompositeOperation = 'source-over';
+  },
+};
+
+// ----------------------------------------------------------------- Ripples
+const ripples = {
+  name: 'Ripples',
+  rings: [],
+  acc: 0,
+  reset() { this.rings = []; this.acc = 0; },
+  draw(g, W, H, a) {
+    fade(g, W, H, 0.2, '3,6,14');
+    this.acc += a.dt;
+    if (a.beat || this.acc > 0.6) {
+      this.acc = 0;
+      const n = a.beat ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        this.rings.push({ x: W * (0.2 + Math.random() * 0.6), y: H * (0.2 + Math.random() * 0.6), r: 0,
+          hue: (a.t * 30 + Math.random() * 90) % 360, life: 1, power: 0.5 + a.bass });
+      }
+    }
+    g.globalCompositeOperation = 'lighter';
+    const maxR = Math.hypot(W, H) * 0.5;
+    const keep = [];
+    for (const rg of this.rings) {
+      rg.r += a.dt * maxR * 0.35 * rg.power;
+      rg.life = 1 - rg.r / maxR;
+      if (rg.life <= 0) continue;
+      for (let k = 0; k < 3; k++) {
+        const rr = rg.r - k * Math.min(W, H) * 0.025;
+        if (rr <= 0) continue;
+        g.strokeStyle = `hsla(${(rg.hue + k * 25) % 360},100%,62%,${rg.life * (0.9 - k * 0.2)})`;
+        g.lineWidth = Math.max(1.5, Math.min(W, H) * 0.007 * rg.life);
+        g.beginPath(); g.arc(rg.x, rg.y, rr, 0, TAU); g.stroke();
+      }
+      keep.push(rg);
+    }
+    this.rings = keep;
+    g.globalCompositeOperation = 'source-over';
+  },
+};
+
+// --------------------------------------------------------------- Hypercube
+// A rotating 4D cube projected down to 2D, pulsing with the bass.
+const hypercube = {
+  name: 'Hypercube',
+  ang: [0, 0, 0],
+  verts: null,
+  edges: null,
+  reset() {
+    this.ang = [0, 0, 0];
+    this.verts = [];
+    for (let i = 0; i < 16; i++) this.verts.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
+    this.edges = [];
+    for (let i = 0; i < 16; i++) for (let j = i + 1; j < 16; j++) {
+      let diff = 0;
+      for (let k = 0; k < 4; k++) if (this.verts[i][k] !== this.verts[j][k]) diff++;
+      if (diff === 1) this.edges.push([i, j]);
+    }
+  },
+  draw(g, W, H, a) {
+    if (!this.verts) this.reset();
+    fade(g, W, H, 0.22);
+    this.ang[0] += a.dt * (0.3 + a.mid * 1.2);
+    this.ang[1] += a.dt * (0.2 + a.bass * 1.0);
+    this.ang[2] += a.dt * (0.15 + a.treble * 0.8);
+    const rot = (p, i, j, t) => { const c = Math.cos(t), s = Math.sin(t); const x = p[i], y = p[j]; p[i] = x * c - y * s; p[j] = x * s + y * c; };
+    const S = Math.min(W, H) * (0.17 + a.bass * 0.06);
+    const pts = this.verts.map((v) => {
+      const p = v.slice();
+      rot(p, 0, 3, this.ang[0]); rot(p, 1, 2, this.ang[1]); rot(p, 0, 2, this.ang[2] * 0.7);
+      const w4 = 1 / (2.6 - p[3]);              // 4D -> 3D
+      const x = p[0] * w4, y = p[1] * w4, z = p[2] * w4;
+      const w3 = 1 / (2.4 - z);                 // 3D -> 2D
+      return [W / 2 + x * w3 * S * 2.4, H / 2 + y * w3 * S * 2.4, p[3]];
+    });
+    g.globalCompositeOperation = 'lighter';
+    g.lineWidth = Math.max(1.5, Math.min(W, H) * 0.003);
+    this.edges.forEach(([i, j], n) => {
+      const hue = (a.t * 40 + n * 12) % 360;
+      g.strokeStyle = `hsla(${hue},100%,${55 + a.level * 25}%,0.85)`;
+      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[j][0], pts[j][1]); g.stroke();
+    });
+    for (const p of pts) {
+      g.fillStyle = `hsla(${(a.t * 40 + 180) % 360},100%,75%,0.9)`;
+      g.beginPath(); g.arc(p[0], p[1], 3 + a.bass * 6, 0, TAU); g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+  },
+};
+
+
+// ------------------------------------------------ Low-res pixel effects
+// Shared helper: compute colours per pixel at low resolution, then smooth-scale
+// to the screen. Cheap enough for 60 fps and gives that dreamy, liquid look.
+function pixelEffect(state, g, W, H, res, shade) {
+  const w = res, h = Math.max(1, Math.round(res * H / W));
+  if (!state.buf || state.w !== w || state.h !== h) {
+    state.buf = document.createElement('canvas');
+    state.buf.width = w; state.buf.height = h;
+    state.img = state.buf.getContext('2d').createImageData(w, h);
+    state.w = w; state.h = h;
+  }
+  const d = state.img.data;
+  const rgb = [0, 0, 0];
+  let p = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      shade((x - w / 2) / h, (y - h / 2) / h, rgb);   // centred, aspect-correct coords
+      d[p++] = rgb[0]; d[p++] = rgb[1]; d[p++] = rgb[2]; d[p++] = 255;
+    }
+  }
+  state.buf.getContext('2d').putImageData(state.img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(state.buf, 0, 0, W, H);
+}
+const pal = (c, out, bright = 1) => {
+  out[0] = Math.min(255, (Math.sin(c) * 0.5 + 0.5) * 255 * bright);
+  out[1] = Math.min(255, (Math.sin(c + 2.094) * 0.5 + 0.5) * 255 * bright);
+  out[2] = Math.min(255, (Math.sin(c + 4.188) * 0.5 + 0.5) * 255 * bright);
+};
+
+// -------------------------------------------------------------- Acid tunnel
+// Classic demoscene tunnel: the screen is wrapped onto an endless tube.
+const acid = {
+  name: 'Acid Tunnel',
+  z: 0, spin: 0,
+  reset() { this.buf = null; this.z = 0; this.spin = 0; },
+  draw(g, W, H, a) {
+    this.z += a.dt * (0.8 + a.bass * 3);
+    this.spin += a.dt * (0.2 + a.mid * 0.8);
+    const z = this.z, spin = this.spin, t = a.t, bright = 0.7 + a.level * 0.6;
+    const wob = 0.15 + a.treble * 0.4;
+    pixelEffect(this, g, W, H, 170, (x, y, out) => {
+      const r = Math.hypot(x, y) + 1e-3;
+      const ang = Math.atan2(y, x) / Math.PI;           // -1..1
+      const u = ang * 3 + spin;
+      const v = 0.35 / r + z;
+      const c = Math.sin(u * Math.PI * 2) + Math.sin(v * 6 + Math.sin(u * 4 + t) * wob * 4) + t * 0.3;
+      pal(c * 1.6 + v * 0.5, out, bright * Math.min(1, r * 3));
+    });
+  },
+};
+
+// ------------------------------------------------------------- Julia dream
+// An animated Julia-set fractal whose shape drifts with the music.
+const julia = {
+  name: 'Julia Dream',
+  ph: 2.2,
+  reset() { this.buf = null; this.ph = 2.2; },
+  draw(g, W, H, a) {
+    this.ph += a.dt * (0.08 + a.mid * 0.3);
+    // c rides just inside the edge of the Mandelbrot cardioid, where Julia sets
+    // turn into spirals, seahorses and tendrils
+    const th = this.ph, k = 1.0 - 0.02 + a.bass * 0.03;
+    const cr = k * (Math.cos(th) / 2 - Math.cos(2 * th) / 4);
+    const ci = k * (Math.sin(th) / 2 - Math.sin(2 * th) / 4);
+    const zoom = 1.55 - a.bass * 0.25;
+    const hue = a.t * 0.5;
+    const maxIt = 44;
+    pixelEffect(this, g, W, H, 190, (x, y, out) => {
+      let zr = x * zoom, zi = y * zoom, i = 0;
+      while (i < maxIt && zr * zr + zi * zi < 4) {
+        const nzr = zr * zr - zi * zi + cr;
+        zi = 2 * zr * zi + ci; zr = nzr; i++;
+      }
+      if (i === maxIt) { pal(hue + 3 + (zr * zr + zi * zi) * 2, out, 0.35); return; }
+      const sm = i + 1 - Math.log2(Math.log2(zr * zr + zi * zi + 1e-9) + 1e-9);
+      pal(sm * 0.55 + hue, out, Math.min(1.25, 0.35 + sm * 0.09));
+    });
+  },
+};
+
+// -------------------------------------------------------------- Prism
+// Plasma folded into a six-way kaleidoscope.
+const prism = {
+  name: 'Prism',
+  ph: 0, rot: 0,
+  reset() { this.buf = null; this.ph = 0; this.rot = 0; },
+  draw(g, W, H, a) {
+    this.ph += a.dt * (0.5 + a.bass * 2);
+    this.rot += a.dt * (0.1 + a.mid * 0.5);
+    const ph = this.ph, rot = this.rot, slices = 6, seg = TAU / slices;
+    const k = 6 + a.treble * 8, bright = 0.65 + a.level * 0.7;
+    pixelEffect(this, g, W, H, 170, (x, y, out) => {
+      const r = Math.hypot(x, y);
+      let ang = Math.atan2(y, x) + rot;
+      ang = ((ang % seg) + seg) % seg;
+      if (ang > seg / 2) ang = seg - ang;               // mirror inside each slice
+      const fx = Math.cos(ang) * r, fy = Math.sin(ang) * r;
+      const v = Math.sin(fx * k + ph) + Math.sin((fy * k - ph) * 1.3) + Math.sin((fx + fy) * k * 0.7 + ph * 0.6)
+        + Math.sin(r * k * 1.5 - ph * 2);
+      pal(v * 1.2 + ph * 0.3, out, bright);
+    });
+  },
+};
+
+window.VISUALIZERS = [spectrum, swirl, tunnel, particles, plasma, kaleido, vortex, sun, spiro, terrain, warp, mandala,
+  aurora, lava, tree, fireworks, ripples, hypercube, acid, julia, prism];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets,

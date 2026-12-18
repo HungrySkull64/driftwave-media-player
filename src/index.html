@@ -74,6 +74,7 @@
     </footer>
 
     <div id="settings" class="hidden">
+      <div class="section">Sound</div>
       <div class="row">
         <span class="label">Crossfade</span>
         <div id="xfade" class="seg">
@@ -84,7 +85,32 @@
           <button data-v="12">12s</button>
         </div>
       </div>
-      <div class="hint">Songs always play back to back with no gap. Crossfade blends them.</div>
+      <div class="row">
+        <span class="label">EQ</span>
+        <div id="eq" class="seg">
+          <button data-v="flat">Flat</button>
+          <button data-v="bass">Bass</button>
+          <button data-v="vocal">Vocal</button>
+          <button data-v="treble">Treble</button>
+          <button data-v="smile">Punch</button>
+          <button data-v="night">Night</button>
+        </div>
+      </div>
+
+      <div class="section">Visuals</div>
+      <div class="row">
+        <span class="label">Auto-switch</span>
+        <div id="autoVis" class="seg">
+          <button data-v="off">Off</button>
+          <button data-v="song">Each song</button>
+          <button data-v="60">1 min</button>
+          <button data-v="300">5 min</button>
+        </div>
+      </div>
+      <div class="row top">
+        <span class="label">In rotation <button id="visAll" class="link">all</button></span>
+      </div>
+      <div id="visChips" class="chips"></div>
     </div>
 
     <div id="urlBox" class="hidden">

@@ -12,4 +12,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } },
   /** Title, artist, album and cover art from a file's tags. */
   readTags: (filePath) => ipcRenderer.invoke('read-tags', filePath),
+  /** Every playable file in a folder (and subfolders). */
+  scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
+  /** Ask the user to pick a folder, then scan it. */
+  pickFolder: () => ipcRenderer.invoke('pick-folder'),
 });

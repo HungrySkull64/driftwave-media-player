@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, net } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, net, dialog } = require('electron');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -71,6 +71,11 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
   ipcMain.handle('read-tags', (_e, file) => readTags(file));
+  ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
+  ipcMain.handle('pick-folder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Play a folder', properties: ['openDirectory'] });
+    return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
+  });
 
   app.whenReady().then(() => {
     allowStreamsInVisualizer();
@@ -209,4 +214,28 @@ async function readTags(file) {
   } catch {
     return null;
   }
+}
+
+// ---------------------------------------------------------------- Folders
+// Dropping a folder plays everything in it (and its subfolders), in order.
+const MEDIA_FILE = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
+function scanFolder(dir) {
+  const out = [];
+  const walk = (d, depth) => {
+    if (depth > 8 || out.length >= 5000) return;
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    const visible = entries.filter((e) => !e.name.startsWith('.'));
+    // Files in this folder first, then each subfolder in turn.
+    for (const e of visible) {
+      if (e.isFile() && MEDIA_FILE.test(e.name)) {
+        const full = path.join(d, e.name);
+        out.push({ name: e.name, url: pathToFileURL(full).href, path: full });
+      }
+    }
+    for (const e of visible) if (e.isDirectory()) walk(path.join(d, e.name), depth + 1);
+  };
+  try { if (fs.statSync(dir).isDirectory()) walk(dir, 0); } catch { /* not a folder */ }
+  return out;
 }
