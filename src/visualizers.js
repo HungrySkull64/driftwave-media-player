@@ -271,7 +271,8 @@ const vortex = {
     const pt = (i) => {
       const sV = (a.wave[i % n] - 128) / 128;
       const ang = (i / n) * TAU + a.t * 0.5;
-      const r = R + sV * R * 1.2;
+      // swing with the sound, but never cross into the very centre
+      const r = Math.max(R * 0.38, R + sV * R * 1.2);
       return [W / 2 + Math.cos(ang) * r, H / 2 + Math.sin(ang) * r];
     };
     // rainbow ring: each segment gets its own hue, so the feedback swirls colours together
