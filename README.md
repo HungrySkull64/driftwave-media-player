@@ -4,11 +4,11 @@
 
 A minimal, open-source media player for Windows. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
 
-<p align="center"><img src="docs/visualizers.png" width="720" alt="The fifteen visualizers"></p>
+<p align="center"><img src="docs/visualizers.png" width="720" alt="The visualizers"></p>
 
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
-- **15 trippy visualizers** that move with the beat, with auto-switch and your own rotation.
+- **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, with auto-switch and your own rotation.
 - **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
 - **Gapless playback and crossfade**, 10-band **EQ presets** and **playback speed** from 0.25× to 2×.
@@ -62,7 +62,7 @@ Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream 
 While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio needs FFmpeg, which Driftwave downloads once the first time it's needed. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
-Fifteen modes, from Spectrum and Tunnel to Vortex, Kaleidoscope and Fireworks. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
+Twenty modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Halo and Nebula, plus **Milkdrop**, which plays the classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
 
 Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 
@@ -74,7 +74,7 @@ npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Med
 ```
 
 ## Roadmap
-Done so far: player, visualizers, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language.
+Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language.
 
 Maybe next: a small tray mini-player, more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/blurp64/driftwave-media-player/issues).
 

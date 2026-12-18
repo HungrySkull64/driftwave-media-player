@@ -621,7 +621,7 @@ function playIndex(i, autoplay = true) {
 function onTrackChanged() {
   updateDownloadButton();
   if (autoVis === 'song' && current > 0) randomVis();
-  else VIS[visIndex].reset?.(); // a fresh start for each song
+  else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
   updateNowPlaying();
@@ -1051,7 +1051,8 @@ async function openFolder() {
 const g = els.canvas.getContext('2d');
 const VIS = window.VISUALIZERS;
 const snapshot = window.createAudioSnapshot();
-let visIndex = Math.min(VIS.length - 1, Math.max(0, +(localStorage.getItem('visIndex') || 0)));
+// Remember the visual by name, so adding or reordering visuals keeps your pick.
+let visIndex = Math.max(0, VIS.findIndex((v) => v.name === localStorage.getItem('visName')));
 let toastTimer = null;
 
 function resizeCanvas() {
@@ -1081,7 +1082,7 @@ function showToast(text) {
 
 function setVis(i) {
   visIndex = (i + VIS.length) % VIS.length;
-  localStorage.setItem('visIndex', visIndex);
+  localStorage.setItem('visName', VIS[visIndex].name);
   g.globalCompositeOperation = 'source-over';
   g.globalAlpha = 1;
   g.clearRect(0, 0, els.canvas.width, els.canvas.height);
@@ -1171,6 +1172,35 @@ function wake() {
 }
 document.addEventListener('mousemove', wake);
 
+// ---------- Milkdrop ----------
+// Milkdrop presets need eval, which the player's own page never allows, so they
+// run in a sandboxed frame of their own (src/milkdrop/). It is only created the
+// first time you pick Milkdrop, and only draws while it's showing.
+let milkdropFrame = null;
+function showMilkdrop(on) {
+  if (on && !milkdropFrame) {
+    milkdropFrame = document.createElement('iframe');
+    milkdropFrame.id = 'milkdrop';
+    milkdropFrame.setAttribute('sandbox', 'allow-scripts');
+    milkdropFrame.setAttribute('aria-hidden', 'true');
+    milkdropFrame.tabIndex = -1;
+    milkdropFrame.src = 'milkdrop/index.html';
+    // A sandboxed frame can't load files itself, so hand it the code once.
+    milkdropFrame.addEventListener('load', async () => {
+      try {
+        const files = ['butterchurn.min.js', 'butterchurnPresets.min.js', 'milkdrop.js'];
+        const code = await Promise.all(files.map((f) => fetch(`milkdrop/${f}`).then((r) => r.text())));
+        milkdropSend({ code });
+      } catch (err) { console.warn('Milkdrop failed to load:', err); }
+    }, { once: true });
+    els.canvas.after(milkdropFrame);
+  }
+  if (milkdropFrame) milkdropFrame.hidden = !on;
+}
+function milkdropSend(msg) {
+  milkdropFrame?.contentWindow?.postMessage(msg, '*');
+}
+
 // ---------- Render loop ----------
 let lastT = performance.now();
 function frame(now) {
@@ -1178,8 +1208,11 @@ function frame(now) {
   const dt = (now - lastT) / 1000;
   lastT = now;
   const W = els.canvas.width, H = els.canvas.height;
-  if (!analyser || current === -1 || isVideo) { g.clearRect(0, 0, W, H); return; }
+  const idle = !analyser || current === -1 || isVideo;
+  showMilkdrop(!idle && !!VIS[visIndex].external);
+  if (idle) { g.clearRect(0, 0, W, H); return; }
   const a = snapshot(analyser, now / 1000, dt);
+  if (VIS[visIndex].external) milkdropSend({ wave: a.wave, w: W, h: H });
   // Start every frame from a clean drawing state, and never let one bad frame
   // freeze the visuals: reset the visualizer and carry on.
   g.setTransform(1, 0, 0, 1, 0, 0);
