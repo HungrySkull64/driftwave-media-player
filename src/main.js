@@ -79,7 +79,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!r.canceled && r.filePaths[0]) saveConfig({ downloadDir: r.filePaths[0] });
     return getDownloadDir();
   });
-  ipcMain.handle('show-file', (_e, file) => { if (typeof file === 'string' && fs.existsSync(file)) shell.showItemInFolder(file); });
+  ipcMain.handle('show-file', (_e, file) => showSaved(file));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Play a folder', properties: ['openDirectory'] });
     return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
@@ -296,9 +296,29 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
+/**
+ * Highlight a saved file in Explorer. If the exact path can't be found (odd
+ * characters in titles can get mangled), show the newest file in the download
+ * folder, or just open the folder.
+ */
+async function showSaved(file) {
+  if (typeof file === 'string' && file && fs.existsSync(file)) return shell.showItemInFolder(path.normalize(file));
+  const dir = getDownloadDir();
+  try {
+    const newest = fs.readdirSync(dir)
+      .map((n) => path.join(dir, n))
+      .filter((f) => fs.statSync(f).isFile())
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (newest) return shell.showItemInFolder(newest);
+  } catch { /* fall through */ }
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+}
+
 function ytDownload(bin, args, onProgress) {
   return new Promise((resolve, reject) => {
-    const p = spawn(bin, args, { windowsHide: true });
+    // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
+    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;
