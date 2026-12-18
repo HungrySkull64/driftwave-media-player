@@ -1,0 +1,327 @@
+'use strict';
+
+// ---------- Elements ----------
+const $ = (id) => document.getElementById(id);
+const audio = $('audio');
+const els = {
+  play: $('play'), prev: $('prev'), next: $('next'),
+  seek: $('seek'), cur: $('cur'), dur: $('dur'),
+  volume: $('volume'), mute: $('mute'),
+  open: $('open'), emptyOpen: $('emptyOpen'), fileInput: $('fileInput'),
+  queuePanel: $('queuePanel'), queueToggle: $('queueToggle'), queue: $('queue'),
+  clearQueue: $('clearQueue'), title: $('title'), subtitle: $('subtitle'),
+  empty: $('empty'), dropOverlay: $('dropOverlay'), canvas: $('viz'),
+};
+
+const AUDIO_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|webm|weba|mp4)$/i;
+
+// ---------- State ----------
+/** @type {{file: File, name: string, url: string|null}[]} */
+let tracks = [];
+let current = -1;
+let seeking = false;
+let lastVolume = 0.8;
+
+// ---------- Audio graph (shared with visualizers) ----------
+let ctx = null;
+let analyser = null;
+function ensureAudioGraph() {
+  if (ctx) return;
+  ctx = new AudioContext();
+  const src = ctx.createMediaElementSource(audio);
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  analyser.smoothingTimeConstant = 0.8;
+  src.connect(analyser);
+  analyser.connect(ctx.destination);
+}
+
+// ---------- Helpers ----------
+function fmt(sec) {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+function prettyName(filename) {
+  return filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+}
+function setFill(range) {
+  const min = +range.min, max = +range.max;
+  range.style.setProperty('--fill', `${((range.value - min) / (max - min)) * 100}%`);
+}
+
+// ---------- Queue ----------
+function addFiles(fileList) {
+  const files = Array.from(fileList).filter(
+    (f) => f.type.startsWith('audio/') || AUDIO_EXT.test(f.name)
+  );
+  if (!files.length) return;
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const startIndex = tracks.length;
+  for (const file of files) tracks.push({ file, name: prettyName(file.name), url: null });
+  renderQueue();
+  els.empty.classList.add('hidden');
+  if (current === -1 || audio.ended || (audio.paused && !audio.src)) playIndex(startIndex);
+}
+
+function removeTrack(i) {
+  const [t] = tracks.splice(i, 1);
+  if (t.url) URL.revokeObjectURL(t.url);
+  if (i === current) {
+    if (tracks.length) {
+      playIndex(Math.min(i, tracks.length - 1), !audio.paused);
+    } else {
+      stopAll();
+    }
+  } else if (i < current) {
+    current--;
+  }
+  renderQueue();
+  updateNowPlaying();
+}
+
+function clearQueue() {
+  for (const t of tracks) if (t.url) URL.revokeObjectURL(t.url);
+  tracks = [];
+  stopAll();
+  renderQueue();
+}
+
+function stopAll() {
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  current = -1;
+  updateNowPlaying();
+  updatePlayButton();
+  els.empty.classList.remove('hidden');
+}
+
+function renderQueue() {
+  els.queue.replaceChildren();
+  tracks.forEach((t, i) => {
+    const li = document.createElement('li');
+    if (i === current) li.classList.add('current');
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = (i === current ? '▶ ' : '') + t.name;
+    name.title = t.file.name;
+    const rm = document.createElement('button');
+    rm.className = 'rm';
+    rm.textContent = '✕';
+    rm.title = 'Remove';
+    rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(i); });
+    li.append(name, rm);
+    li.addEventListener('click', () => { if (i !== current) playIndex(i); });
+    els.queue.append(li);
+  });
+  els.next.disabled = current >= tracks.length - 1;
+}
+
+// ---------- Playback ----------
+function playIndex(i, autoplay = true) {
+  if (i < 0 || i >= tracks.length) return;
+  ensureAudioGraph();
+  const t = tracks[i];
+  if (!t.url) t.url = URL.createObjectURL(t.file);
+  current = i;
+  audio.src = t.url;
+  if (autoplay) play();
+  updateNowPlaying();
+  renderQueue();
+}
+
+function play() {
+  if (current === -1) {
+    if (tracks.length) return playIndex(0);
+    return els.fileInput.click();
+  }
+  ensureAudioGraph();
+  if (ctx.state === 'suspended') ctx.resume();
+  audio.play().catch((err) => {
+    els.subtitle.textContent = `Can't play this file (${err.message || 'unsupported format'})`;
+  });
+}
+
+function togglePlay() {
+  if (audio.paused) play(); else audio.pause();
+}
+
+function next() {
+  if (current < tracks.length - 1) playIndex(current + 1);
+}
+
+function prev() {
+  // Like most players: restart the song if we're more than 3s in.
+  if (audio.currentTime > 3 || current <= 0) audio.currentTime = 0;
+  else playIndex(current - 1);
+}
+
+function updateNowPlaying() {
+  if (current === -1) {
+    els.title.textContent = 'Nothing playing';
+    els.subtitle.textContent = '';
+    document.title = 'Driftwave Audio';
+    return;
+  }
+  const t = tracks[current];
+  const ext = (t.file.name.split('.').pop() || '').toUpperCase();
+  els.title.textContent = t.name;
+  els.subtitle.textContent = `${ext} · ${current + 1} of ${tracks.length}`;
+  document.title = `${t.name} – Driftwave Audio`;
+}
+
+function updatePlayButton() {
+  els.play.textContent = audio.paused ? '▶' : '⏸';
+}
+
+// ---------- Audio events ----------
+audio.addEventListener('play', updatePlayButton);
+audio.addEventListener('pause', updatePlayButton);
+audio.addEventListener('loadedmetadata', () => { els.dur.textContent = fmt(audio.duration); });
+audio.addEventListener('timeupdate', () => {
+  if (seeking) return;
+  els.cur.textContent = fmt(audio.currentTime);
+  els.seek.value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0;
+  setFill(els.seek);
+});
+audio.addEventListener('ended', () => {
+  if (current < tracks.length - 1) playIndex(current + 1);
+  else updatePlayButton();
+});
+audio.addEventListener('error', () => {
+  if (current === -1) return;
+  els.subtitle.textContent = "Can't play this file, skipping…";
+  setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
+});
+
+// ---------- Controls ----------
+els.play.addEventListener('click', togglePlay);
+els.next.addEventListener('click', next);
+els.prev.addEventListener('click', prev);
+els.open.addEventListener('click', () => els.fileInput.click());
+els.emptyOpen.addEventListener('click', () => els.fileInput.click());
+els.fileInput.addEventListener('change', () => {
+  addFiles(els.fileInput.files);
+  els.fileInput.value = '';
+});
+els.queueToggle.addEventListener('click', toggleQueue);
+els.clearQueue.addEventListener('click', clearQueue);
+
+function toggleQueue() {
+  els.queuePanel.classList.toggle('hidden');
+  els.queueToggle.classList.toggle('active', !els.queuePanel.classList.contains('hidden'));
+  resizeCanvas();
+}
+
+els.seek.addEventListener('input', () => {
+  seeking = true;
+  setFill(els.seek);
+  if (audio.duration) els.cur.textContent = fmt((els.seek.value / 1000) * audio.duration);
+});
+els.seek.addEventListener('change', () => {
+  if (audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
+  seeking = false;
+});
+
+function setVolume(v) {
+  v = Math.max(0, Math.min(1, v));
+  audio.volume = v;
+  els.volume.value = v;
+  setFill(els.volume);
+  els.mute.textContent = v === 0 ? '🔇' : v < 0.5 ? '🔉' : '🔊';
+}
+els.volume.addEventListener('input', () => setVolume(+els.volume.value));
+els.mute.addEventListener('click', toggleMute);
+function toggleMute() {
+  if (audio.volume > 0) { lastVolume = audio.volume; setVolume(0); }
+  else setVolume(lastVolume || 0.8);
+}
+setVolume(0.8);
+setFill(els.seek);
+
+// ---------- Keyboard ----------
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); togglePlay(); }
+  else if (k === 'ArrowRight' && e.ctrlKey) { e.preventDefault(); next(); }
+  else if (k === 'ArrowLeft' && e.ctrlKey) { e.preventDefault(); prev(); }
+  else if (k === 'ArrowRight') { e.preventDefault(); audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 5); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
+  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(audio.volume + 0.05); }
+  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
+  else if (k.toLowerCase() === 'm') toggleMute();
+  else if (k.toLowerCase() === 'q') toggleQueue();
+  else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
+});
+
+// Windows media keys (play/pause, next, previous on keyboards and headsets)
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', play);
+  navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+  navigator.mediaSession.setActionHandler('nexttrack', next);
+  navigator.mediaSession.setActionHandler('previoustrack', prev);
+  audio.addEventListener('play', () => {
+    if (current >= 0) navigator.mediaSession.metadata = new MediaMetadata({ title: tracks[current].name });
+  });
+}
+
+// ---------- Drag and drop ----------
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => {
+  e.preventDefault();
+  dragDepth++;
+  els.dropOverlay.classList.remove('hidden');
+});
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('dragleave', () => {
+  if (--dragDepth <= 0) { dragDepth = 0; els.dropOverlay.classList.add('hidden'); }
+});
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  els.dropOverlay.classList.add('hidden');
+  if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+});
+
+// ---------- Simple visualizer (placeholder until step 2) ----------
+const g = els.canvas.getContext('2d');
+let freq = null;
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const r = els.canvas.getBoundingClientRect();
+  els.canvas.width = Math.max(1, Math.round(r.width * dpr));
+  els.canvas.height = Math.max(1, Math.round(r.height * dpr));
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function draw() {
+  requestAnimationFrame(draw);
+  const W = els.canvas.width, H = els.canvas.height;
+  g.clearRect(0, 0, W, H);
+  if (!analyser || current === -1) return;
+  if (!freq) freq = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(freq);
+
+  const bars = 64;
+  const gap = W / bars;
+  const grad = g.createLinearGradient(0, H, 0, H * 0.2);
+  grad.addColorStop(0, '#8b7cff');
+  grad.addColorStop(1, '#3ee6c8');
+  g.fillStyle = grad;
+  for (let i = 0; i < bars; i++) {
+    // log-ish spacing so bass doesn't take over the whole screen
+    const idx = Math.floor(Math.pow(i / bars, 2) * (freq.length * 0.7));
+    const v = freq[idx] / 255;
+    const h = Math.max(2, v * H * 0.75);
+    g.globalAlpha = 0.35 + v * 0.65;
+    g.fillRect(i * gap + gap * 0.15, H - h, gap * 0.7, h);
+  }
+  g.globalAlpha = 1;
+}
+draw();

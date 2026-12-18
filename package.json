@@ -1,0 +1,17 @@
+{
+  "name": "driftwave-audio",
+  "productName": "Driftwave Audio",
+  "version": "0.1.0",
+  "description": "A minimal, open-source audio player with trippy visualizers",
+  "main": "src/main.js",
+  "license": "MIT",
+  "repository": "github:blurp64/driftwave-audio",
+  "scripts": {
+    "start": "electron .",
+    "package:win": "electron-packager . \"Driftwave Audio\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}

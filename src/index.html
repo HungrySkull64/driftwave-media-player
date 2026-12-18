@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+  <title>Driftwave Audio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <main id="stage">
+      <canvas id="viz"></canvas>
+      <div id="empty" class="empty">
+        <div class="empty-icon">♪</div>
+        <p>Drop audio files here</p>
+        <button id="emptyOpen" class="pill">Open files</button>
+      </div>
+    </main>
+
+    <aside id="queuePanel" class="hidden">
+      <header>
+        <span>Up next</span>
+        <button id="clearQueue" class="link" title="Clear list">Clear</button>
+      </header>
+      <ol id="queue"></ol>
+    </aside>
+
+    <footer id="bar">
+      <div id="nowPlaying">
+        <div id="title">Nothing playing</div>
+        <div id="subtitle"></div>
+      </div>
+
+      <div id="transport">
+        <div class="controls">
+          <button id="prev" class="icon" title="Previous (Ctrl+←)">⏮</button>
+          <button id="play" class="icon big" title="Play / Pause (Space)">▶</button>
+          <button id="next" class="icon" title="Next (Ctrl+→)">⏭</button>
+        </div>
+        <div class="seek">
+          <span id="cur">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" />
+          <span id="dur">0:00</span>
+        </div>
+      </div>
+
+      <div id="right">
+        <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
+        <button id="queueToggle" class="icon" title="Up next (Q)">☰</button>
+        <button id="mute" class="icon" title="Mute (M)">🔊</button>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+      </div>
+    </footer>
+
+    <div id="dropOverlay" class="hidden"><div>Drop to add</div></div>
+    <input id="fileInput" type="file" multiple
+           accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm" hidden />
+    <audio id="audio" preload="auto"></audio>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>
