@@ -2,15 +2,29 @@
 
 # Driftwave Media Player
 
-A minimal, open-source audio player with trippy visualizers. No library to manage, no clutter: drop in some files and press play. Built with Electron.
+A minimal, open-source media player for Windows. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
+
+<p align="center"><img src="docs/visualizers.png" width="720" alt="The fifteen visualizers"></p>
+
+## Features
+- **Music and video:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM.
+- **15 trippy visualizers** that move with the beat, with auto-switch and your own rotation.
+- **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
+- **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
+- **Gapless playback and crossfade**, 10-band **EQ presets** and **playback speed** from 0.25× to 2×.
+- **Media keys and the Windows media overlay**, with title, artist and cover art.
+- **Drop a whole folder** to play everything in it.
 
 ## Download
-Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-media-player/releases), unzip it and run **Driftwave Media Player.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
+Grab the latest version from [Releases](https://github.com/blurp64/driftwave-media-player/releases):
+- **Driftwave-Media-Player-Setup-x.y.z.exe** installs the app, adds Start menu and desktop shortcuts, and adds Driftwave to **Open with** for music and video files.
+- Or unzip the portable build and run **Driftwave Media Player.exe**.
+
+The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher": click **More info → Run anyway**.
 
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
-- Music: MP3, WAV, FLAC, OGG/Opus, M4A/AAC.
-- Video: MP4, MOV, M4V, MKV, WebM (H.264, VP8/VP9, AV1; H.265/HEVC where your graphics card supports it). AVI/WMV aren't supported yet.
+- Video codecs: H.264, VP8/VP9 and AV1, plus H.265/HEVC where your graphics card supports it. AVI/WMV aren't supported yet.
 - Click a video to pause it, double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.
 
@@ -34,7 +48,12 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 
 **Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals.
 
-**Gapless and crossfade:** songs always play back to back with no gap. Open **⚙** to blend them with a 2–12 second crossfade, or pick an EQ preset (Bass, Vocal, Treble, Punch).
+**Settings (⚙):**
+- **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.
+- **EQ:** Flat, Bass, Vocal, Treble or Punch.
+- **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
+- **Language:** appears when a link has several sound tracks (like YouTube's auto-dubs). The original is picked by default.
+- **Visuals:** choose which visualizers are in rotation and auto-switch every song, every minute or every 5 minutes.
 
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. Sites with copy protection (Spotify, Netflix…) can't work. 
@@ -54,11 +73,9 @@ npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Med
 ```
 
 ## Roadmap
-1. ~~Bare-bones player~~ (v0.1)
-2. ~~Visualizers: trippy modes, fullscreen~~ (v0.2)
-3. ~~Video playback~~ (v0.3)
-4. Installer, open-with for audio files, remember settings
-5. Optional: lightweight playlists
+Done so far: player, visualizers, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language.
+
+Maybe next: a small tray mini-player, more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/blurp64/driftwave-media-player/issues).
 
 ## License
 [MIT](LICENSE). See also [DISCLAIMER](DISCLAIMER.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
