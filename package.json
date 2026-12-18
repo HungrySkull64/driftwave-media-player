@@ -1,17 +1,141 @@
 {
   "name": "driftwave-audio",
   "productName": "Driftwave Audio",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
   "repository": "github:blurp64/driftwave-audio",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"Driftwave Audio\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --icon=build/icon.ico"
+    "package:win": "electron-packager . \"Driftwave Audio\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico",
+    "dist:win": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^45.8.2"
-  }
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.blurp64.driftwave",
+    "productName": "Driftwave Audio",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist/installer"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "shortcutName": "Driftwave Audio",
+      "artifactName": "Driftwave-Audio-Setup-${version}.${ext}"
+    },
+    "fileAssociations": [
+      {
+        "ext": "mp3",
+        "name": "MP3 audio",
+        "description": "MP3 audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wav",
+        "name": "WAV audio",
+        "description": "WAV audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "flac",
+        "name": "FLAC audio",
+        "description": "FLAC audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "ogg",
+        "name": "OGG audio",
+        "description": "OGG audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "opus",
+        "name": "Opus audio",
+        "description": "Opus audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m4a",
+        "name": "M4A audio",
+        "description": "M4A audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "aac",
+        "name": "AAC audio",
+        "description": "AAC audio",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mp4",
+        "name": "MP4 video",
+        "description": "MP4 video",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "m4v",
+        "name": "M4V video",
+        "description": "M4V video",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mov",
+        "name": "QuickTime video",
+        "description": "QuickTime video",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "mkv",
+        "name": "Matroska video",
+        "description": "Matroska video",
+        "icon": "icon",
+        "role": "Viewer"
+      },
+      {
+        "ext": "webm",
+        "name": "WebM video",
+        "description": "WebM video",
+        "icon": "icon",
+        "role": "Viewer"
+      }
+    ],
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "publish": null
+  },
+  "author": "Driftwave Audio contributors"
 }

@@ -18,7 +18,12 @@ const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mk
 const VIDEO_EXT = /\.(webm|mp4|m4v|mov|mkv|ogv|avi|wmv|flv|mpg|mpeg|ts|3gp)$/i;
 
 // ---------- State ----------
-/** @type {{file: File, name: string, url: string|null}[]} */
+/**
+ * filename: original file name, name: display name,
+ * file: File object (drag-drop / Open) or null when opened from Explorer,
+ * url: playable URL (blob: created lazily, or file:// from Explorer)
+ * @type {{file: File|null, filename: string, name: string, url: string|null}[]}
+ */
 let tracks = [];
 let current = -1;
 let seeking = false;
@@ -64,15 +69,44 @@ function addFiles(fileList) {
   if (!files.length) return;
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const startIndex = tracks.length;
-  for (const file of files) tracks.push({ file, name: prettyName(file.name), url: null });
+  for (const file of files) tracks.push({ file, filename: file.name, name: prettyName(file.name), url: null });
   renderQueue();
   els.empty.classList.add('hidden');
   if (current === -1 || audio.ended || (audio.paused && !audio.src)) playIndex(startIndex);
 }
 
+/**
+ * Files opened from Windows Explorer ("Open with Driftwave", double-click).
+ * Like most players, the newly opened file starts playing right away.
+ * @param {{name: string, url: string}[]} items
+ */
+function addOpenedFiles(items) {
+  const ok = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name));
+  if (!ok.length) return;
+  const startIndex = tracks.length;
+  for (const it of ok) tracks.push({ file: null, filename: it.name, name: prettyName(it.name), url: it.url });
+  renderQueue();
+  els.empty.classList.add('hidden');
+  playIndex(startIndex);
+}
+
+// Selecting several files in Explorer and pressing Enter opens them one by one
+// in quick succession, so gather arrivals for a moment and play the first.
+let openBatch = [];
+let openTimer = null;
+window.driftwave?.onOpenFiles((items) => {
+  openBatch.push(...items);
+  clearTimeout(openTimer);
+  openTimer = setTimeout(() => {
+    const batch = openBatch.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    openBatch = [];
+    addOpenedFiles(batch);
+  }, 250);
+});
+
 function removeTrack(i) {
   const [t] = tracks.splice(i, 1);
-  if (t.url) URL.revokeObjectURL(t.url);
+  if (t.file && t.url) URL.revokeObjectURL(t.url);
   if (i === current) {
     if (tracks.length) {
       playIndex(Math.min(i, tracks.length - 1), !audio.paused);
@@ -87,7 +121,7 @@ function removeTrack(i) {
 }
 
 function clearQueue() {
-  for (const t of tracks) if (t.url) URL.revokeObjectURL(t.url);
+  for (const t of tracks) if (t.file && t.url) URL.revokeObjectURL(t.url);
   tracks = [];
   stopAll();
   renderQueue();
@@ -112,7 +146,7 @@ function renderQueue() {
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = (i === current ? '▶ ' : '') + t.name;
-    name.title = t.file.name;
+    name.title = t.filename;
     const rm = document.createElement('button');
     rm.className = 'rm';
     rm.textContent = '✕';
@@ -173,7 +207,7 @@ function updateNowPlaying() {
     return;
   }
   const t = tracks[current];
-  const ext = (t.file.name.split('.').pop() || '').toUpperCase();
+  const ext = (t.filename.split('.').pop() || '').toUpperCase();
   els.title.textContent = t.name;
   els.subtitle.textContent = `${ext}${isVideo ? ' video' : ''} · ${current + 1} of ${tracks.length}`;
   document.title = `${t.name} – Driftwave Audio`;
@@ -210,7 +244,7 @@ audio.addEventListener('ended', () => {
 audio.addEventListener('error', () => {
   if (current === -1) return;
   setVideoMode(false);
-  const name = tracks[current]?.file.name || '';
+  const name = tracks[current]?.filename || '';
   els.subtitle.textContent = VIDEO_EXT.test(name)
     ? "This video format isn't supported yet, skipping…"
     : "Can't play this file, skipping…";
@@ -385,3 +419,6 @@ function frame(now) {
   VIS[visIndex].draw(g, W, H, a);
 }
 requestAnimationFrame(frame);
+
+// Tell the main process we're ready for files opened from Explorer.
+window.driftwave?.ready();
