@@ -19,6 +19,7 @@ Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwa
 | Space | Play / pause |
 | ← / → | Back / forward 5 seconds |
 | Ctrl+← / Ctrl+→ | Previous / next song |
+| < / > | Slower / faster (0.25× to 2×, also in ⚙) |
 | ↑ / ↓ | Volume |
 | M | Mute |
 | I | Show now playing info |

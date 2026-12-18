@@ -153,6 +153,7 @@ function loadDeck(d, t) {
   } else {
     d.el.src = t.url;
   }
+  applySpeed();
 }
 
 function makeActive(d) {
@@ -208,6 +209,7 @@ function syncCompanion() {
   if (!companionFor || companion.readyState < 1) return;
   if (audio.paused && !companion.paused) companion.pause();
   if (!audio.paused && companion.paused) companion.play().catch(() => {});
+  if (companion.playbackRate !== audio.playbackRate) companion.playbackRate = audio.playbackRate;
   if (Math.abs(companion.currentTime - audio.currentTime) > 0.3) companion.currentTime = audio.currentTime;
 }
 setInterval(syncCompanion, 250);
@@ -266,7 +268,8 @@ function checkTransition() {
   if (!blendable(t) || !blendable(nextT)) return;
   const d = audio.duration;
   if (!isFinite(d) || d < 1) return;
-  const left = d - audio.currentTime;
+  // At faster speeds the song runs out sooner: measure the time left in real seconds.
+  const left = (d - audio.currentTime) / (audio.playbackRate || 1);
   const fade = Math.min(crossfade, d / 3);
   if (fade > 0 ? left <= fade : left <= 0.04) advance(fade);
 }
@@ -664,6 +667,35 @@ els.xfade.addEventListener('click', (e) => {
 });
 renderCrossfade();
 
+// Playback speed: 0.25× to 2×. Live streams always play at 1×.
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const speedEl = $('speed');
+const speedVal = $('speedVal');
+let speed = 1;
+function rateFor(t) { return t && t.live ? 1 : speed; }
+function applySpeed() {
+  for (const d of decks) {
+    const r = rateFor(d.track);
+    d.el.defaultPlaybackRate = r;
+    if (d.el.playbackRate !== r) d.el.playbackRate = r;
+  }
+  if (companion.playbackRate !== audio.playbackRate) companion.playbackRate = audio.playbackRate;
+}
+function setSpeed(v) {
+  speed = SPEEDS.includes(v) ? v : 1;
+  speedEl.value = SPEEDS.indexOf(speed);
+  setFill(speedEl);
+  speedVal.textContent = `${speed}×`;
+  applySpeed();
+}
+function stepSpeed(dir) {
+  setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + dir))]);
+  showToast(`Speed ${speed}×`);
+}
+speedEl.addEventListener('input', () => setSpeed(SPEEDS[+speedEl.value]));
+speedEl.addEventListener('dblclick', () => setSpeed(1));
+setSpeed(1);
+
 function renderSeg(seg, value) {
   for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === String(value));
 }
@@ -704,6 +736,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
   else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volume + 0.05); }
   else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volume - 0.05); }
+  else if (k === '>' || k === '<') stepSpeed(k === '>' ? 1 : -1);
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();
   else if (k.toLowerCase() === 'i') showNowCard(4000);
