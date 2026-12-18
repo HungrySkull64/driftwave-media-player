@@ -389,9 +389,10 @@ const terrain = {
     const scroll = this.acc / every; // glide smoothly between ridges
     const horizon = H * 0.42;
     const sky = g.createLinearGradient(0, 0, 0, horizon);
-    const hue = (a.t * 6) % 360;
-    sky.addColorStop(0, `hsl(${(hue + 250) % 360},60%,4%)`);
-    sky.addColorStop(1, `hsl(${(hue + 300) % 360},70%,${12 + a.pulse * 8}%)`);
+    // colours sway between violet and magenta only (never green)
+    const hue = 20 * Math.sin(a.t * 0.05);
+    sky.addColorStop(0, `hsl(${265 + hue},60%,4%)`);
+    sky.addColorStop(1, `hsl(${305 + hue},70%,${12 + a.pulse * 8}%)`);
     g.fillStyle = sky; g.fillRect(0, 0, W, horizon + 1);
     g.fillStyle = '#05040a'; g.fillRect(0, horizon, W, H - horizon);
     // a big sun far off in the distance, sitting behind the ridges
@@ -407,11 +408,15 @@ const terrain = {
     sg.addColorStop(0, '#ffd36b'); sg.addColorStop(0.6, '#ff5f8f'); sg.addColorStop(1, '#c42fd0');
     g.fillStyle = sg;
     g.beginPath(); g.arc(W / 2, sy, sunR, 0, TAU); g.fill();
-    // thin dark bands across the lower half, like a distant heat haze
-    g.fillStyle = `hsl(${(hue + 300) % 360},70%,10%)`;
-    for (let k = 0; k < 5; k++) {
-      const by = sy + sunR * (0.15 + k * 0.17), bh = sunR * (0.025 + k * 0.012);
-      g.fillRect(W / 2 - sunR, by, sunR * 2, bh);
+    // slow drifting smoke in front of the sun, thicker when the bass hits
+    for (let k = 0; k < 6; k++) {
+      const px = ((k * 0.23 + a.t * (0.012 + k * 0.004)) % 1.4 - 0.2) * W;
+      const py = horizon - sunR * (0.1 + (k % 3) * 0.35) + Math.sin(a.t * 0.3 + k) * sunR * 0.1;
+      const pr = sunR * (0.7 + (k % 2) * 0.5);
+      const sm = g.createRadialGradient(px, py, 0, px, py, pr);
+      sm.addColorStop(0, `hsla(${290 + hue},40%,${18 + a.nb * 10}%,${0.35 + a.nb * 0.2})`);
+      sm.addColorStop(1, 'hsla(0,0%,0%,0)');
+      g.fillStyle = sm; g.fillRect(px - pr, py - pr, pr * 2, pr * 2);
     }
     g.restore();
     // ridges, far to near
@@ -435,7 +440,7 @@ const terrain = {
       g.lineTo(xs(cols - 1), ys(cols - 1));
       g.lineTo(xs(cols - 1), H + 2); g.lineTo(xs(0), H + 2); g.closePath();
       const fill = g.createLinearGradient(0, y0 - lift, 0, y0 + lift * 0.3);
-      const rh = (280 - z * 110 + a.t * 8) % 360;
+      const rh = (280 - z * 110 + hue + 360) % 360;
       fill.addColorStop(0, `hsla(${rh},80%,${10 + (1 - z) * (8 + a.nb * 10)}%,1)`);
       fill.addColorStop(1, '#05040a');
       g.fillStyle = fill;
@@ -461,11 +466,14 @@ const mandala = {
       const v = band(a.freq, k + 1, rings + 1, 0.5);
       const petals = 6 + k * 3;
       const ringR = maxR * ((k + 1) / rings);
-      const size = maxR / rings * (0.6 + v * 1.4);
+      const size = maxR / rings * (0.6 + v * (0.7 + k * 0.12));
       const rot = a.t * (k % 2 ? -0.25 : 0.25) * (1 + k * 0.15);
       const hue = (a.t * 25 + k * 45) % 360;
-      g.fillStyle = `hsla(${hue},100%,${45 + v * 25}%,${0.18 + v * 0.4})`;
-      g.strokeStyle = `hsla(${(hue + 40) % 360},100%,70%,${0.3 + v * 0.5})`;
+      // the inner rings' petals pile on top of each other, so they get less
+      // light each; that keeps the centre colourful instead of blown-out white
+      const dim = 0.3 + 0.7 * (k / (rings - 1));
+      g.fillStyle = `hsla(${hue},100%,${42 + v * 15}%,${(0.18 + v * 0.4) * dim})`;
+      g.strokeStyle = `hsla(${(hue + 40) % 360},100%,65%,${(0.3 + v * 0.5) * dim})`;
       g.lineWidth = Math.max(1, Math.min(W, H) * 0.0015);
       for (let p = 0; p < petals; p++) {
         const ang = (p / petals) * TAU + rot;
@@ -656,14 +664,14 @@ const tesla = {
     c.scale(z, z);
     c.drawImage(this.tmp, -bw / 2, -bh / 2 + Math.sin(ph * 0.5) * 0.6);
     c.restore();
-    c.fillStyle = 'rgba(2,1,8,0.035)';
+    c.fillStyle = 'rgba(2,1,8,0.018)'; // slow fade: trails linger
     c.fillRect(0, 0, bw, bh);
     // each orb paints a thick streak from where it was to where it is
     c.lineCap = 'round';
     for (let k = 0; k < 2; k++) {
       const p0 = this.prev ? this.prev[k] : o[k];
-      c.strokeStyle = `hsla(${hues[k]},100%,55%,${0.5 + a.level * 0.4})`;
-      c.lineWidth = bw * (0.02 + a.nb * 0.03 + a.pulse * 0.02);
+      c.strokeStyle = `hsla(${hues[k]},100%,55%,${0.65 + a.level * 0.35})`;
+      c.lineWidth = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
       c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(o[k][0], o[k][1]); c.stroke();
     }
     // the music itself, as a shimmering ribbon strung between the orbs
