@@ -92,3 +92,11 @@ body.fullscreen #bar { position: fixed; left: 0; right: 0; bottom: 0;
 body.fullscreen.awake #bar { opacity: 1; }
 body.fullscreen:not(.awake) { cursor: none; }
 body.fullscreen:not(.awake) #viz { cursor: none; }
+
+/* Video */
+#audio { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  background: #000; display: none; cursor: default; }
+body.video-mode #audio { display: block; }
+body.video-mode #viz { display: none; }
+body.video-mode #visBtn { opacity: .3; pointer-events: none; }
+body.fullscreen:not(.awake) #audio { cursor: none; }

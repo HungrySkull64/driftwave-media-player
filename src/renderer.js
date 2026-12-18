@@ -14,7 +14,8 @@ const els = {
   visBtn: $('visBtn'), fsBtn: $('fsBtn'), visName: $('visName'),
 };
 
-const AUDIO_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|webm|weba|mp4)$/i;
+const MEDIA_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|weba|webm|mp4|m4v|mov|mkv|ogv)$/i;
+const VIDEO_EXT = /\.(webm|mp4|m4v|mov|mkv|ogv|avi|wmv|flv|mpg|mpeg|ts|3gp)$/i;
 
 // ---------- State ----------
 /** @type {{file: File, name: string, url: string|null}[]} */
@@ -22,6 +23,7 @@ let tracks = [];
 let current = -1;
 let seeking = false;
 let lastVolume = 0.8;
+let isVideo = false;
 
 // ---------- Audio graph (shared with visualizers) ----------
 let ctx = null;
@@ -57,7 +59,7 @@ function setFill(range) {
 // ---------- Queue ----------
 function addFiles(fileList) {
   const files = Array.from(fileList).filter(
-    (f) => f.type.startsWith('audio/') || AUDIO_EXT.test(f.name)
+    (f) => f.type.startsWith('audio/') || f.type.startsWith('video/') || MEDIA_EXT.test(f.name)
   );
   if (!files.length) return;
   files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -96,6 +98,7 @@ function stopAll() {
   audio.removeAttribute('src');
   audio.load();
   current = -1;
+  setVideoMode(false);
   updateNowPlaying();
   updatePlayButton();
   els.empty.classList.remove('hidden');
@@ -143,7 +146,8 @@ function play() {
   ensureAudioGraph();
   if (ctx.state === 'suspended') ctx.resume();
   audio.play().catch((err) => {
-    els.subtitle.textContent = `Can't play this file (${err.message || 'unsupported format'})`;
+    if (audio.error) return; // the 'error' handler below explains it
+    if (err.name !== 'AbortError') els.subtitle.textContent = `Can't play this file (${err.message})`;
   });
 }
 
@@ -171,7 +175,7 @@ function updateNowPlaying() {
   const t = tracks[current];
   const ext = (t.file.name.split('.').pop() || '').toUpperCase();
   els.title.textContent = t.name;
-  els.subtitle.textContent = `${ext} · ${current + 1} of ${tracks.length}`;
+  els.subtitle.textContent = `${ext}${isVideo ? ' video' : ''} · ${current + 1} of ${tracks.length}`;
   document.title = `${t.name} – Driftwave Audio`;
 }
 
@@ -182,7 +186,17 @@ function updatePlayButton() {
 // ---------- Audio events ----------
 audio.addEventListener('play', updatePlayButton);
 audio.addEventListener('pause', updatePlayButton);
-audio.addEventListener('loadedmetadata', () => { els.dur.textContent = fmt(audio.duration); });
+audio.addEventListener('loadedmetadata', () => {
+  els.dur.textContent = fmt(audio.duration);
+  setVideoMode(audio.videoWidth > 0);
+  updateNowPlaying();
+});
+
+/** Videos fill the stage; audio-only files get the visualizer. */
+function setVideoMode(on) {
+  isVideo = on;
+  document.body.classList.toggle('video-mode', on);
+}
 audio.addEventListener('timeupdate', () => {
   if (seeking) return;
   els.cur.textContent = fmt(audio.currentTime);
@@ -195,7 +209,11 @@ audio.addEventListener('ended', () => {
 });
 audio.addEventListener('error', () => {
   if (current === -1) return;
-  els.subtitle.textContent = "Can't play this file, skipping…";
+  setVideoMode(false);
+  const name = tracks[current]?.file.name || '';
+  els.subtitle.textContent = VIDEO_EXT.test(name)
+    ? "This video format isn't supported yet, skipping…"
+    : "Can't play this file, skipping…";
   setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
 });
 
@@ -257,7 +275,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowDown') { e.preventDefault(); setVolume(audio.volume - 0.05); }
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();
-  else if (k.toLowerCase() === 'v' && !e.ctrlKey) { e.shiftKey ? prevVis() : nextVis(); }
+  else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
 });
@@ -330,6 +348,9 @@ els.visBtn.addEventListener('click', nextVis);
 
 // Double-click the visuals for fullscreen. (Modes switch with V / Shift+V or the ✦ button.)
 els.canvas.addEventListener('dblclick', toggleFullscreen);
+audio.addEventListener('dblclick', toggleFullscreen);
+// Single click on a video plays/pauses it, like most players.
+audio.addEventListener('click', togglePlay);
 
 // ---------- Fullscreen ----------
 let idleTimer = null;
@@ -359,7 +380,7 @@ function frame(now) {
   const dt = (now - lastT) / 1000;
   lastT = now;
   const W = els.canvas.width, H = els.canvas.height;
-  if (!analyser || current === -1) { g.clearRect(0, 0, W, H); return; }
+  if (!analyser || current === -1 || isVideo) { g.clearRect(0, 0, W, H); return; }
   const a = snapshot(analyser, now / 1000, dt);
   VIS[visIndex].draw(g, W, H, a);
 }

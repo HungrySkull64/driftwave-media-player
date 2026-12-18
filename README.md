@@ -8,8 +8,10 @@ A minimal, open-source audio player with trippy visualizers. No library to manag
 Grab the latest Windows build from [Releases](https://github.com/blurp64/driftwave-audio/releases), unzip it and run **Driftwave Audio.exe**. The app isn't code-signed yet, so Windows may warn you: click **More info → Run anyway**.
 
 ## Use it
-- Drag audio files onto the window, or click **Open files** / **＋** (Ctrl+O).
-- Plays MP3, WAV, FLAC, OGG/Opus, M4A/AAC.
+- Drag music or videos onto the window, or click **Open files** / **＋** (Ctrl+O).
+- Music: MP3, WAV, FLAC, OGG/Opus, M4A/AAC.
+- Video: MP4, MOV, M4V, MKV, WebM (H.264, VP8/VP9, AV1; H.265/HEVC where your graphics card supports it). AVI/WMV aren't supported yet.
+- Click a video to pause it, double-click for fullscreen.
 - Click a song in **Up next** (☰ or Q) to jump to it; ✕ removes it.
 
 | Key | Action |
@@ -41,7 +43,7 @@ npm run package:win  # build dist/Driftwave Audio-win32-x64/Driftwave Audio.exe
 ## Roadmap
 1. ~~Bare-bones player~~ (v0.1)
 2. ~~Visualizers: trippy modes, fullscreen~~ (v0.2)
-3. Video and more media formats (MP4 and friends)
+3. ~~Video playback~~ (v0.3)
 4. Installer, open-with for audio files, remember settings
 5. Optional: lightweight playlists
 

@@ -10,12 +10,13 @@
 <body>
   <div id="app">
     <main id="stage">
+      <video id="audio" preload="auto" playsinline></video>
       <canvas id="viz"></canvas>
       <div id="visName"></div>
       <div id="empty" class="empty">
         <img class="empty-logo" src="assets/logo.svg" alt="Driftwave Audio" />
         <div class="empty-name">Driftwave Audio</div>
-        <p>Drop audio files here</p>
+        <p>Drop music or videos here</p>
         <button id="emptyOpen" class="pill">Open files</button>
       </div>
     </main>
@@ -59,8 +60,7 @@
 
     <div id="dropOverlay" class="hidden"><div>Drop to add</div></div>
     <input id="fileInput" type="file" multiple
-           accept="audio/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm" hidden />
-    <audio id="audio" preload="auto"></audio>
+           accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm,.mp4,.m4v,.mov,.mkv" hidden />
   </div>
   <script src="visualizers.js"></script>
   <script src="renderer.js"></script>
