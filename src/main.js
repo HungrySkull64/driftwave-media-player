@@ -52,6 +52,12 @@ function createWindow() {
     },
   });
   Menu.setApplicationMenu(null);
+  // Security: the window only ever shows the app's own page. Links never open
+  // inside it, and it asks the system for no permissions (camera, location…).
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   if (fits && saved.max) win.maximize();
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('close', () => {
@@ -170,6 +176,8 @@ const DIRECT_MEDIA = /\.(mp3|aac|m4a|ogg|opus|flac|wav|mp4|m4v|webm|mov|mkv|m3u8
  */
 function allowStreamsInVisualizer() {
   session.defaultSession.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, cb) => {
+    // Only the media and stream requests the visualizer reads, not every page or image.
+    if (!['media', 'xhr'].includes(details.resourceType)) return cb({});
     const headers = {};
     for (const [k, v] of Object.entries(details.responseHeaders || {})) {
       if (!/^access-control-allow-(origin|credentials)$/i.test(k)) headers[k] = v;
@@ -227,7 +235,10 @@ async function checkAppUpdate() {
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
     const rel = await res.json();
     const setup = (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name));
-    latestRelease = { tag: rel.tag_name, page: rel.html_url, setup: setup ? { url: setup.browser_download_url, name: setup.name, size: setup.size } : null };
+    // Only trust the installer's own GitHub address and its published SHA-256.
+    const sha = /^sha256:([0-9a-f]{64})$/i.exec(setup?.digest || '')?.[1]?.toLowerCase() || null;
+    const okUrl = /^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(setup?.browser_download_url || '');
+    latestRelease = { tag: rel.tag_name, page: rel.html_url, setup: setup && sha && okUrl ? { url: setup.browser_download_url, name: path.basename(setup.name).replace(/[^\w.-]/g, '_'), size: setup.size, sha } : null };
     saveConfig({ appChecked: Date.now() });
     return { ok: true, version: app.getVersion(), latest: rel.tag_name, available: newer(rel.tag_name, app.getVersion()), canInstall: !!setup && process.platform === 'win32' };
   } catch (e) {
@@ -243,8 +254,11 @@ async function installUpdate(sender) {
     send('Downloading the update…');
     const res = await net.fetch(latestRelease.setup.url);
     if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+    const data = Buffer.from(await res.arrayBuffer());
+    // Refuse anything that doesn't match the SHA-256 GitHub published for this file.
+    if (sha256(data) !== latestRelease.setup.sha) throw new Error("The download didn't match GitHub's checksum, so it was not run");
     const file = path.join(app.getPath('temp'), latestRelease.setup.name);
-    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    fs.writeFileSync(file, data);
     send('Starting the installer…');
     spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 800);
