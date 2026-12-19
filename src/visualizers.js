@@ -31,32 +31,172 @@ function band(freq, i, n, maxFrac = 0.7) {
   return freq[idx] / 255;
 }
 
+// ---------------------------------------------------------------- Palettes
+// Hand-picked colour gradients. Visuals that use them drift from one to the
+// next in a random order (with randomly generated ones and the odd full
+// rainbow mixed in), so the colours are different every time.
+const PALETTES = [
+  ['#7c3aed', '#a78bfa', '#2dd4bf', '#14b8a6'],            // Driftwave
+  ['#ff71ce', '#01cdfe', '#05ffa1', '#b967ff'],            // vaporwave
+  ['#ff2a6d', '#ff8fb1', '#05d9e8', '#7b2fff'],            // synthwave
+  ['#ff7e5f', '#feb47b', '#ff3f81', '#8e2de2'],            // sunset
+  ['#00c9ff', '#92fe9d', '#00f2fe', '#4facfe'],            // lagoon
+  ['#f83600', '#f9d423', '#ff4e50', '#fc913a'],            // fire
+  ['#00f5a0', '#00d9f5', '#7f00ff'],                       // northern lights
+  ['#ff9a9e', '#fad0c4', '#a18cd1', '#fbc2eb'],            // cotton candy
+  ['#c6ff00', '#00e5ff', '#651fff'],                       // neon
+  ['#39ff14', '#ccff00', '#00ffd5'],                       // toxic
+  ['#c471f5', '#fa71cd', '#f7b267'],                       // lavender dusk
+  ['#f7971e', '#ffd200', '#fff1a8', '#ff6a00'],            // gold
+  ['#ff00ff', '#00ffff', '#8a2be2'],                       // magenta / cyan
+  ['#1cb5e0', '#3a7bd5', '#00d2ff', '#a0f0ff'],            // deep sea
+  ['#1d976c', '#93f9b9', '#38ef7d'],                       // mojito
+  ['#7f00ff', '#e100ff', '#ff00aa'],                       // purple haze
+  ['#f857a6', '#ff5858', '#ffc837', '#00e0ff'],            // tropical
+  ['#ffafbd', '#ffc3a0', '#ff6a88', '#ffe1ec'],            // cherry blossom
+  ['#4776e6', '#8e54e9', '#00f0ff'],                       // electric
+  ['#fdfc47', '#24fe41', '#ff9a00'],                       // citrus
+  ['#fcfdbf', '#fc8961', '#e2457a', '#ff4fa0'],            // magma
+  ['#00ffcc', '#ff00ff', '#ffcc00'],                       // miami
+  ['#a8edea', '#fed6e3', '#8fd3f4'],                       // arctic
+  ['#ff512f', '#dd2476', '#ff9068'],                       // ember
+  ['#11998e', '#38ef7d', '#f9d423'],                       // emerald gold
+  ['#4e54c8', '#8f94fb', '#ff7eb3'],                       // royal
+  ['#ee0979', '#ff6a00', '#ffd86f'],                       // blood orange
+  ['#43e97b', '#38f9d7', '#667eea', '#764ba2'],            // spring night
+];
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const PAL_RGB = PALETTES.map((p) => p.map(hexRgb));
+
+function hslRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 360;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = (t) => {
+    t = (t + 1) % 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+}
+
+/** A random palette that still hangs together: analogous, split or triadic hues. */
+function randomPalette() {
+  const h = Math.random() * 360;
+  const schemes = [[0, 30, 60, 90], [0, 150, 210], [0, 120, 240], [0, 40, 180, 220], [0, -35, 35]];
+  const sc = schemes[Math.floor(Math.random() * schemes.length)];
+  return sc.map((d) => hslRgb(h + d, 0.85 + Math.random() * 0.15, 0.5 + Math.random() * 0.15));
+}
+const RAINBOW = 'rainbow';
+
+/**
+ * A palette player for one visual. pal.update(a) each frame, then
+ * pal.css(f, alpha, light) / pal.rgb(f) for any position f along the gradient
+ * (it wraps around smoothly). light > 0 brightens toward white, < 0 darkens.
+ */
+function makePalette(opts = {}) {
+  const hold = opts.hold || [12, 20];
+  const st = { cur: null, nxt: null, k: 1, timer: 0, shift: Math.random(), hist: [] };
+  const pick = () => {
+    const r = Math.random();
+    if (r < 0.08) return RAINBOW;
+    if (r < 0.38) return randomPalette();
+    let i;
+    do { i = Math.floor(Math.random() * PAL_RGB.length); } while (st.hist.includes(i));
+    st.hist.push(i); if (st.hist.length > 8) st.hist.shift();
+    return PAL_RGB[i];
+  };
+  const sample = (p, f) => {
+    f = ((f % 1) + 1) % 1;
+    if (p === RAINBOW) return hslRgb(f * 360, 1, 0.56);
+    // ping-pong through the stops so the loop has no seam
+    const n = p.length, x = f * 2 * (n - 1);
+    const pos = x <= n - 1 ? x : 2 * (n - 1) - x;
+    const i = Math.min(n - 2, Math.floor(pos)), t = pos - i;
+    const s = t * t * (3 - 2 * t), A = p[i], B = p[i + 1];
+    return [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, A[2] + (B[2] - A[2]) * s];
+  };
+  const pal = {
+    reset() { st.cur = pick(); st.nxt = null; st.k = 1; st.timer = lerp(hold[0], hold[1], Math.random()); st.shift = Math.random(); },
+    update(a) {
+      if (!st.cur) pal.reset();
+      st.shift += a.dt * (opts.flow ?? 0.02) * (1 + (a.nm || 0));
+      st.timer -= a.dt;
+      if (!st.nxt && st.timer <= 0) { st.nxt = pick(); st.k = 0; }
+      if (st.nxt) {
+        st.k += a.dt / 3.5;
+        if (st.k >= 1) { st.cur = st.nxt; st.nxt = null; st.k = 1; st.timer = lerp(hold[0], hold[1], Math.random()); }
+      }
+    },
+    rgb(f) {
+      if (!st.cur) pal.reset();
+      let C = sample(st.cur, f + st.shift);
+      if (st.nxt) {
+        const B = sample(st.nxt, f + st.shift), k = st.k * st.k * (3 - 2 * st.k);
+        C = [C[0] + (B[0] - C[0]) * k, C[1] + (B[1] - C[1]) * k, C[2] + (B[2] - C[2]) * k];
+      }
+      // vivid: push pastel colours away from grey (feedback visuals wash
+      // pale colours out to white otherwise)
+      if (opts.vivid) {
+        const mx = Math.max(C[0], C[1], C[2]), mn = Math.min(C[0], C[1], C[2]);
+        const t = Math.min(1, (mx - mn) / 255 * 1.6 + 0.25);
+        C = C.map((x) => Math.max(0, Math.min(255, mx - (mx - x) / t * (opts.vivid || 1))));
+      }
+      return C;
+    },
+    css(f, alpha = 1, light = 0) {
+      let [r, g, b] = pal.rgb(f);
+      if (light > 0) { r += (255 - r) * light; g += (255 - g) * light; b += (255 - b) * light; }
+      else if (light < 0) { r *= 1 + light; g *= 1 + light; b *= 1 + light; }
+      return `rgba(${r | 0},${g | 0},${b | 0},${alpha})`;
+    },
+  };
+  return pal;
+}
+
 // ---------------------------------------------------------------- Spectrum
 const spectrum = {
   name: 'Spectrum',
-  peaks: [],
-  reset() { this.peaks = []; },
+  peaks: [], lv: [], pal: makePalette({ flow: 0.015 }),
+  reset() { this.peaks = []; this.lv = []; this.pal.reset(); },
   draw(g, W, H, a) {
     g.clearRect(0, 0, W, H);
-    const n = 72;
-    const gap = W / n;
-    const base = H * 0.68;
-    const hue0 = (a.t * 12) % 360;
+    this.pal.update(a);
+    const n = 64;
+    const gap = W * 0.9 / n, x0 = W * 0.05;
+    const base = H * 0.78, maxH = H * 0.46;
+    const w = gap * 0.62, r = Math.min(w / 2, H * 0.01);
+    // a soft floor line the bars stand on
+    const fl = g.createLinearGradient(x0, 0, x0 + gap * n, 0);
+    fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(0.5, this.pal.css(0.5, 0.35)); fl.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = fl; g.fillRect(x0, base + 1, gap * n, Math.max(1, H * 0.002));
     for (let i = 0; i < n; i++) {
+      // rise fast, fall gently, so the bars glide instead of flicker
       const v = band(a.freq, i, n);
-      const h = Math.max(2, v * base * 0.9);
-      this.peaks[i] = Math.max((this.peaks[i] || 0) - H * 0.004, h);
-      const hue = (hue0 + (i / n) * 140) % 360;
-      const x = i * gap + gap * 0.14;
-      const w = gap * 0.72;
-      g.fillStyle = `hsla(${hue},85%,${50 + v * 20}%,${0.45 + v * 0.55})`;
-      g.fillRect(x, base - h, w, h);
-      // reflection
-      g.fillStyle = `hsla(${hue},85%,55%,${0.12 + v * 0.12})`;
-      g.fillRect(x, base + 4, w, h * 0.35);
-      // falling peak caps
-      g.fillStyle = `hsla(${hue},100%,85%,0.9)`;
-      g.fillRect(x, base - this.peaks[i] - 6, w, 3);
+      const prev = this.lv[i] || 0;
+      this.lv[i] = v > prev ? lerp(prev, v, 0.6) : lerp(prev, v, 0.18);
+      const lv = this.lv[i];
+      const h = Math.max(r * 2, lv * maxH);
+      this.peaks[i] = Math.max((this.peaks[i] || 0) - H * 0.0025, h);
+      const f = i / n * 0.8;
+      const x = x0 + i * gap + (gap - w) / 2;
+      const bar = g.createLinearGradient(0, base - h, 0, base);
+      bar.addColorStop(0, this.pal.css(f, 0.95, 0.25 + lv * 0.3));
+      bar.addColorStop(1, this.pal.css(f + 0.12, 0.55, -0.2));
+      // faint glow behind the bar
+      g.fillStyle = this.pal.css(f, 0.08 + lv * 0.12);
+      g.beginPath(); g.roundRect(x - w * 0.4, base - h - w * 0.4, w * 1.8, h + w * 0.4, r * 2); g.fill();
+      g.fillStyle = bar;
+      g.beginPath(); g.roundRect(x, base - h, w, h, [r, r, 0, 0]); g.fill();
+      // reflection, fading into the floor
+      const rf = g.createLinearGradient(0, base + 3, 0, base + 3 + h * 0.3);
+      rf.addColorStop(0, this.pal.css(f, 0.18 + lv * 0.1));
+      rf.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rf; g.fillRect(x, base + 3, w, h * 0.3);
+      // floating peak caps
+      g.fillStyle = this.pal.css(f, 0.9, 0.6);
+      g.beginPath(); g.roundRect(x, base - this.peaks[i] - H * 0.014, w, Math.max(2, H * 0.005), r); g.fill();
     }
   },
 };
@@ -178,10 +318,12 @@ const particles = {
 // Mirrored slices of the (smoothed) spectrum. Turns slowly; the beat makes it bloom.
 const kaleido = {
   name: 'Kaleidoscope',
-  rot: 0, curve: null, hot: 0,
-  reset() { this.rot = 0; this.curve = null; this.hot = 0; },
+  rot: 0, curve: null, hot: 0, pal: makePalette(),
+  reset() { this.rot = 0; this.curve = null; this.hot = 0; this.pal.reset(); },
   draw(g, W, H, a) {
     fade(g, W, H, 0.1);
+    const pal = this.pal;
+    pal.update(a);
     // how hard the song is hitting right now (0 calm .. 1 popping off)
     this.hot = lerp(this.hot, Math.min(1, ((a.nb + a.nm) / 2) * (0.6 + a.level)), 0.08);
     const hot = this.hot * this.hot;
@@ -202,9 +344,9 @@ const kaleido = {
       g.translate(cx, cy);
       g.rotate(this.rot + (s / slices) * TAU);
       if (s % 2) g.scale(1, -1);
-      const hue = (a.t * 12 + s * 8 + (s % 2) * 150) % 360;
+      const f = (s % 2) * 0.35 + s * 0.02;
       for (let layer = 0; layer < 2; layer++) {
-        g.strokeStyle = `hsla(${(hue + layer * 60) % 360},100%,${55 + a.pulse * 15}%,${0.35 + a.level * 0.3})`;
+        g.strokeStyle = pal.css(f + layer * 0.17, 0.35 + a.level * 0.3, a.pulse * 0.2);
         g.beginPath();
         for (let i = 0; i < pts; i++) {
           const f = i / (pts - 1);
@@ -216,7 +358,7 @@ const kaleido = {
       }
       // when the song really hits, the raw waveform whips through every slice
       if (hot > 0.15) {
-        g.strokeStyle = `hsla(${(hue + 120) % 360},100%,62%,${Math.min(0.8, hot)})`;
+        g.strokeStyle = pal.css(f + 0.33, Math.min(0.8, hot), 0.1);
         g.beginPath();
         for (let i = 0; i < 64; i++) {
           const f = i / 63, sV = (a.wave[(i * (n / 64)) | 0] - 128) / 128;
@@ -227,7 +369,7 @@ const kaleido = {
       }
       // a jewel that swells on the beat
       const jr = R * 0.015 * (1 + a.pulse * 3);
-      g.fillStyle = `hsla(${(hue + 180) % 360},100%,65%,${0.25 + a.pulse * 0.6})`;
+      g.fillStyle = pal.css(f + 0.5, 0.25 + a.pulse * 0.6, 0.2);
       g.beginPath();
       g.arc(R * 0.55, R * 0.08, jr, 0, TAU);
       g.fill();
@@ -242,42 +384,50 @@ const kaleido = {
 // then paint fresh shapes on top. Produces endless spiralling trails.
 const vortex = {
   name: 'Vortex',
-  buf: null,
-  reset() { this.buf = null; },
+  buf: null, ph: 0, fx: 0, fy: 0, pal: makePalette({ vivid: 1, flow: 0.05, hold: [10, 16] }),
+  reset() { this.buf = null; this.ph = Math.random() * 100; this.fx = this.fy = 0; this.pal.reset(); },
   draw(g, W, H, a) {
     if (!this.buf || this.buf.width !== W || this.buf.height !== H) {
       this.buf = document.createElement('canvas');
       this.buf.width = W; this.buf.height = H;
     }
+    const pal = this.pal;
+    pal.update(a);
+    this.ph += a.dt * (0.3 + a.nm * 0.4 + a.pulse * 0.3);
+    const ph = this.ph, m = Math.min(W, H);
+    // the eye of the vortex wanders around the screen on slow, uneven loops
+    const tx = W / 2 + (Math.sin(ph * 0.37) + Math.sin(ph * 0.13 + 1) * 0.5) * W * 0.14;
+    const ty = H / 2 + (Math.cos(ph * 0.29 + 0.5) + Math.sin(ph * 0.11) * 0.5) * H * 0.13;
+    if (!this.fx) { this.fx = tx; this.fy = ty; }
+    this.fx = lerp(this.fx, tx, 0.05); this.fy = lerp(this.fy, ty, 0.05);
+    const cx = this.fx, cy = this.fy;
     const b = this.buf.getContext('2d');
     b.clearRect(0, 0, W, H);
     b.drawImage(g.canvas, 0, 0);
     g.fillStyle = 'rgba(0,0,0,0.2)';
     g.fillRect(0, 0, W, H);
     g.save();
-    g.translate(W / 2, H / 2);
-    g.rotate(0.004 + a.mid * 0.016); // slower spin than before
+    g.translate(cx, cy);
+    g.rotate(0.004 + a.mid * 0.016);
     const z = 1.02 + a.bass * 0.06;
     g.scale(z, z);
     g.globalAlpha = 0.88;
-    g.drawImage(this.buf, -W / 2, -H / 2);
+    g.drawImage(this.buf, -cx, -cy);
     g.restore();
     g.globalAlpha = 1;
-    // fresh ring of waveform
-    const R = Math.min(W, H) * 0.12;
-    g.lineWidth = Math.max(2, Math.min(W, H) * 0.005);
+    // fresh ring of waveform, coloured along the gradient
+    const R = m * 0.12;
+    g.lineWidth = Math.max(2, m * 0.005);
     const n = a.wave.length;
     const segs = 24;
     const pt = (i) => {
       const sV = (a.wave[i % n] - 128) / 128;
       const ang = (i / n) * TAU + a.t * 0.5;
-      // swing with the sound, but never cross into the very centre
       const r = Math.max(R * 0.38, R + sV * R * 1.2);
-      return [W / 2 + Math.cos(ang) * r, H / 2 + Math.sin(ang) * r];
+      return [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r];
     };
-    // rainbow ring: each segment gets its own hue, so the feedback swirls colours together
     for (let sg = 0; sg < segs; sg++) {
-      g.strokeStyle = `hsla(${(a.t * 90 + sg * (360 / segs)) % 360},100%,58%,0.95)`;
+      g.strokeStyle = pal.css(sg / segs, 0.95);
       g.beginPath();
       const from = Math.floor((sg / segs) * n), to = Math.floor(((sg + 1) / segs) * n);
       for (let i = from; i <= to; i += 8) {
@@ -286,6 +436,27 @@ const vortex = {
       }
       g.stroke();
     }
+    // the heart: a spinning flower of light that blooms with the treble and
+    // throbs on the kick, so the middle is never an empty hole
+    const petals = 5 + (Math.floor(ph * 0.1) % 3) * 2;
+    const core = R * (0.55 + a.nb * 0.3 + a.pulse * 0.35);
+    for (let layer = 0; layer < 2; layer++) {
+      g.fillStyle = pal.css(0.5 + layer * 0.25, 0.55 + a.level * 0.3, layer ? 0.1 : -0.1);
+      g.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const th = (i / 90) * TAU;
+        const rr = core * (0.35 + 0.65 * Math.abs(Math.cos(th * petals / 2 + ph * (layer ? -1.1 : 0.8)))) * (1 - layer * 0.35) * (1 + a.nt * 0.4);
+        const x = cx + Math.cos(th + ph * 0.6) * rr, y = cy + Math.sin(th + ph * 0.6) * rr;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.fill();
+    }
+    const gl = g.createRadialGradient(cx, cy, 0, cx, cy, core * 1.3);
+    gl.addColorStop(0, pal.css(0.75, 0.25 + a.pulse * 0.35, 0.4));
+    gl.addColorStop(0.35, pal.css(0.85, 0.08 + a.pulse * 0.1));
+    g.globalCompositeOperation = 'lighter';
+    gl.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gl; g.fillRect(cx - core * 1.3, cy - core * 1.3, core * 2.6, core * 2.6);
     g.globalCompositeOperation = 'source-over';
   },
 };
@@ -365,10 +536,30 @@ const spiro = {
 // now. All ridges vanish into the sun on the horizon.
 const terrain = {
   name: 'Terrain',
-  rows: [], acc: 0, live: null,
-  reset() { this.rows = []; this.acc = 0; this.live = null; },
+  rows: [], acc: 0, live: null, rip: [], quiet: 0,
+  reset() { this.rows = []; this.acc = 0; this.live = null; this.rip = []; this.quiet = 0; },
   draw(g, W, H, a) {
     const cols = 48, maxRows = 34, every = 0.07;
+    // ripples spread across the middle of the land on the beat (and now and
+    // then on their own while the music is going)
+    this.quiet += a.dt;
+    if ((a.kick || (this.quiet > 1.3 && a.level > 0.2)) && this.rip.length < 6) {
+      this.rip.push({ age: 0, s: 0.5 + a.nb * 0.6 + (a.kick ? 0.3 : 0), x: (Math.random() - 0.5) * 10, z: 6 + Math.random() * 6 });
+      this.quiet = 0;
+    }
+    for (const r of this.rip) r.age += a.dt;
+    this.rip = this.rip.filter((r) => r.age < 3.2);
+    const rips = this.rip;
+    const ripple = (i, zr) => {
+      let h = 0;
+      for (const r of rips) {
+        const d = Math.hypot((i - (cols - 1) / 2) * 0.75 - r.x, zr - r.z);
+        const off = d - r.age * 9;
+        if (off > 3 || off < -8) continue;
+        h += r.s * 0.22 * Math.cos(off * 1.4) * Math.exp(-off * off / 6) * Math.exp(-r.age * 1.1);
+      }
+      return h;
+    };
     if (!this.live) this.live = new Float32Array(cols);
     for (let i = 0; i < cols; i++) {
       const half = Math.abs(i - (cols - 1) / 2) / ((cols - 1) / 2); // bass in the middle
@@ -431,7 +622,8 @@ const terrain = {
       const spread = W * 1.3 * p;
       const lift = H * 0.55 * p;
       const xs = (i) => vx + ((i / (cols - 1)) - 0.5) * spread * 2;
-      const ys = (i) => y0 - row[i] * lift;
+      const zr = rI + scroll;
+      const ys = (i) => y0 - Math.max(0, row[i] + ripple(i, zr)) * lift;
       g.beginPath();
       g.moveTo(xs(0), ys(0));
       for (let i = 1; i < cols - 1; i++) {
@@ -454,14 +646,16 @@ const terrain = {
 };
 
 // ------------------------------------------------------------------ Mandala
-// Deep, saturated petals. Never washes out to white.
+// Deep, saturated petals with a delay echo: every frame the last one swells
+// outward and turns a little, so each beat leaves rings of ghost petals. A
+// soft coloured smoke, made from the mandala itself, swirls behind it.
 const mandala = {
   name: 'Mandala',
-  draw(g, W, H, a) {
-    fade(g, W, H, 0.2);
-    const cx = W / 2, cy = H / 2;
-    const maxR = Math.min(W, H) * 0.46;
-    const rings = 7;
+  crisp: null, smoke: null, tmp: null, sw: 0, sh: 0, ph: 0, pal: makePalette({ vivid: 1, flow: 0.015 }),
+  reset() { this.crisp = null; this.smoke = null; this.ph = Math.random() * 100; this.pal.reset(); },
+  petals(g, W, H, a, cx, cy) {
+    const maxR = Math.min(W, H) * 0.42;
+    const rings = 7, pal = this.pal;
     g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < rings; k++) {
       const v = band(a.freq, k + 1, rings + 1, 0.5);
@@ -469,12 +663,10 @@ const mandala = {
       const ringR = maxR * ((k + 1) / rings);
       const size = maxR / rings * (0.6 + v * (0.7 + k * 0.12));
       const rot = a.t * (k % 2 ? -0.25 : 0.25) * (1 + k * 0.15);
-      const hue = (a.t * 25 + k * 45) % 360;
-      // the inner rings' petals pile on top of each other, so they get less
-      // light each; that keeps the centre colourful instead of blown-out white
+      // inner rings pile up, so they get less light each and never go white
       const dim = 0.3 + 0.7 * (k / (rings - 1));
-      g.fillStyle = `hsla(${hue},100%,${42 + v * 15}%,${(0.18 + v * 0.4) * dim})`;
-      g.strokeStyle = `hsla(${(hue + 40) % 360},100%,65%,${(0.3 + v * 0.5) * dim})`;
+      g.fillStyle = pal.css(k / rings * 0.6, (0.18 + v * 0.4) * dim, v * 0.1 - 0.1);
+      g.strokeStyle = pal.css(k / rings * 0.6 + 0.1, (0.3 + v * 0.5) * dim, 0.2);
       g.lineWidth = Math.max(1, Math.min(W, H) * 0.0015);
       for (let p = 0; p < petals; p++) {
         const ang = (p / petals) * TAU + rot;
@@ -488,6 +680,60 @@ const mandala = {
         g.restore();
       }
     }
+    g.globalCompositeOperation = 'source-over';
+  },
+  draw(g, W, H, a) {
+    const sw = 320, sh = Math.max(1, Math.round(sw * H / W));
+    if (!this.crisp || this.crisp.width !== W || this.crisp.height !== H) {
+      this.crisp = document.createElement('canvas'); this.crisp.width = W; this.crisp.height = H;
+    }
+    if (!this.smoke || this.sw !== sw || this.sh !== sh) {
+      this.smoke = document.createElement('canvas'); this.smoke.width = sw; this.smoke.height = sh;
+      this.tmp = document.createElement('canvas'); this.tmp.width = sw; this.tmp.height = sh;
+      this.sw = sw; this.sh = sh;
+    }
+    this.pal.update(a);
+    this.ph += a.dt * (0.4 + a.nm * 0.5);
+    const ph = this.ph, cx = W / 2, cy = H / 2;
+    // delay echo: the last frame grows outward, turns, and fades
+    const c = this.crisp.getContext('2d');
+    c.globalCompositeOperation = 'copy';
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(Math.sin(ph * 0.3) * 0.01 + 0.004);
+    const z = 1.012 + a.nb * 0.02 + a.pulse * 0.03;
+    c.scale(z, z);
+    c.globalAlpha = 0.6 + a.level * 0.06;
+    c.drawImage(this.crisp, -cx, -cy);
+    c.restore();
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+    this.petals(c, W, H, a, cx, cy);
+    // smoke: a blurry copy of the mandala, swirled and drifting outward
+    const s = this.smoke.getContext('2d'), tc = this.tmp.getContext('2d');
+    tc.globalCompositeOperation = 'copy';
+    tc.drawImage(this.smoke, 0, 0);
+    s.globalCompositeOperation = 'source-over';
+    s.fillStyle = '#000'; s.fillRect(0, 0, sw, sh);
+    s.save();
+    s.translate(sw / 2 + Math.sin(ph * 0.5) * 1.5, sh / 2 + Math.cos(ph * 0.4) * 1.5);
+    s.rotate(Math.sin(ph * 0.21) * (0.03 + a.nm * 0.03));
+    const sz = 1.01 + a.nb * 0.015;
+    s.scale(sz, sz);
+    s.drawImage(this.tmp, -sw / 2, -sh / 2);
+    s.restore();
+    s.fillStyle = 'rgba(0,0,0,0.05)'; s.fillRect(0, 0, sw, sh);
+    s.globalAlpha = 0.04 + a.pulse * 0.04;
+    s.globalCompositeOperation = 'lighter';
+    s.drawImage(this.crisp, 0, 0, sw, sh);
+    s.globalAlpha = 1;
+    s.globalCompositeOperation = 'source-over';
+    g.globalCompositeOperation = 'source-over';
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.smoke, 0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+    g.drawImage(this.crisp, 0, 0);
     g.globalCompositeOperation = 'source-over';
   },
 };
@@ -609,13 +855,19 @@ const warp = {
 };
 
 // ------------------------------------------------------------------- Tesla
-// Two glowing orbs chase each other through smoky, swirling colour. Every
-// move leaves trails that twist and melt behind them; electricity jumps
-// between them as the music builds, and each kick cracks a big bolt.
+// Two glowing orbs chase each other on a journey through smoky, swirling
+// colour. The camera flies forward after them, rolls and lurches with the
+// music; the smoke twists into whirlpools that flip direction; electricity
+// jumps between the orbs as the music builds, and each kick cracks a big bolt
+// that lights up the smoke around them.
 const tesla = {
   name: 'Tesla',
-  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null,
-  reset() { this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null; },
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null, dust: null,
+  roll: 0, rollV: 0, punch: 0, twirl: 1, pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
+  reset() {
+    this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null; this.dust = null;
+    this.roll = 0; this.rollV = 0; this.punch = 0; this.twirl = 1; this.pal.reset();
+  },
   bolt(g, x1, y1, x2, y2, rough, depth) {
     let segs = [[x1, y1], [x2, y2]];
     let off = Math.hypot(x2 - x1, y2 - y1) * rough;
@@ -640,6 +892,8 @@ const tesla = {
       this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
       this.bw = bw; this.bh = bh; this.prev = null;
     }
+    const pal = this.pal;
+    pal.update(a);
     this.ph += a.dt * (0.45 + a.nm * 0.5 + a.pulse * 0.6);
     const ph = this.ph;
     // the orbs dance on slow, looping paths and swing apart with the bass
@@ -650,34 +904,58 @@ const tesla = {
       [cx + Math.cos(ang) * bw * spread, cy + Math.sin(ang * 1.3) * bh * spread * 1.1],
       [cx - Math.cos(ang) * bw * spread, cy - Math.sin(ang * 1.3) * bh * spread * 1.1],
     ];
-    const hues = [(ph * 25 + 170) % 360, (ph * 25 + 290) % 360];
-    // smoke: last frame swirled, zoomed and melted a little
+    const tone = [0.08, 0.58];
+    // smoke: last frame, flown into (zoom toward the orbs) and twisted into a
+    // whirlpool: the middle turns more than the edges, and the spin keeps
+    // flipping back and forth
     const c = this.buf.getContext('2d'), tc = this.tmp.getContext('2d');
     tc.globalCompositeOperation = 'copy';
     tc.drawImage(this.buf, 0, 0);
     c.globalCompositeOperation = 'source-over';
     c.fillStyle = '#020108';
     c.fillRect(0, 0, bw, bh);
-    c.save();
-    c.translate(bw / 2, bh / 2);
-    c.rotate(Math.sin(ph * 0.17) * (0.012 + a.nm * 0.02));
-    const z = 1.006 + a.nb * 0.012 + a.pulse * 0.015;
-    c.scale(z, z);
-    c.drawImage(this.tmp, -bw / 2, -bh / 2 + Math.sin(ph * 0.5) * 0.6);
-    c.restore();
-    c.fillStyle = 'rgba(2,1,8,0.018)'; // slow fade: trails linger
+    this.twirl = lerp(this.twirl, Math.sin(ph * 0.19) > 0 ? 1 : -1, 0.015);
+    const spin = this.twirl * (0.025 + a.nm * 0.04 + a.pulse * 0.03);
+    const z = 1.014 + a.nb * 0.02 + a.pulse * 0.03;
+    const rings = 6, Rmax = Math.hypot(bw, bh) * 0.6;
+    for (let k = rings - 1; k >= 0; k--) {
+      const r1 = Rmax * ((k + 1) / rings) ** 1.4;
+      c.save();
+      c.beginPath(); c.arc(cx, cy, r1 + 1, 0, TAU); c.clip();
+      c.translate(cx, cy);
+      c.rotate(spin * (1 - k / rings) * 1.6 + Math.sin(ph * 0.7 + k) * 0.004);
+      c.scale(z, z);
+      c.drawImage(this.tmp, -cx, -cy + Math.sin(ph * 0.5 + k) * 0.5);
+      c.restore();
+    }
+    c.fillStyle = 'rgba(2,1,8,0.04)'; // slow fade: trails linger
     c.fillRect(0, 0, bw, bh);
-    // each orb paints a thick streak from where it was to where it is
+    // dust rushing past the camera, tinted by the orbs, smeared into smoke
+    if (!this.dust) this.dust = Array.from({ length: 60 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random()]);
+    const speed = a.dt * (0.25 + a.nb * 0.5 + a.pulse * 0.8);
     c.lineCap = 'round';
+    for (const d of this.dust) {
+      const z0 = d[2];
+      d[2] -= speed;
+      if (d[2] <= 0.05) { d[0] = Math.random() * 2 - 1; d[1] = Math.random() * 2 - 1; d[2] = 1; continue; }
+      const p0 = 0.12 / z0, p1 = 0.12 / d[2];
+      c.strokeStyle = pal.css(tone[d[0] > 0 ? 1 : 0] + d[1] * 0.1, Math.min(0.7, (1 - d[2]) * 0.8));
+      c.lineWidth = 0.6 + (1 - d[2]) * 1.6;
+      c.beginPath();
+      c.moveTo(cx + d[0] * bw * p0, cy + d[1] * bh * p0);
+      c.lineTo(cx + d[0] * bw * p1, cy + d[1] * bh * p1);
+      c.stroke();
+    }
+    // each orb paints a thick streak from where it was to where it is
     for (let k = 0; k < 2; k++) {
       const p0 = this.prev ? this.prev[k] : o[k];
-      c.strokeStyle = `hsla(${hues[k]},100%,55%,${0.65 + a.level * 0.35})`;
+      c.strokeStyle = pal.css(tone[k], 0.65 + a.level * 0.35);
       c.lineWidth = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
       c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(o[k][0], o[k][1]); c.stroke();
     }
     // the music itself, as a shimmering ribbon strung between the orbs
     const n = a.wave.length;
-    c.strokeStyle = `hsla(${(hues[0] + 60) % 360},100%,65%,${0.25 + a.level * 0.4})`;
+    c.strokeStyle = pal.css(0.33, 0.25 + a.level * 0.4, 0.2);
     c.lineWidth = 1.5;
     c.beginPath();
     for (let i = 0; i <= 64; i++) {
@@ -687,95 +965,147 @@ const tesla = {
     }
     c.stroke();
     this.prev = o;
+    this.crack = Math.max(this.crack * 0.85, a.kick ? 1 : 0);
+    // a big bolt lights up the smoke around the orbs
+    if (this.crack > 0.3) {
+      c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 2; k++) {
+        const r = bw * 0.35;
+        const gr = c.createRadialGradient(o[k][0], o[k][1], 0, o[k][0], o[k][1], r);
+        gr.addColorStop(0, pal.css(tone[k], 0.12 * this.crack, 0.3));
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gr; c.fillRect(o[k][0] - r, o[k][1] - r, r * 2, r * 2);
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+    // camera: rolls on a spring that the kicks knock around, and punches in
+    this.rollV += (Math.sin(ph * 0.33) * 0.22 - this.roll) * a.dt * 1.5;
+    if (a.kick) this.rollV += (Math.random() - 0.5) * (0.4 + a.nb * 0.6);
+    this.rollV *= Math.exp(-a.dt * 2.2);
+    this.roll += this.rollV * a.dt;
+    this.punch = Math.max(this.punch * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
+    g.fillStyle = '#020108'; g.fillRect(0, 0, W, H);
+    g.save();
+    g.translate(W / 2, H / 2);
+    g.rotate(this.roll);
+    const cam = 1.3 + Math.abs(Math.sin(this.roll)) * 0.35 + this.punch;
+    g.scale(cam, cam);
+    g.translate(-W / 2, -H / 2);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.buf, 0, 0, W, H);
     // crisp orbs and electricity on top, at full resolution
     const m = Math.min(W, H);
-    const orbR = m * (0.035 + a.nb * 0.025 + a.pulse * 0.02);
+    const orbR = m * (0.035 + a.nb * 0.025 + a.pulse * 0.02) / cam;
     const O = o.map(([x, y]) => [x * sx, y * sx]);
     g.globalCompositeOperation = 'lighter';
     O.forEach(([x, y], k) => {
       const gl = g.createRadialGradient(x, y, 0, x, y, orbR * 4);
-      gl.addColorStop(0, `hsla(${hues[k]},100%,92%,1)`);
-      gl.addColorStop(0.2, `hsla(${hues[k]},100%,62%,0.75)`);
-      gl.addColorStop(1, `hsla(${hues[k]},100%,50%,0)`);
+      gl.addColorStop(0, pal.css(tone[k], 1, 0.85));
+      gl.addColorStop(0.2, pal.css(tone[k], 0.75, 0.15));
+      gl.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gl; g.fillRect(x - orbR * 4, y - orbR * 4, orbR * 8, orbR * 8);
     });
-    this.crack = Math.max(this.crack * 0.85, a.kick ? 1 : 0);
     const bolts = Math.round(a.nm * 2 + a.level * 2 + this.crack * 3);
     g.lineJoin = 'round';
     for (let b = 0; b < bolts; b++) {
-      const hue = hues[b % 2];
+      const f = tone[b % 2];
       this.bolt(g, O[0][0], O[0][1], O[1][0], O[1][1], 0.1 + a.nt * 0.12 + this.crack * 0.08, 7);
-      g.strokeStyle = `hsla(${hue},100%,70%,${0.1 + this.crack * 0.15})`;
-      g.lineWidth = m * (0.01 + this.crack * 0.01);
+      g.strokeStyle = pal.css(f, 0.1 + this.crack * 0.15, 0.3);
+      g.lineWidth = m * (0.01 + this.crack * 0.01) / cam;
       g.stroke();
-      g.strokeStyle = `hsla(${hue},60%,92%,${0.45 + this.crack * 0.45})`;
-      g.lineWidth = Math.max(1, m * 0.002);
+      g.strokeStyle = pal.css(f, 0.45 + this.crack * 0.45, 0.8);
+      g.lineWidth = Math.max(1, m * 0.002 / cam);
       g.stroke();
     }
+    g.restore();
     g.globalCompositeOperation = 'source-over';
   },
 };
 
 // -------------------------------------------------------------------- Halo
-// Neon rings of sound in 3D: each ring is a moment of music, rippling outward
-// from the centre and tilting slowly in space.
+// A glowing heart wrapped in rings of light that tumble around it in 3D like
+// a gyroscope. Each ring is drawn from the music and ripples with it; the
+// kick spins them faster, makes them flare, and sends a shockwave out. The
+// whole halo floats around the screen, leaving soft trails.
 const halo = {
   name: 'Halo',
-  rings: [], acc: 0, cur: null,
-  reset() { this.rings = []; this.acc = 0; this.cur = null; },
+  rings: null, waves: [], ph: 0, x: 0, y: 0, pal: makePalette({ flow: 0.03 }),
+  reset() {
+    this.ph = Math.random() * 100; this.waves = []; this.x = this.y = 0; this.pal.reset();
+    this.rings = Array.from({ length: 4 }, (_, i) => ({
+      ax: Math.random() * TAU, ay: Math.random() * TAU,          // orientation
+      wx: (0.15 + Math.random() * 0.25) * (i % 2 ? -1 : 1),      // tumble speeds
+      wy: (0.1 + Math.random() * 0.2) * (i % 2 ? 1 : -1),
+      kick: 0, r: 0.2 + i * 0.065, off: i * 97,
+    }));
+  },
   draw(g, W, H, a) {
-    fade(g, W, H, 0.35);
-    const pts = 72, maxRings = 18, every = 0.08;
-    if (!this.cur) this.cur = new Float32Array(pts);
-    for (let i = 0; i < pts; i++) {
-      const half = i < pts / 2 ? i : pts - 1 - i; // mirrored so the ring closes smoothly
-      this.cur[i] = lerp(this.cur[i], band(a.freq, half, pts / 2, 0.6), 0.14);
-    }
-    // soften neighbouring points so each ring is a smooth wave, not spikes
-    const sm = Float32Array.from(this.cur);
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < pts; i++) sm[i] = (sm[(i + pts - 1) % pts] + sm[i] * 2 + sm[(i + 1) % pts]) / 4;
-    }
-    this.acc += a.dt;
-    if (this.acc >= every) { this.acc %= every; this.rings.unshift(sm); if (this.rings.length > maxRings) this.rings.pop(); }
-    const m = Math.min(W, H);
-    const cx = W / 2, cy = H * 0.52;
-    const tilt = 0.42 + Math.sin(a.t * 0.15) * 0.08;
-    const spin = a.t * 0.15;
-    const ct = Math.cos(tilt), st = Math.sin(tilt);
-    const F = m * 1.4;
+    if (!this.rings) this.reset();
+    const pal = this.pal;
+    pal.update(a);
+    fade(g, W, H, 0.22);
+    this.ph += a.dt * (0.4 + a.nm * 0.5);
+    const ph = this.ph, m = Math.min(W, H);
+    // float around the screen on lazy loops
+    const tx = W / 2 + (Math.sin(ph * 0.31) + Math.sin(ph * 0.17 + 2) * 0.4) * W * 0.16;
+    const ty = H / 2 + (Math.cos(ph * 0.23) + Math.sin(ph * 0.13) * 0.4) * H * 0.12;
+    if (!this.x) { this.x = tx; this.y = ty; }
+    this.x = lerp(this.x, tx, 0.04); this.y = lerp(this.y, ty, 0.04);
+    const cx = this.x, cy = this.y;
+    if (a.kick) this.waves.push({ r: m * 0.08, life: 1, f: Math.random() });
     g.globalCompositeOperation = 'lighter';
+    // shockwaves
+    for (const w of this.waves) {
+      w.r += a.dt * m * (0.5 + w.life * 0.6);
+      w.life -= a.dt * 0.9;
+      if (w.life <= 0) continue;
+      g.strokeStyle = pal.css(w.f, w.life * 0.5, 0.2);
+      g.lineWidth = Math.max(1, m * 0.006 * w.life);
+      g.beginPath(); g.arc(cx, cy, w.r, 0, TAU); g.stroke();
+    }
+    this.waves = this.waves.filter((w) => w.life > 0);
+    // the glowing heart
+    const core = m * (0.06 + a.nb * 0.04 + a.pulse * 0.04);
+    const cg = g.createRadialGradient(cx, cy, 0, cx, cy, core * 3);
+    cg.addColorStop(0, pal.css(0.5, 0.9, 0.75));
+    cg.addColorStop(0.25, pal.css(0.55, 0.45 + a.pulse * 0.3, 0.1));
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = cg; g.fillRect(cx - core * 3, cy - core * 3, core * 6, core * 6);
+    // tumbling rings
+    const n = a.wave.length, pts = 120, F = m * 1.6;
     g.lineJoin = 'round';
-    const grow = this.acc / every;
-    for (let k = this.rings.length - 1; k >= 0; k--) {
-      const ring = this.rings[k];
-      const age = (k + grow) / maxRings;              // 0 new .. 1 old
-      const R = m * (0.1 + age * 0.75) * (1 + a.pulse * 0.025 * (1 - age));
-      const amp = m * (0.2 + a.nb * 0.08) * (1 - age * 0.5);
-      g.lineWidth = Math.max(1, m * (0.0022 + a.pulse * 0.002) * (1 - age * 0.6) + (k === 0 ? a.pulse * 2 : 0));
-      // draw in a few coloured arcs so the ring is a rainbow
-      const arcs = 6;
-      for (let s = 0; s < arcs; s++) {
-        const hue = (s * 60 + a.t * 20 + age * 90) % 360;
-        g.strokeStyle = `hsla(${hue},100%,${48 + a.nm * 14 + a.pulse * 14}%,${(1 - age) * (0.55 + a.level * 0.45)})`;
+    this.rings.forEach((rg, i) => {
+      rg.kick = Math.max(rg.kick * Math.exp(-a.dt * 3), a.kick ? 1 : 0);
+      const boost = 1 + rg.kick * 3 + a.nm;
+      rg.ax += a.dt * rg.wx * boost; rg.ay += a.dt * rg.wy * boost;
+      const cxa = Math.cos(rg.ax), sxa = Math.sin(rg.ax), cya = Math.cos(rg.ay), sya = Math.sin(rg.ay);
+      const v = band(a.freq, i * 4 + 2, 18, 0.6);
+      const R = m * rg.r * (1 + a.nb * 0.15 + rg.kick * 0.08);
+      const P = [];
+      for (let j = 0; j <= pts; j++) {
+        const th = (j / pts) * TAU;
+        const sV = (a.wave[((j % pts) / pts * (n - 1) + rg.off) % n | 0] - 128) / 128;
+        const rr = R * (1 + sV * (0.12 + v * 0.25));
+        // ring in its own plane, then turned in 3D
+        let x = Math.cos(th) * rr, y = Math.sin(th) * rr, z = 0;
+        let y2 = y * cxa - z * sxa, z2 = y * sxa + z * cxa; y = y2; z = z2;
+        const x2 = x * cya + z * sya; z = -x * sya + z * cya; x = x2;
+        const sc = F / (F + z);
+        P.push([cx + x * sc, cy + y * sc, z]);
+      }
+      // drawn in short pieces so the back of the ring is dimmer than the front
+      const segs = 24, per = pts / segs;
+      for (let s = 0; s < segs; s++) {
+        const mid = P[Math.floor((s + 0.5) * per)];
+        const front = 0.5 - mid[2] / (R * 2);              // 0 back .. 1 front
+        g.strokeStyle = pal.css(i * 0.18 + s / segs * 0.35, (0.25 + front * 0.6) * (0.6 + a.level * 0.4 + rg.kick * 0.3), rg.kick * 0.35);
+        g.lineWidth = Math.max(1, m * (0.002 + front * 0.003 + v * 0.003 + rg.kick * 0.003));
         g.beginPath();
-        for (let j = 0; j <= pts / arcs; j++) {
-          const i = (s * (pts / arcs) + j) % pts;
-          const th = (i / pts) * TAU + spin;
-          const x = Math.cos(th) * R, z0 = Math.sin(th) * R;
-          const y = -ring[i] * amp;
-          // tilt toward the viewer, then perspective
-          const yy = y * ct - z0 * st, zz = y * st + z0 * ct;
-          const sc = F / (F + zz);
-          const px = cx + x * sc, py = cy + yy * sc;
-          j === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
-        }
+        for (let j = s * per; j <= (s + 1) * per; j++) j === s * per ? g.moveTo(P[j][0], P[j][1]) : g.lineTo(P[j][0], P[j][1]);
         g.stroke();
       }
-    }
+    });
     g.globalCompositeOperation = 'source-over';
   },
 };
@@ -785,9 +1115,11 @@ const halo = {
 // music, then mirrored edge to edge. Breathes in and out with the beat.
 const kgrid = {
   name: 'Kaleido Grid',
-  tile: null, size: 0, rot: 0, zoom: 1,
-  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.drift = Math.random() * 100; },
+  tile: null, size: 0, rot: 0, zoom: 1, pal: makePalette(),
+  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.drift = Math.random() * 100; this.pal.reset(); },
   draw(g, W, H, a) {
+    const pal = this.pal;
+    pal.update(a);
     const T = Math.round(Math.min(W, H) / 3);
     if (!this.tile || this.size !== T) {
       this.tile = document.createElement('canvas');
@@ -809,7 +1141,6 @@ const kgrid = {
     c.fillRect(0, 0, T, T);
     c.globalCompositeOperation = 'lighter';
     c.lineCap = 'round';
-    const hue = a.t * 15;
     // silky curves through the tile, one per part of the spectrum
     for (let i = 0; i < 5; i++) {
       const v = band(a.freq, i * 3 + 1, 15, 0.6);
@@ -819,7 +1150,7 @@ const kgrid = {
         const q = ph * (k % 2 ? -1 : 1) + k * 1.9;
         pts.push([T / 2 + Math.cos(q) * T * (0.38 + 0.2 * v), T / 2 + Math.sin(q * 1.3) * T * (0.38 + 0.2 * v)]);
       }
-      c.strokeStyle = `hsla(${(hue + i * 60) % 360},100%,${45 + v * 20}%,${0.18 + v * 0.45})`;
+      c.strokeStyle = pal.css(i / 5, 0.18 + v * 0.45, v * 0.2 - 0.1);
       c.lineWidth = T * (0.008 + v * 0.03 + a.pulse * 0.01);
       c.beginPath();
       c.moveTo(pts[0][0], pts[0][1]);
@@ -827,7 +1158,7 @@ const kgrid = {
       c.stroke();
     }
     // the waveform as a ring in the middle of the tile
-    c.strokeStyle = `hsla(${(hue + 180) % 360},100%,65%,${0.25 + a.level * 0.4})`;
+    c.strokeStyle = pal.css(0.5, 0.25 + a.level * 0.4, 0.15);
     c.lineWidth = Math.max(1, T * 0.006);
     c.beginPath();
     const n = a.wave.length;
@@ -874,8 +1205,8 @@ const kgrid = {
 // settles. Bass pumps the zoom, mids twist it, each kick throws in a splash.
 const nebula = {
   name: 'Nebula',
-  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, twist: 1,
-  reset() { this.buf = null; this.ph = Math.random() * 100; },
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, twist: 1, pal: makePalette({ vivid: 1, flow: 0.03 }),
+  reset() { this.buf = null; this.ph = Math.random() * 100; this.pal.reset(); },
   draw(g, W, H, a) {
     const bw = 360, bh = Math.max(1, Math.round(bw * H / W));
     if (!this.buf || this.bw !== bw || this.bh !== bh) {
@@ -884,6 +1215,8 @@ const nebula = {
       this.bw = bw; this.bh = bh;
     }
     const c = this.buf.getContext('2d'), tc = this.tmp.getContext('2d');
+    const pal = this.pal;
+    pal.update(a);
     this.ph += a.dt * (0.35 + a.nm * 0.6);
     const ph = this.ph;
     // the swirl slowly flips direction, so the soup keeps churning
@@ -914,13 +1247,12 @@ const nebula = {
         const ang = k * (TAU / arms) + f * 4 + ph * 1.3;
         const r = f * m * 0.5;
         const x = bw / 2 + Math.cos(ang) * r, y = bh / 2 + Math.sin(ang) * r;
-        const hue = (ph * 40 + f * 220 + k * 120) % 360;
-        c.fillStyle = `hsla(${hue},100%,${50 + v * 10}%,${0.25 + v * 0.5})`;
+        c.fillStyle = pal.css(f * 0.6 + k / arms, 0.25 + v * 0.5, v * 0.15);
         c.beginPath(); c.arc(x, y, m * (0.008 + v * 0.03), 0, TAU); c.fill();
       }
     }
     // the waveform as a shimmering loop
-    c.strokeStyle = `hsla(${(ph * 60 + 180) % 360},100%,60%,${0.25 + a.level * 0.5})`;
+    c.strokeStyle = pal.css(0.5, 0.25 + a.level * 0.5, 0.1);
     c.lineWidth = 1.2;
     c.beginPath();
     const n = a.wave.length;
@@ -935,7 +1267,7 @@ const nebula = {
     if (a.kick) {
       const x = Math.random() * bw, y = Math.random() * bh, r = m * (0.08 + a.nb * 0.1);
       const gr = c.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `hsla(${Math.random() * 360},100%,55%,0.7)`);
+      gr.addColorStop(0, pal.css(Math.random(), 0.7));
       gr.addColorStop(1, 'hsla(0,0%,0%,0)');
       c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
     }
@@ -998,9 +1330,10 @@ const ribbons = {
 // splashes fresh paint in at the top; kicks make big splashes.
 const melt = {
   name: 'Melt',
-  buf: null,
-  reset() { this.buf = null; },
+  buf: null, pal: makePalette({ vivid: 1, flow: 0.03 }),
+  reset() { this.buf = null; this.pal.reset(); },
   draw(g, W, H, a) {
+    this.pal.update(a);
     if (!this.buf || this.buf.width !== W || this.buf.height !== H) {
       this.buf = document.createElement('canvas');
       this.buf.width = W; this.buf.height = H;
@@ -1031,7 +1364,7 @@ const melt = {
       const y = H * (0.12 + 0.05 * Math.sin(a.t * 0.8 + i * 1.7));
       const r = m * (0.01 + v * 0.05 + a.pulse * 0.04);
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `hsla(${(i * 22 + a.t * 25) % 360},100%,60%,${0.35 + v * 0.4})`);
+      gr.addColorStop(0, this.pal.css(i / n * 0.5, 0.35 + v * 0.4));
       gr.addColorStop(1, 'hsla(0,0%,0%,0)');
       g.fillStyle = gr;
       g.fillRect(x - r, y - r, r * 2, r * 2);
