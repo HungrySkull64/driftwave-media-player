@@ -43,7 +43,35 @@ renderSeg(sleepSeg, 'off');
 const ctxMenu = $('ctxMenu');
 function menuItem(it) {
   if (it === 'sep') { const d = document.createElement('div'); d.className = 'm-sep'; return d; }
-  if (it.title) { const d = document.createElement('div'); d.className = 'm-title'; d.textContent = it.title; return d; }
+  if (it.title) {
+    const d = document.createElement('div'); d.className = 'm-title'; d.textContent = it.title;
+    if (it.value) { const v = document.createElement('span'); v.className = 'm-val'; v.id = it.value.id; v.textContent = it.value.text; d.append(v); }
+    return d;
+  }
+  // A row of choices that stays open, so you can see the change.
+  if (it.chips) {
+    const d = document.createElement('div'); d.className = 'm-chips';
+    d.append(...it.chips.map((c) => {
+      const b = document.createElement('button');
+      b.className = 'm-chip'; b.textContent = c.label; b.classList.toggle('on', !!c.on);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        d.querySelectorAll('.m-chip').forEach((x) => x.classList.toggle('on', x === b));
+        c.action();
+      });
+      return b;
+    }));
+    return d;
+  }
+  if (it.slider) {
+    const r = document.createElement('input');
+    const o = it.slider;
+    r.type = 'range'; r.className = 'm-slider'; r.min = o.min; r.max = o.max; r.step = o.step; r.value = o.value;
+    setFill(r);
+    r.addEventListener('input', () => { setFill(r); o.onInput(+r.value); });
+    r.addEventListener('click', (e) => e.stopPropagation());
+    return r;
+  }
   if (it.grid) { const d = document.createElement('div'); d.className = 'm-grid'; d.append(...it.grid.map(menuItem)); return d; }
   const b = document.createElement('button');
   b.className = 'm-item';
@@ -52,11 +80,13 @@ function menuItem(it) {
   b.classList.toggle('off', !!it.off);
   b.textContent = it.label;
   if (it.hint) { const h = document.createElement('span'); h.className = 'm-hint'; h.textContent = it.hint; h.title = it.hint; b.append(h); }
+  if (it.key) { const k = document.createElement('kbd'); k.className = 'm-key'; k.textContent = it.key; b.append(k); }
   b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); it.action(); });
   return b;
 }
 // With `at` ({ x, y }), the menu opens at that point instead (right-click on the picture).
 function openMenu(anchor, items, at) {
+  ctxMenu.classList.remove('compact');
   ctxMenu.replaceChildren(...items.map(menuItem));
   const r = anchor.getBoundingClientRect();
   ctxMenu.style.left = '0px';
@@ -145,45 +175,72 @@ snapBtn.addEventListener('contextmenu', async (e) => {
 });
 
 // ---------- Right-click on the video ----------
-// Zoom (fit, fill, stretch, closer), speed, language, subtitles and the usual
-// picture actions. The zoom stays for the session.
-const ZOOMS = [
-  { id: 'fit', label: 'Fit', fit: 'contain', scale: 1 },
-  { id: 'fill', label: 'Fill the screen', fit: 'cover', scale: 1 },
-  { id: 'stretch', label: 'Stretch', fit: 'fill', scale: 1 },
-  { id: 'z150', label: 'Zoom 1.5×', fit: 'contain', scale: 1.5 },
-  { id: 'z200', label: 'Zoom 2×', fit: 'contain', scale: 2 },
-];
-let zoom = 'fit';
-function setZoom(id) {
-  const z = ZOOMS.find((x) => x.id === id) || ZOOMS[0];
-  zoom = z.id;
-  const st = $('stage').style;
-  st.setProperty('--vfit', z.fit);
-  st.setProperty('--vzoom', z.scale);
-  if (z.id !== 'fit') showToast(z.label, 1200);
+// A compact menu: how the picture fits, a zoom slider (drag the picture to look
+// around once zoomed, or Ctrl+scroll over it), speed, language, subtitles and
+// the usual picture actions. The zoom stays for the session.
+const FITS = [['contain', 'Fit'], ['cover', 'Fill'], ['fill', 'Stretch']];
+const view = { fit: 'contain', scale: 1, x: 0, y: 0 };
+function applyView() {
+  const st = $('stage').style, r = $('stage').getBoundingClientRect();
+  // Keep the picture covering the screen: it can only move as far as it's zoomed.
+  const mx = (view.scale - 1) * r.width / 2, my = (view.scale - 1) * r.height / 2;
+  view.x = Math.max(-mx, Math.min(mx, view.x));
+  view.y = Math.max(-my, Math.min(my, view.y));
+  st.setProperty('--vfit', view.fit);
+  st.setProperty('--vzoom', view.scale);
+  st.setProperty('--vpanx', `${view.x}px`);
+  st.setProperty('--vpany', `${view.y}px`);
+  document.body.classList.toggle('zoomed', view.scale > 1.001);
+  const v = $('mZoomVal');
+  if (v) v.textContent = `${view.scale.toFixed(1).replace(/\.0$/, '')}×`;
 }
+function setScale(s, at) {
+  const r = $('stage').getBoundingClientRect();
+  const old = view.scale;
+  view.scale = Math.max(1, Math.min(4, s));
+  // Zoom toward the mouse when there is one.
+  if (at) {
+    const cx = at.x - r.left - r.width / 2, cy = at.y - r.top - r.height / 2;
+    const k = view.scale / old;
+    view.x = cx - (cx - view.x) * k;
+    view.y = cy - (cy - view.y) * k;
+  }
+  applyView();
+}
+window.addEventListener('resize', applyView);
 function openVideoMenu(e) {
   if (!isVideo || miniOn) return;
   e.preventDefault();
+  const fmtSpeed = (v) => `${v}×`;
   const items = [
-    { title: 'Zoom' },
-    { grid: ZOOMS.map((z) => ({ label: z.label, on: zoom === z.id, action: () => setZoom(z.id) })) },
-    { title: 'Speed' },
-    { grid: [0.5, 1, 1.25, 1.5, 2].map((v) => ({ label: `${v}×`, on: speed === v, action: () => setSpeed(v) })) },
+    { title: 'Picture', value: { id: 'mZoomVal', text: `${view.scale.toFixed(1).replace(/\.0$/, '')}×` } },
+    { chips: FITS.map(([fit, label]) => ({ label, on: view.fit === fit, action: () => { view.fit = fit; applyView(); } })) },
+    { slider: { min: 1, max: 4, step: 0.1, value: view.scale, onInput: (v) => setScale(v) } },
+    { title: 'Speed', value: { id: 'mSpeedVal', text: fmtSpeed(speed) } },
+    { slider: { min: 0, max: SPEEDS.length - 1, step: 1, value: SPEEDS.indexOf(speed), onInput: (i) => {
+      setSpeed(SPEEDS[i]); $('mSpeedVal').textContent = fmtSpeed(SPEEDS[i]);
+    } } },
   ];
   if (langSel.options.length > 1) {
-    items.push({ title: 'Language' }, ...[...langSel.options].map((o) => ({ label: o.textContent, on: o.selected, action: () => {
+    items.push({ title: 'Language' }, { chips: [...langSel.options].map((o) => ({ label: o.textContent, on: o.selected, action: () => {
       langSel.value = o.value; langSel.dispatchEvent(new Event('change'));
-    } })));
+    } })) });
   }
+  const t = tracks[current];
   items.push('sep',
-    ...(tracks[current]?.subsList?.length ? [{ label: tracks[current].subIdx >= 0 && tracks[current].subIdx !== null ? 'Subtitles off' : 'Subtitles on', hint: 'C', action: toggleSubs }] : []),
-    { label: 'Take a snapshot', hint: 'S', action: takeSnapshot },
-    { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', hint: 'F', action: () => toggleFullscreen() },
-    { label: 'Mini player', hint: 'P', action: toggleMini });
+    ...(t?.subsList?.length ? [{ label: t.subIdx !== null && t.subIdx >= 0 ? 'Subtitles off' : 'Subtitles on', key: 'C', action: toggleSubs }] : []),
+    { label: 'Snapshot', key: 'S', action: takeSnapshot },
+    { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
+    { label: 'Mini player', key: 'P', action: toggleMini });
   openMenu($('stage'), items, { x: e.clientX, y: e.clientY });
+  ctxMenu.classList.add('compact');
 }
+// Ctrl+scroll over the video zooms toward the mouse.
+$('stage').addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !isVideo || miniOn) return;
+  e.preventDefault();
+  setScale(view.scale * Math.exp(-e.deltaY / 600), { x: e.clientX, y: e.clientY });
+}, { passive: false });
 for (const el of [...document.querySelectorAll('.deck'), companion]) el.addEventListener('contextmenu', openVideoMenu);
 
 // ---------- Mini player (P) ----------
@@ -251,12 +308,16 @@ function showMiniVideo(on) {
 miniVidBtn.addEventListener('click', () => showMiniVideo(!miniVideo));
 showMiniVideo(miniVideo);
 
-// Drag the mini player by its picture (video or visualizer); a click still pauses.
+// Drag the mini player by its picture (video or visualizer), or a zoomed video
+// to look around it; a click still pauses.
 const stageEl = $('stage');
 let dragAt = null, dragged = false;
 stageEl.addEventListener('pointerdown', (e) => {
-  if (!miniOn || e.button !== 0) return;
-  dragAt = { x: e.screenX, y: e.screenY, id: e.pointerId };
+  if (e.button !== 0) return;
+  // Mini: move the window. Zoomed video: move the picture.
+  const pan = !miniOn && isVideo && view.scale > 1.001;
+  if (!miniOn && !pan) return;
+  dragAt = { x: e.screenX, y: e.screenY, id: e.pointerId, pan, vx: view.x, vy: view.y };
   dragged = false;
 });
 stageEl.addEventListener('pointermove', (e) => {
@@ -267,12 +328,15 @@ stageEl.addEventListener('pointermove', (e) => {
     dragged = true;
     clearTimeout(clickTimer);
     try { stageEl.setPointerCapture(dragAt.id); } catch { /* ignore */ }
-    window.driftwave?.miniDrag?.('start');
+    if (!dragAt.pan) window.driftwave?.miniDrag?.('start');
+    else document.body.classList.add('panning');
   }
-  window.driftwave?.miniDrag?.('move', dx, dy);
+  if (dragAt.pan) { view.x = dragAt.vx + dx; view.y = dragAt.vy + dy; applyView(); }
+  else window.driftwave?.miniDrag?.('move', dx, dy);
 });
 function endMiniDrag() {
-  if (dragAt && dragged) window.driftwave?.miniDrag?.('end');
+  document.body.classList.remove('panning');
+  if (dragAt && dragged && !dragAt.pan) window.driftwave?.miniDrag?.('end');
   dragAt = null;
 }
 stageEl.addEventListener('pointerup', endMiniDrag);

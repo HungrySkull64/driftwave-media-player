@@ -89,6 +89,18 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
 #ctxMenu .m-sep { height: 1px; background: var(--line); margin: 5px 4px; }
 #ctxMenu .m-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; max-height: min(60vh, 420px); overflow-y: auto; }
 #ctxMenu .m-grid .m-item { padding: 6px 10px; }
+/* Compact menu (right-click on a video): chips, sliders, keys on the right. */
+#ctxMenu.compact { width: 236px; min-width: 0; }
+#ctxMenu .m-title .m-val { float: right; color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#ctxMenu .m-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
+#ctxMenu .m-chip { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 7px; color: var(--muted); background: #1a1a28; white-space: nowrap; }
+#ctxMenu .m-chip:hover { color: var(--text); }
+#ctxMenu .m-chip.on { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+#ctxMenu .m-slider { display: block; width: calc(100% - 20px); margin: 4px 10px 10px; }
+#ctxMenu.compact .m-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; }
+#ctxMenu .m-key { font: 11px inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+body.zoomed:not(.mini) .deck, body.zoomed:not(.mini) .companion { cursor: grab; }
+body.panning .deck, body.panning .companion { cursor: grabbing !important; }
 
 /* Hover the song in the bar: a details card grows out of it. */
 #infoCard { position: fixed; left: 14px; bottom: 82px; z-index: 14; width: 340px; display: flex; gap: 14px; padding: 14px;
@@ -173,11 +185,11 @@ body.fullscreen:not(.awake) { cursor: none; }
 body.fullscreen:not(.awake) #viz { cursor: none; }
 
 /* Video */
-.deck { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: scale(var(--vzoom, 1));
+.deck { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: translate(var(--vpanx, 0px), var(--vpany, 0px)) scale(var(--vzoom, 1));
   background: #000; display: none; cursor: default; }
 body.video-mode .deck.active { display: block; }
 /* Sites that send video and audio separately: the muted companion shows the picture */
-.companion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: scale(var(--vzoom, 1));
+.companion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: translate(var(--vpanx, 0px), var(--vpany, 0px)) scale(var(--vzoom, 1));
   background: #000; display: none; cursor: default; }
 body.video-mode.has-companion .companion { display: block; }
 body.video-mode.has-companion .deck.active { display: none; }
