@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
   resolveUrl: (url) => ipcRenderer.invoke('resolve-url', url),
   /** Where a dropped/opened file lives on disk (so its tags can be read). */
+  /** Playlists (.m3u / .m3u8): read one, or save Up next as one. */
+  readPlaylist: (file) => ipcRenderer.invoke('read-playlist', file),
+  savePlaylist: (entries) => ipcRenderer.invoke('save-playlist', entries),
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } },
   /** Title, artist, album and cover art from a file's tags. */
   readTags: (filePath) => ipcRenderer.invoke('read-tags', filePath),
@@ -44,9 +47,12 @@ contextBridge.exposeInMainWorld('driftwave', {
   saveSnapshot: (png, title) => ipcRenderer.invoke('save-snapshot', png, title),
   captureSnapshot: (rect, title) => ipcRenderer.invoke('capture-snapshot', rect, title),
   /** Open the snapshots folder with the latest one selected. */
-  showSnapshots: () => ipcRenderer.invoke('show-snapshots'),
+  showSnapshots: (what) => ipcRenderer.invoke('show-snapshots', what),
+  snapshotDir: () => ipcRenderer.invoke('snapshot-dir'),
+  chooseSnapshotDir: () => ipcRenderer.invoke('choose-snapshot-dir'),
   /** Mini player: small, always on top. */
-  setMini: (on) => ipcRenderer.invoke('set-mini', on),
+  setMini: (on, kind) => ipcRenderer.invoke('set-mini', on, kind),
+  setMiniKind: (kind) => ipcRenderer.invoke('set-mini-kind', kind),
   /** True fullscreen (covers the taskbar). Leave `on` out to flip it. */
   setFullscreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
   onFullscreen: (cb) => ipcRenderer.on('fullscreen', (_e, on) => cb(!!on)),

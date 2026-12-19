@@ -65,4 +65,47 @@ const newer = (a, b) => {
   return false;
 };
 
-module.exports = { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer };
+// ---------------------------------------------------------------- Playlists (.m3u / .m3u8)
+/**
+ * Read a playlist's text. Each entry is a web link (http/https) or a file;
+ * relative file paths count from the playlist's own folder. Other kinds of
+ * links (javascript:, data:…) are skipped.
+ * @returns {{location: string, isLink: boolean, title: string|null, duration: number|null}[]}
+ */
+function parseM3u(text, baseDir) {
+  const out = [];
+  let info = null;
+  for (const raw of String(text).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#')) {
+      const m = line.match(/^#EXTINF:\s*(-?[\d.]+)\s*(?:[^,]*),(.*)$/i);
+      if (m) info = { duration: +m[1] > 0 ? +m[1] : null, title: m[2].trim() || null };
+      continue;
+    }
+    let location = null, isLink = false;
+    if (/^https?:\/\//i.test(line)) { location = line; isLink = true; }
+    else if (/^file:\/\//i.test(line)) {
+      try { location = require('url').fileURLToPath(line); } catch { location = null; }
+    } else if (!/^[a-z][a-z0-9+.-]+:(?![\\/])/i.test(line) || /^[a-z]:[\\/]/i.test(line)) {
+      location = path.resolve(baseDir || '.', line);
+    }
+    if (location) out.push({ location, isLink, title: info?.title || null, duration: info?.duration || null });
+    info = null;
+  }
+  return out;
+}
+/** Write a playlist (extended M3U, UTF-8) from {location, title, duration} entries. */
+function buildM3u(items) {
+  const clean = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
+  const lines = ['#EXTM3U'];
+  for (const it of items) {
+    const loc = clean(it.location);
+    if (!loc) continue;
+    lines.push(`#EXTINF:${Number.isFinite(it.duration) && it.duration > 0 ? Math.round(it.duration) : -1},${clean(it.title) || path.basename(loc)}`);
+    lines.push(loc);
+  }
+  return lines.join('\r\n') + '\r\n';
+}
+
+module.exports = { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u };

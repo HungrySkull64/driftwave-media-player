@@ -103,6 +103,15 @@ function setAutoVis(v) {
   restartAutoTimer();
 }
 els.visBtn.addEventListener('click', nextVis);
+// Right-click ✦: jump straight to any visual (ones switched off in ⚙ are dimmed).
+els.visBtn.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (isVideo) return;
+  openMenu(els.visBtn, [
+    { title: 'Visuals' },
+    { grid: VIS.map((v, i) => ({ label: v.name, on: i === visIndex, off: visOff.has(v.name), action: () => setVis(i) })) },
+  ]);
+});
 
 // Click the visuals to pause/play (like a video, if Click to pause is on) and
 // double-click for fullscreen. Modes switch with V / Shift+V or the ✦ button.
@@ -174,7 +183,8 @@ function frame(now) {
   // Minimized or covered: nothing to see, so draw nothing (the music carries on).
   if (document.hidden) return;
   renderSubs();
-  const idle = !analyser || current === -1 || isVideo;
+  // The mini bar has no visuals: nothing to draw.
+  const idle = !analyser || current === -1 || isVideo || document.body.classList.contains('mini');
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {
     // Clear once, then rest until there's something to draw.

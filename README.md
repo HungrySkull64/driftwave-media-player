@@ -15,7 +15,7 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
-- **Mini player** that stays on top, **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
+- **Mini player**: a slim control bar that stays on top (with a small picture when a video plays), **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
 Grab the latest version from [Releases](https://github.com/blurp64/driftwave-media-player/releases):
@@ -44,19 +44,21 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | Ctrl+O | Open files |
 | Ctrl+Shift+O | Play a folder |
 | Ctrl+L | Open a link (experimental) |
-| V / Shift+V | Next / previous visualizer |
+| V / Shift+V | Next / previous visualizer (right-click ✦ to pick one) |
 | F or F11 | True fullscreen, covering the taskbar (or double-click the video or visuals); Esc leaves |
 | C | Subtitles on / off |
 | [ / ] | Previous / next chapter |
 | ? | Show all shortcuts |
-| S | Snapshot (saved to Pictures\Driftwave; right-click 📷 to open the folder) |
+| S | Snapshot (saved to Pictures\Driftwave; right-click 📷 to open the folder or pick another) |
 | P | Mini player (small, stays on top; starts in the top-left corner, then remembers where you put it) |
 
 Click the video or the visuals to pause or play (turn this off in ⚙ › Click to pause).
 
 Keyboard and headset media keys work, and Driftwave shows up in the Windows media overlay with title, artist and cover art.
 
-**Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals.
+**Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals. Hover the song in the bottom-left corner for a card with more details.
+
+**Playlists:** press Save in Up next to keep the list as an `.m3u8` file; open it again with ＋, Ctrl+O or by dropping it on the player.
 
 **Settings (⚙):** grouped into Sound, Video, Visuals and Updates, each of which folds open and closed.
 - **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.

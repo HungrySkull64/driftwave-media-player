@@ -31,4 +31,9 @@ function getDownloadDir() {
   return loadConfig().downloadDir || path.join(app.getPath('music'), 'Driftwave');
 }
 
-module.exports = { fetchVerified, getDownloadDir, loadConfig, saveConfig, sha256 };
+/** Where snapshots go (Pictures\Driftwave unless you picked another folder). */
+function getSnapDir() {
+  return loadConfig().snapDir || path.join(app.getPath('pictures'), 'Driftwave');
+}
+
+module.exports = { fetchVerified, getDownloadDir, getSnapDir, loadConfig, saveConfig, sha256 };

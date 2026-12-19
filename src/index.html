@@ -38,6 +38,7 @@
       <header>
         <span>Up next</span>
         <span class="qtools">
+          <button id="saveQueue" class="link" title="Save Up next as a playlist file. Open it again with ＋, Ctrl+O or by dropping it here">Save</button>
           <button id="clearQueue" class="link" title="Clear list">Clear</button>
         </span>
       </header>
@@ -72,8 +73,8 @@
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
         <button id="linkBtn" class="icon" title="Open a link (Ctrl+L)">🔗</button>
         <button id="dlBtn" class="icon hidden" title="Save this link"><span class="arrow">⬇</span></button>
-        <button id="snapBtn" class="icon hidden" title="Snapshot (S): saves the picture to Pictures\Driftwave. Right-click to open the folder">📷</button>
-        <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
+        <button id="snapBtn" class="icon hidden" title="Snapshot (S). Right-click for the folder and options">📷</button>
+        <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous). Right-click to pick one">✦</button>
         <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
         <button id="miniBtn" class="icon" title="Mini player, stays on top (P)">⧉</button>
         <button id="settingsBtn" class="icon" title="Settings">⚙</button>
@@ -82,6 +83,18 @@
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
       </div>
     </footer>
+
+    <div id="ctxMenu" role="menu"></div>
+
+    <div id="infoCard" aria-hidden="true">
+      <div class="info-art"><img id="infoArt" alt="" /><img class="info-logo" src="assets/logo.svg" alt="" /></div>
+      <div class="info-text">
+        <div id="infoTitle"></div>
+        <div id="infoArtist"></div>
+        <div id="infoAlbum"></div>
+        <dl id="infoFacts"></dl>
+      </div>
+    </div>
 
     <div id="settings" class="hidden">
       <div id="eqView" class="hidden">
@@ -218,6 +231,7 @@
     </div>
 
     <div id="urlBox" class="hidden">
+      <button id="urlClose" class="url-close" title="Close (Esc)" aria-label="Close">✕</button>
       <input id="urlInput" type="text" spellcheck="false"
              placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
       <div id="urlStatus"></div>
@@ -250,7 +264,7 @@
 
     <div id="dropOverlay" class="hidden"><div>Drop to add</div></div>
     <input id="fileInput" type="file" multiple
-           accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm,.mp4,.m4v,.mov,.mkv,.avi,.wmv,.asf,.flv,.f4v,.mpg,.mpeg,.vob,.mts,.m2ts,.3gp,.divx,.wma,.aif,.aiff,.ape,.wv,.mka,.ac3,.dts" hidden />
+           accept="audio/*,video/*,.mp3,.wav,.flac,.ogg,.oga,.opus,.m4a,.aac,.webm,.mp4,.m4v,.mov,.mkv,.avi,.wmv,.asf,.flv,.f4v,.mpg,.mpeg,.vob,.mts,.m2ts,.3gp,.divx,.wma,.aif,.aiff,.ape,.wv,.mka,.ac3,.dts,.m3u,.m3u8" hidden />
   </div>
   <script src="vendor/hls.min.js"></script>
   <script src="visualizers.js"></script>

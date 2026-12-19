@@ -37,6 +37,45 @@ function fallAsleep() {
 sleepSeg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSleep(b.dataset.v); });
 renderSeg(sleepSeg, 'off');
 
+// ---------- Right-click menus ----------
+// A small menu that opens just above a button. Items: { label, hint, on, off, action },
+// { title }, 'sep', or { grid: [items] } for a two-column list.
+const ctxMenu = $('ctxMenu');
+function menuItem(it) {
+  if (it === 'sep') { const d = document.createElement('div'); d.className = 'm-sep'; return d; }
+  if (it.title) { const d = document.createElement('div'); d.className = 'm-title'; d.textContent = it.title; return d; }
+  if (it.grid) { const d = document.createElement('div'); d.className = 'm-grid'; d.append(...it.grid.map(menuItem)); return d; }
+  const b = document.createElement('button');
+  b.className = 'm-item';
+  b.setAttribute('role', 'menuitem');
+  b.classList.toggle('on', !!it.on);
+  b.classList.toggle('off', !!it.off);
+  b.textContent = it.label;
+  if (it.hint) { const h = document.createElement('span'); h.className = 'm-hint'; h.textContent = it.hint; h.title = it.hint; b.append(h); }
+  b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); it.action(); });
+  return b;
+}
+function openMenu(anchor, items) {
+  ctxMenu.replaceChildren(...items.map(menuItem));
+  const r = anchor.getBoundingClientRect();
+  ctxMenu.style.left = '0px';
+  ctxMenu.style.top = '0px';
+  const w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+  const top = Math.max(8, r.top - h - 8);
+  ctxMenu.style.left = `${left}px`;
+  ctxMenu.style.top = `${top}px`;
+  ctxMenu.classList.add('show');
+  ctxMenu.querySelector('.m-item.on, .m-item')?.focus({ preventScroll: false });
+}
+function closeMenu() { ctxMenu.classList.remove('show'); }
+const menuOpen = () => ctxMenu.classList.contains('show');
+document.addEventListener('click', (e) => { if (menuOpen() && !ctxMenu.contains(e.target)) closeMenu(); });
+document.addEventListener('contextmenu', (e) => { if (menuOpen() && !ctxMenu.contains(e.target)) closeMenu(); }, true);
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen()) { e.stopPropagation(); closeMenu(); } }, true);
+window.addEventListener('resize', closeMenu);
+window.addEventListener('blur', closeMenu);
+
 // ---------- Snapshot (S) ----------
 // Saves what's on screen as a PNG in Pictures\Driftwave: the video frame at
 // full resolution, or the visualizer as it looks right now.
@@ -78,17 +117,30 @@ async function takeSnapshot() {
       document.body.classList.remove('snapping');
     }
     flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-    showToast(r?.ok ? 'Snapshot saved to Pictures › Driftwave (right-click 📷 to open)' : `Couldn't save the snapshot${r?.error ? `: ${r.error}` : ''}`, 2200);
+    showToast(r?.ok ? 'Snapshot saved (right-click 📷 to open the folder)' : `Couldn't save the snapshot${r?.error ? `: ${r.error}` : ''}`, 2200);
   } finally {
     document.body.classList.remove('snapping');
     snapping = false;
   }
 }
 snapBtn.addEventListener('click', takeSnapshot);
-// Right-click: open the folder, with the latest snapshot selected.
-snapBtn.addEventListener('contextmenu', (e) => {
+// Right-click: show the last one, open the folder, or pick another folder.
+snapBtn.addEventListener('contextmenu', async (e) => {
   e.preventDefault();
-  window.driftwave?.showSnapshots?.();
+  const dw = window.driftwave;
+  if (!dw?.showSnapshots) return;
+  const dir = await dw.snapshotDir();
+  openMenu(snapBtn, [
+    { title: 'Snapshots' },
+    { label: 'Take a snapshot', hint: 'Or press S', action: takeSnapshot },
+    'sep',
+    { label: 'Show the last snapshot', action: () => dw.showSnapshots('last') },
+    { label: 'Open the snapshots folder', hint: dir, action: () => dw.showSnapshots('folder') },
+    { label: 'Save snapshots to…', hint: 'Choose another folder', action: async () => {
+      const d = await dw.chooseSnapshotDir();
+      showToast(`Snapshots go to ${d}`, 2600);
+    } },
+  ]);
 });
 
 // ---------- Mini player (P) ----------
@@ -105,7 +157,15 @@ async function toggleMini() {
     // Fade out, let the window glide to its new size, fade back in.
     document.body.classList.add('morph');
     await wait(90);
-    miniOn = await window.driftwave.setMini(!miniOn);
+    if (!miniOn) {
+      // The mini bar has no room for the link box, Save menu or shortcut sheet.
+      if (!els.urlBox.classList.contains('hidden')) closeUrlBox();
+      $('dlMenu').classList.add('hidden');
+      toggleKeys(false);
+      closeMenu();
+      showInfo(false);
+    }
+    miniOn = await window.driftwave.setMini(!miniOn, isVideo ? 'video' : 'audio');
     document.body.classList.toggle('mini', miniOn);
     miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
     document.body.classList.remove('morph');
@@ -117,6 +177,50 @@ async function toggleMini() {
   }
 }
 miniBtn.addEventListener('click', toggleMini);
+
+// ---------- Song details (hover the song in the bar) ----------
+// A card grows smoothly out of the bottom-left corner. A short pause before it
+// opens means it doesn't flash up when the mouse just passes by.
+const infoCard = $('infoCard'), infoArtBox = infoCard.querySelector('.info-art');
+let infoTimer = null;
+function fillInfo() {
+  const t = tracks[current];
+  const tags = t.tags || {};
+  $('infoTitle').textContent = t.name;
+  $('infoArtist').textContent = tags.artist || '';
+  $('infoAlbum').textContent = [tags.album, tags.year].filter(Boolean).join(' · ');
+  if (tags.picture) $('infoArt').src = tags.picture;
+  infoArtBox.classList.toggle('has-art', !!tags.picture);
+  const ext = (t.filename.split('.').pop() || '').toUpperCase();
+  const v = companionFor && companion.videoWidth ? companion : audio;
+  const facts = [
+    ['Type', t.live ? 'Live stream' : `${t.stream ? 'Link' : ext}${isVideo ? ' video' : ' audio'}`],
+    ['Length', audio.duration === Infinity ? 'Live' : fmt(audio.duration)],
+  ];
+  if (isVideo && v.videoWidth) facts.push(['Picture', `${v.videoWidth} × ${v.videoHeight}`]);
+  if (t.chapters?.length) facts.push(['Chapters', String(t.chapters.length)]);
+  facts.push(['In Up next', `${current + 1} of ${tracks.length}`]);
+  if (t.pageUrl) { try { facts.push(['From', new URL(t.pageUrl).hostname.replace(/^www\./, '')]); } catch { /* ignore */ } }
+  else if (t.path) facts.push(['Folder', t.path.split(/[\\/]/).slice(-2, -1)[0] || t.path]);
+  $('infoFacts').replaceChildren(...facts.flatMap(([k, val]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k; dd.textContent = val; dd.title = val;
+    return [dt, dd];
+  }));
+}
+function showInfo(on) {
+  clearTimeout(infoTimer);
+  if (on && (current === -1 || document.body.classList.contains('mini'))) return;
+  infoTimer = setTimeout(() => {
+    if (on) { fillInfo(); els.nowCard.classList.remove('show'); }
+    infoCard.classList.toggle('show', on);
+  }, on ? 160 : 140);
+}
+const nowPlayingEl = $('nowPlaying');
+nowPlayingEl.addEventListener('mouseenter', () => showInfo(true));
+nowPlayingEl.addEventListener('mouseleave', () => showInfo(false));
+infoCard.addEventListener('mouseenter', () => clearTimeout(infoTimer));
+infoCard.addEventListener('mouseleave', () => showInfo(false));
 
 // ---------- Playlist links ----------
 // Each video in a playlist joins Up next straight away; its stream is only

@@ -17,6 +17,7 @@ els.fileInput.addEventListener('change', () => {
 });
 els.queueToggle.addEventListener('click', toggleQueue);
 els.clearQueue.addEventListener('click', clearQueue);
+$('saveQueue').addEventListener('click', saveQueue);
 $('shuffleBtn').addEventListener('click', () => setShuffle(!shuffle));
 $('repeatBtn').addEventListener('click', cycleRepeat);
 renderQueueTools();

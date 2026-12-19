@@ -62,3 +62,23 @@ test('newer compares version numbers', () => {
   assert.ok(!newer('0.15.2', '0.15.2'));
   assert.ok(!newer('0.9.0', '0.10.0'));
 });
+
+const { parseM3u, buildM3u } = require('../src/main/util');
+test('parseM3u reads files, links and titles, and skips odd schemes', () => {
+  const text = '\uFEFF#EXTM3U\r\n#EXTINF:215,Artist - Song\r\nsong.mp3\r\nC:\\Music\\a.flac\r\n#EXTINF:-1,Radio\r\nhttps://example.com/live.m3u8\r\njavascript:alert(1)\r\nfile:///tmp/x.wav\r\n';
+  const r = parseM3u(text, '/home/me/lists');
+  assert.equal(r.length, 4);
+  assert.deepEqual(r[0], { location: '/home/me/lists/song.mp3', isLink: false, title: 'Artist - Song', duration: 215 });
+  assert.equal(r[1].isLink, false);
+  assert.equal(r[1].title, null);
+  assert.deepEqual(r[2], { location: 'https://example.com/live.m3u8', isLink: true, title: 'Radio', duration: null });
+  assert.equal(r[3].location, '/tmp/x.wav');
+});
+test('buildM3u round-trips and strips line breaks', () => {
+  const text = buildM3u([{ location: '/m/a.mp3', title: 'One\nTwo', duration: 61.4 }, { location: 'https://x.test/v', title: '', duration: Infinity }]);
+  assert.ok(text.startsWith('#EXTM3U\r\n'));
+  assert.ok(text.includes('#EXTINF:61,One Two\r\n/m/a.mp3'));
+  const back = parseM3u(text, '/');
+  assert.deepEqual(back.map((b) => b.location), ['/m/a.mp3', 'https://x.test/v']);
+  assert.equal(back[1].title, 'v');
+});

@@ -11,11 +11,11 @@
 const { BrowserWindow, app, dialog, ipcMain, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini } = require('./main/window');
+const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind } = require('./main/window');
 const { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
-const { findSubs, hasSoundTrack, probeMedia, readSubs, readTags, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
+const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
-const { getDownloadDir, saveConfig } = require('./main/config');
+const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 
@@ -36,6 +36,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
   ipcMain.handle('read-tags', (_e, file) => readTags(file));
   ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
+  ipcMain.handle('read-playlist', (_e, file) => readPlaylist(file));
+  ipcMain.handle('save-playlist', (_e, entries) => savePlaylist(getWin(), entries));
   ipcMain.handle('download-link', (e, url, mode) => downloadLink(e.sender, url, mode));
   ipcMain.handle('download-dir', () => getDownloadDir());
   ipcMain.handle('choose-download-dir', async () => {
@@ -67,8 +69,15 @@ if (!app.requestSingleInstanceLock()) {
       return saveSnapshot(img.toPNG(), title);
     } catch (err) { return { ok: false, error: err.message || String(err) }; }
   });
-  ipcMain.handle('show-snapshots', () => showSnapshots());
-  ipcMain.handle('set-mini', (_e, on) => setMini(!!on));
+  ipcMain.handle('show-snapshots', (_e, what) => showSnapshots(what === 'folder' ? 'folder' : 'last'));
+  ipcMain.handle('snapshot-dir', () => getSnapDir());
+  ipcMain.handle('choose-snapshot-dir', async () => {
+    const r = await dialog.showOpenDialog(getWin(), { title: 'Save snapshots to…', defaultPath: getSnapDir(), properties: ['openDirectory', 'createDirectory'] });
+    if (!r.canceled && r.filePaths[0]) saveConfig({ snapDir: r.filePaths[0] });
+    return getSnapDir();
+  });
+  ipcMain.handle('set-mini', (_e, on, kind) => setMini(!!on, kind));
+  ipcMain.handle('set-mini-kind', (_e, kind) => setMiniKind(kind));
   ipcMain.handle('set-fullscreen', (_e, on) => setFullscreen(typeof on === 'boolean' ? on : undefined));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(getWin(), { title: 'Play a folder', properties: ['openDirectory'] });

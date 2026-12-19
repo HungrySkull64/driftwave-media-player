@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const { net } = require('electron');
 const { ensureFfmpeg } = require('./tools');
 const { subUrls } = require('./links');
-const { decodeText } = require('./util');
+const { buildM3u, decodeText, parseM3u } = require('./util');
 
 // ---------------------------------------------------------------- Tags
 // Title, artist, album and cover art, read from the file itself.
@@ -56,6 +56,51 @@ function scanFolder(dir) {
   };
   try { if (fs.statSync(dir).isDirectory()) walk(dir, 0); } catch { /* not a folder */ }
   return out;
+}
+
+// ---------------------------------------------------------------- Playlists
+// Up next can be saved as an .m3u8 playlist and opened again later (also from
+// Explorer or by dropping it). Files that have moved are skipped.
+const PLAYLIST_FILE = /\.m3u8?$/i;
+function readPlaylist(file) {
+  try {
+    if (typeof file !== 'string' || !PLAYLIST_FILE.test(file)) return [];
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size > 5e6) return [];
+    const buf = fs.readFileSync(file);
+    const text = /\.m3u8$/i.test(file) ? buf.toString('utf8') : decodeText(buf);
+    const out = [];
+    for (const e of parseM3u(text, path.dirname(file))) {
+      if (e.isLink) { out.push({ link: e.location, title: e.title }); continue; }
+      try {
+        if (MEDIA_FILE.test(e.location) && fs.statSync(e.location).isFile()) {
+          out.push({ name: path.basename(e.location), url: pathToFileURL(e.location).href, path: e.location, title: e.title });
+        }
+      } catch { /* moved or deleted: skip */ }
+      if (out.length >= 5000) break;
+    }
+    return out;
+  } catch { return []; }
+}
+/** Ask where to save, then write the playlist. Entries: {path | link, title, duration}. */
+async function savePlaylist(win, entries) {
+  if (!Array.isArray(entries) || !entries.length) return { ok: false };
+  const { dialog, app } = require('electron');
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save Up next as a playlist',
+    defaultPath: path.join(app.getPath('music'), 'Up next.m3u8'),
+    filters: [{ name: 'Playlist', extensions: ['m3u8'] }],
+  });
+  if (r.canceled || !r.filePath) return { ok: false };
+  const items = entries.slice(0, 5000).map((e) => ({
+    location: typeof e?.link === 'string' && /^https?:\/\//i.test(e.link) ? e.link : typeof e?.path === 'string' ? e.path : '',
+    title: typeof e?.title === 'string' ? e.title : '',
+    duration: Number(e?.duration),
+  }));
+  try {
+    fs.writeFileSync(r.filePath, buildM3u(items), 'utf8');
+    return { ok: true, file: r.filePath, count: items.filter((i) => i.location).length };
+  } catch (err) { return { ok: false, error: err.message }; }
 }
 
 // ---------------------------------------------------------------- Sound fix
@@ -279,4 +324,4 @@ function soundFlow(id, go) {
   if (p) go ? p.stdout.resume() : p.stdout.pause();
 }
 
-module.exports = { findSubs, hasSoundTrack, probeMedia, readSubs, readTags, scanFolder, soundFlow, soundJobs, soundStart, soundStop };
+module.exports = { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop };

@@ -26,7 +26,19 @@ function addTracks(list, playNow) {
   else preloadNext();
 }
 
+const PLAYLIST_EXT = /\.m3u8?$/i;
+/** Open a saved playlist: its songs join Up next (links are looked up when they play). */
+async function addPlaylist(file, playNow) {
+  const items = file && window.driftwave?.readPlaylist ? await window.driftwave.readPlaylist(file) : [];
+  if (!items.length) { showToast('Nothing playable in that playlist', 2200); return; }
+  addTracks(items.map((it) => (it.link
+    ? { file: null, filename: it.title || it.link, name: it.title || it.link, url: null, stream: true, pending: true, pageUrl: it.link }
+    : { file: null, filename: it.name, name: it.title || prettyName(it.name), url: it.url, path: it.path })), playNow);
+  showToast(`Added ${items.length} from ${file.split(/[\\/]/).pop()}`, 2200);
+}
+
 function addFiles(fileList) {
+  for (const f of Array.from(fileList)) if (PLAYLIST_EXT.test(f.name)) addPlaylist(window.driftwave?.pathFor(f), false);
   const files = Array.from(fileList).filter(
     (f) => f.type.startsWith('audio/') || f.type.startsWith('video/') || MEDIA_EXT.test(f.name)
   );
@@ -43,6 +55,7 @@ function addFiles(fileList) {
  * @param {{name: string, url: string, path?: string}[]} items
  */
 function addOpenedFiles(items) {
+  for (const it of items) if (PLAYLIST_EXT.test(it.name)) addPlaylist(it.path, true);
   const ok = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name));
   addTracks(ok.map((it) => ({
     file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path || null,
@@ -79,6 +92,21 @@ function removeTrack(i) {
   }
   renderQueue();
   updateNowPlaying();
+}
+
+/** Save Up next as an .m3u8 playlist (you pick where). */
+async function saveQueue() {
+  if (!tracks.length || !window.driftwave?.savePlaylist) return;
+  const entries = tracks.map((t) => ({
+    path: t.path || null,
+    link: t.pageUrl || (t.stream && /^https?:/i.test(t.url || '') ? t.url : null),
+    title: [t.tags?.artist, t.name].filter(Boolean).join(' - '),
+    duration: t === tracks[current] && isFinite(audio.duration) ? audio.duration : null,
+  })).filter((e) => e.path || e.link);
+  const skipped = tracks.length - entries.length;
+  const r = await window.driftwave.savePlaylist(entries);
+  if (r?.ok) showToast(`Saved ${r.count} to ${r.file.split(/[\\/]/).pop()}${skipped ? ` (${skipped} dropped-in files can't be saved)` : ''}`, 2800);
+  else if (r?.error) showToast(`Couldn't save the playlist: ${r.error}`, 2800);
 }
 
 function clearQueue() {
@@ -276,7 +304,8 @@ function updatePlayButton() {
 // ---------- Now playing card ----------
 let cardTimer = null;
 function showNowCard(ms = 2500) {
-  if (current === -1) return;
+  // Only in the normal window: in mini and fullscreen it would sit on the picture.
+  if (current === -1 || document.body.classList.contains('mini') || document.body.classList.contains('fullscreen')) return;
   const t = tracks[current];
   els.nowTitle.textContent = t.name;
   els.nowArtist.textContent = t.tags?.artist || '';
@@ -432,8 +461,10 @@ for (const d of decks) {
 /** Videos fill the stage; audio-only files get the visualizer. */
 function setVideoMode(on) {
   if (companionFor && companion.videoWidth > 0) on = true;
+  const was = isVideo;
   isVideo = on;
   document.body.classList.toggle('video-mode', on);
+  if (on !== was && document.body.classList.contains('mini')) window.driftwave?.setMiniKind?.(on ? 'video' : 'audio');
   if (on) els.nowCard.classList.remove('show');
 }
 

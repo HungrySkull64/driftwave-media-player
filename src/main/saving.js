@@ -1,14 +1,14 @@
 'use strict';
 // Saving: downloading links, snapshots, showing saved files.
 const path = require('path');
-const { app, shell } = require('electron');
+const { shell } = require('electron');
 const fs = require('fs');
 const { spawn } = require('child_process');
-const { getDownloadDir } = require('./config');
+const { getDownloadDir, getSnapDir } = require('./config');
 const { ensureFfmpeg, ensureYtDlp, jsRuntimeFor, ytEnv } = require('./tools');
 
 // ---------------------------------------------------------------- Snapshots
-const snapDir = () => path.join(app.getPath('pictures'), 'Driftwave');
+const snapDir = getSnapDir;
 let lastSnap = null; // the last snapshot saved this session (never a path from the page)
 
 /** Save a PNG to Pictures\Driftwave, named after what's playing. */
@@ -39,10 +39,12 @@ function saveSnapshot(png, title) {
  * characters in titles can get mangled), show the newest file in the download
  * folder, or just open the folder.
  */
-/** Open Pictures\Driftwave in Explorer, with the latest snapshot selected. */
-function showSnapshots() {
-  if (lastSnap && fs.existsSync(lastSnap)) return shell.showItemInFolder(lastSnap);
+/** Open the snapshots folder in Explorer: with the latest snapshot selected,
+ *  or (what = 'folder') just the folder. */
+function showSnapshots(what) {
   const dir = snapDir();
+  if (what === 'folder') { fs.mkdirSync(dir, { recursive: true }); return shell.openPath(dir); }
+  if (lastSnap && fs.existsSync(lastSnap)) return shell.showItemInFolder(lastSnap);
   try {
     const newest = fs.readdirSync(dir)
       .filter((n) => /\.png$/i.test(n))

@@ -57,6 +57,7 @@ function closeUrlBox() {
   els.urlBox.classList.add('hidden');
   els.urlInput.blur();
 }
+$('urlClose').addEventListener('click', closeUrlBox);
 els.urlInput.addEventListener('keydown', async (e) => {
   e.stopPropagation();               // don't trigger player shortcuts while typing
   if (e.key === 'Escape') return closeUrlBox();

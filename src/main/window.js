@@ -118,28 +118,49 @@ function setFullscreen(on) {
   win.setFullScreen(want);
   return want;
 }
-async function setMini(on) {
+// The mini player is a slim control bar; with a video playing it keeps a small
+// picture above the bar. Sizes are for the inside of the window (no frame).
+const MINI_SIZE = { audio: { width: 480, height: 96 }, video: { width: 480, height: 366 } };
+let miniKind = 'audio';
+function miniBounds(kind, at) {
+  const outer = win.getBounds(), inner = win.getContentBounds();
+  const fw = outer.width - inner.width, fh = outer.height - inner.height;
+  const size = MINI_SIZE[kind] || MINI_SIZE.audio;
+  const b = { x: at.x, y: at.y, width: size.width + fw, height: size.height + fh };
+  // Keep it on screen, e.g. when it grows for a video near the bottom edge.
+  const wa = screen.getDisplayMatching(b).workArea;
+  b.x = Math.max(wa.x, Math.min(b.x, wa.x + wa.width - b.width));
+  b.y = Math.max(wa.y, Math.min(b.y, wa.y + wa.height - b.height));
+  return b;
+}
+async function setMini(on, kind) {
   if (!win || on === mini) return mini;
   mini = on;
   if (on) {
+    miniKind = kind === 'video' ? 'video' : 'audio';
     if (win.isFullScreen()) {
       await new Promise((ok) => { win.once('leave-full-screen', ok); win.setFullScreen(false); setTimeout(ok, 1000); });
     }
+    if (!win) return false;
     const start = win.getBounds();
     normalBounds = { bounds: win.getNormalBounds(), max: win.isMaximized() };
     if (win.isMaximized()) { win.unmaximize(); win.setBounds(start); }
-    win.setMinimumSize(260, 170);
+    win.setMinimumSize(200, 60);
     // First time: the top-left corner. After that, wherever you left it.
-    let b = loadConfig().miniSpot;
-    if (!onScreen(b)) {
+    let at = loadConfig().miniSpot;
+    if (!onScreen(at)) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
-      b = { width: 420, height: 270, x: wa.x + 24, y: wa.y + 24 };
+      at = { x: wa.x + 24, y: wa.y + 24, width: 480, height: 120 };
     }
-    await glideTo(b);
-    if (win && mini) win.setAlwaysOnTop(true, 'floating');
+    await glideTo(miniBounds(miniKind, at));
+    if (win && mini) {
+      win.setResizable(false);
+      win.setAlwaysOnTop(true, 'floating');
+    }
   } else {
     try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
     win.setAlwaysOnTop(false);
+    win.setResizable(true);
     const nb = normalBounds;
     normalBounds = null;
     if (nb) {
@@ -153,6 +174,13 @@ async function setMini(on) {
     } else if (win) win.setMinimumSize(520, 380);
   }
   return mini;
+}
+/** A video started or stopped while mini: grow to show the picture, or shrink back to the bar. */
+async function setMiniKind(kind) {
+  kind = kind === 'video' ? 'video' : 'audio';
+  if (!win || !mini || kind === miniKind) return;
+  miniKind = kind;
+  await glideTo(miniBounds(kind, win.getBounds()));
 }
 
 
@@ -173,4 +201,4 @@ function rendererIsReady() {
   }
 }
 
-module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini };
+module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind };
