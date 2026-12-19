@@ -247,6 +247,7 @@ function linkFields(res, link) {
   return {
     url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null,
     stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0, subs: res.subs || [],
+    origLang: res.origLang || null,
     resolvedAt: Date.now(),
   };
 }

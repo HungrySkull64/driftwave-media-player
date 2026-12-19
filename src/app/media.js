@@ -44,10 +44,14 @@ function loadDeck(d, t, pos = 0) {
       const list = data.audioTracks || [];
       if (list.length < 2) return;
       const label = (a) => `${a.name || ''} ${a.attrs?.NAME || ''}`;
-      const lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+      const base = (s) => String(s || '').split(/[-_]/)[0].toLowerCase();
+      const dub = (a) => /dubbed|\bdub\b|descriptive/i.test(label(a));
+      const orig = base(t.origLang);
+      // Marked original, then the video's own language, then the default (never a dub).
       let i = list.findIndex((a) => /original/i.test(label(a)));
-      if (i < 0) i = list.findIndex((a) => a.default);
-      if (i < 0) i = list.findIndex((a) => (a.lang || '').toLowerCase().startsWith(lang));
+      if (i < 0 && orig) i = list.findIndex((a) => base(a.lang) === orig && !dub(a));
+      if (i < 0) i = list.findIndex((a) => a.default && !dub(a));
+      if (i < 0) i = list.findIndex((a) => !dub(a));
       if (i >= 0 && d.hls.audioTrack !== i) d.hls.audioTrack = i;
       if (d === active) refreshLang();
     });

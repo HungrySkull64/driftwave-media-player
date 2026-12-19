@@ -65,6 +65,24 @@ const newer = (a, b) => {
   return false;
 };
 
+// ---------------------------------------------------------------- YouTube sound tracks
+/**
+ * Many YouTube videos carry auto-dubbed sound tracks. Score a sound format so
+ * the video's own language always wins: marked "original", or in the video's
+ * language (videoLang, from yt-dlp's `language`), and never a dub or an audio
+ * description unless nothing else exists.
+ */
+function audioRank(f, videoLang) {
+  const note = `${f.format_note || ''} ${f.format || ''}`;
+  const base = (s) => String(s || '').split(/[-_]/)[0].toLowerCase();
+  let r = Number(f.language_preference) || 0;
+  if (/original/i.test(note)) r += 100;
+  if (/dubbed|\bdub\b|descriptive|audio description/i.test(note)) r -= 100;
+  if (videoLang && f.language && base(f.language) === base(videoLang)) r += 40;
+  if (/\(default\)/i.test(note)) r += 5;
+  return r;
+}
+
 // ---------------------------------------------------------------- Playlists (.m3u / .m3u8)
 /**
  * Read a playlist's text. Each entry is a web link (http/https) or a file;
@@ -108,4 +126,4 @@ function buildM3u(items) {
   return lines.join('\r\n') + '\r\n';
 }
 
-module.exports = { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u };
+module.exports = { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

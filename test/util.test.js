@@ -91,3 +91,20 @@ test('buildM3u round-trips and strips line breaks', () => {
   assert.deepEqual(back.map((b) => b.location), [a, 'https://x.test/v']);
   assert.equal(back[1].title, 'v');
 });
+
+const { audioRank } = require('../src/main/util');
+test('audioRank picks the original sound track over auto-dubs', () => {
+  const fmts = [
+    { id: 'es', format_note: 'Spanish (Latin America) dubbed-auto, medium', language: 'es-419', language_preference: -1, abr: 130 },
+    { id: 'en', format_note: 'English original (default), medium', language: 'en', language_preference: 10, abr: 128 },
+    { id: 'hi', format_note: 'Hindi dubbed-auto, medium', language: 'hi', abr: 160 },
+  ];
+  const best = (list, lang) => [...list].sort((a, b) => audioRank(b, lang) - audioRank(a, lang))[0].id;
+  assert.equal(best(fmts, 'en'), 'en');
+  // Some YouTube apps leave out the "original" note: the video's language still wins.
+  const bare = fmts.map(({ id, language, abr }) => ({ id, language, abr }));
+  assert.equal(best(bare, 'en'), 'en');
+  assert.equal(best(bare.slice(0, 1).concat({ id: 'ja', language: 'ja' }), 'ja'), 'ja');
+  // A dub is the last choice even when it's the only one marked default.
+  assert.equal(best([{ id: 'd', format_note: 'French dubbed (default)' }, { id: 'p', format_note: 'medium' }], null), 'p');
+});

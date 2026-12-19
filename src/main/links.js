@@ -6,7 +6,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader } = require('./util');
+const { audioRank, isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader } = require('./util');
 
 // ---------------------------------------------------------------- Open URL
 // Experimental: play links. Direct media/stream links play as-is; pages like
@@ -119,8 +119,6 @@ function viaProxy(url, headers, cookies) {
  * YouTube: one call for all the details, then pick the best picture (up to
  * 1080p, preferring H.264 for smooth playback) and the best sound ourselves.
  */
-// Many YouTube videos carry auto-dubbed sound tracks; always prefer the original.
-const origRank = (f) => (/original/i.test(`${f.format_note || ''} ${f.format || ''}`) ? 100 : 0) + (f.language_preference ?? 0);
 
 // Without a working JavaScript runtime YouTube only hands out a low-quality
 // (360p) stream, so check what we got and retry with the built-in runtime.
@@ -164,7 +162,7 @@ async function extractYouTube(bin, url) {
   const video = fmts.filter((f) => direct(f) && f.vcodec && f.vcodec !== 'none' && (!f.acodec || f.acodec === 'none') && (f.height || 0) <= 1080)
     .sort((a, b) => score(b) - score(a))[0];
   const audio = fmts.filter((f) => direct(f) && f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
-    .sort((a, b) => origRank(b) - origRank(a) || (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
+    .sort((a, b) => audioRank(b, json.language) - audioRank(a, json.language) || (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
   // A ready-made HLS stream (picture + sound together) is the backup if the
   // separate streams refuse to play.
   // YouTube's HLS variants are often picture-only; the master playlist
@@ -176,8 +174,9 @@ async function extractYouTube(bin, url) {
   const hls = hlsMuxed || (master ? { url: master, http_headers: hlsFmts[0].http_headers } : null);
   rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
   const subs = live ? [] : youTubeSubs(json);
-  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl, subs };
-  if (hls) return { title, live, url: hls.url, safeUrl, subs };
+  const origLang = json.language || audio?.language || null;
+  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl, subs, origLang };
+  if (hls) return { title, live, url: hls.url, safeUrl, subs, origLang };
   const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
   if (muxed) return { title, live, url: muxed.url };
   throw new Error('YouTube gave no playable stream for this video');
