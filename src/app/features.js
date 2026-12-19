@@ -182,7 +182,20 @@ miniBtn.addEventListener('click', toggleMini);
 $('miniFullBtn').addEventListener('click', toggleMini);
 // With a video, the mini player can drop the picture and be just the bar (remembered).
 let miniVideo = localStorage.getItem('miniVideo') !== 'off';
-const miniKind = () => (isVideo && miniVideo ? 'video' : 'audio');
+// With music, ✦ beside repeat grows a visualizer above the bar (remembered too).
+let miniVis = localStorage.getItem('miniVis') === 'on';
+const miniKind = () => ((isVideo ? miniVideo : miniVis) ? 'video' : 'audio');
+const miniVisBtn = $('miniVisBtn');
+function showMiniVis(on) {
+  miniVis = on;
+  localStorage.setItem('miniVis', on ? 'on' : 'off');
+  document.body.classList.toggle('mini-vis', on);
+  miniVisBtn.title = on ? 'Hide the visualizer (just the bar)' : 'Show the visualizer';
+  if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
+  requestAnimationFrame(updateMarquee);
+}
+miniVisBtn.addEventListener('click', () => showMiniVis(!miniVis));
+showMiniVis(miniVis);
 const miniVidBtn = $('miniVidBtn');
 function showMiniVideo(on) {
   miniVideo = on;

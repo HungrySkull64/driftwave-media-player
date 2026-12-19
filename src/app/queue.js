@@ -308,8 +308,11 @@ function updateMarquee() {
   if (!document.body.classList.contains('mini')) return;
   const d = el.scrollWidth - el.clientWidth;
   if (d > 4) {
+    const span = document.createElement('span');
+    span.textContent = el.textContent;
+    el.replaceChildren(span);
     el.style.setProperty('--marquee-d', `${d + 24}px`);
-    el.style.setProperty('--marquee-t', `${Math.max(6, (d + 24) / 22)}s`);
+    el.style.setProperty('--marquee-t', `${Math.max(8, (d + 24) / 18)}s`);
     el.classList.add('marquee');
   }
 }

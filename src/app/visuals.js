@@ -254,14 +254,16 @@ function frame(now) {
   // Minimized or covered: nothing to see, so draw nothing (the music carries on).
   if (document.hidden) return;
   renderSubs();
-  if (document.body.classList.contains('mini')) {
-    drawMini(now, dt);
+  // Mini: just the glowing bar, unless its visualizer is open (music only).
+  const mini = document.body.classList.contains('mini');
+  if (mini) drawMini(now, dt);
+  if (mini && (isVideo || !document.body.classList.contains('mini-vis'))) {
     showMilkdrop(false);
     if (!wasIdle) g.clearRect(0, 0, W, H);
     wasIdle = true;
     return;
   }
-  miniRested = false;
+  if (!mini) miniRested = false;
   const idle = !analyser || current === -1 || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {

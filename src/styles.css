@@ -347,8 +347,8 @@ body.snapping #visName, body.snapping #nowCard, body.snapping #qualBadge, body.s
    in the top-right corner; drag the player by its art or title. */
 #miniGlow, #miniViz, #miniTime { display: none; }
 body.mini #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage" "bar"; }
-body.mini:not(.video-mode) #app, body.mini.mini-novid #app { grid-template-rows: 0 auto; }
-body.mini:not(.video-mode) #stage, body.mini.mini-novid #stage { visibility: hidden; }
+body.mini:not(.video-mode):not(.mini-vis) #app, body.mini.video-mode.mini-novid #app { grid-template-rows: 0 auto; }
+body.mini:not(.video-mode):not(.mini-vis) #stage, body.mini.video-mode.mini-novid #stage { visibility: hidden; }
 body.mini #titlebar { display: none; }
 body.mini #queuePanel, body.mini #nowCard, body.mini #settings, body.mini #dlMenu, body.mini #urlBox,
 body.mini #keys, body.mini #infoCard, body.mini #visName, body.mini #ctxMenu { display: none !important; }
@@ -363,8 +363,11 @@ body.mini #bar { position: relative; overflow: hidden; background: var(--panel);
   grid-template-columns: 78px minmax(0, 1fr) auto; grid-template-rows: auto auto;
   grid-template-areas: "art text text" "art ctrl vol"; gap: 2px 14px; padding: 12px 14px 18px; align-items: center; }
 body.mini .controls, body.mini #right, body.mini .seek { -webkit-app-region: no-drag; }
-body.mini:not(.video-mode) .text, body.mini.mini-novid .text { padding-right: 52px; }
-body.mini.video-mode #bar { border-top: 1px solid var(--line); }
+body.mini:not(.video-mode):not(.mini-vis) .text, body.mini.video-mode.mini-novid .text { padding-right: 52px; }
+body.mini.video-mode #bar, body.mini.mini-vis #bar { border-top: 1px solid var(--line); }
+/* ✦ beside repeat: the mini player grows a visualizer above the bar (not for videos). */
+body.mini.video-mode #miniVisBtn { display: none; }
+body.mini.mini-vis #miniVisBtn { color: var(--accent2); }
 body.mini #thumb, body.mini #miniViz, body.mini .text, body.mini .controls, body.mini #right { position: relative; z-index: 1; }
 body.mini #miniGlow { display: block; position: absolute; inset: -20%; width: 140%; height: 140%; z-index: 0;
   filter: blur(26px) saturate(1.4); opacity: .75; pointer-events: none; }
@@ -377,8 +380,10 @@ body.mini #thumb.show + #miniViz { display: none; }
 body.mini .text { grid-area: text; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; padding-top: 2px; }
 body.mini #title { grid-column: 1 / -1; font-size: 14px; letter-spacing: .01em; text-overflow: clip;
   -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
-body.mini #title.marquee { animation: marquee var(--marquee-t, 12s) ease-in-out infinite alternate; }
-@keyframes marquee { 0%, 15% { text-indent: 0; } 85%, 100% { text-indent: calc(-1 * var(--marquee-d, 0px)); } }
+/* Slides the title as one smooth layer (moving the text itself jittered on Windows). */
+body.mini #title.marquee span { display: inline-block; will-change: transform;
+  animation: marquee var(--marquee-t, 12s) linear infinite alternate; }
+@keyframes marquee { 0%, 12% { transform: translateX(0); } 88%, 100% { transform: translateX(calc(-1 * var(--marquee-d, 0px))); } }
 body.mini #subtitle { color: var(--accent2); font-size: 12px; margin-top: 1px; }
 body.mini #miniTime { display: block; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 body.mini .controls { grid-area: ctrl; gap: 2px; margin-left: -5px; }

@@ -13,11 +13,6 @@
       <img class="tb-logo" src="assets/logo.svg" alt="" />
       <span id="tbTitle">Driftwave Media Player</span>
     </header>
-    <div id="winCtl">
-      <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5.5h8"/></svg></button>
-      <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1"/></svg></button>
-      <button id="wClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
-    </div>
     <main id="stage">
       <video id="deckA" class="deck active" preload="auto" playsinline></video>
       <video id="deckB" class="deck" preload="auto" playsinline></video>
@@ -73,6 +68,7 @@
           <button id="play" class="icon big" title="Play / Pause (Space)">▶</button>
           <button id="next" class="icon" title="Next (Ctrl+→)">⏭</button>
           <button id="repeatBtn" class="icon mode" title="Repeat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"/></svg><span class="one-badge">1</span></button>
+          <button id="miniVisBtn" class="icon mode mini-only" title="Show the visualizer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
         </div>
         <div class="seek">
           <span id="cur">0:00</span>
@@ -97,6 +93,12 @@
         <button id="miniFullBtn" class="icon mode mini-only" title="Back to the full player (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
     </footer>
+    <!-- – ▢ ✕ come after the bar: on Windows a later drag area would cover them in mini. -->
+    <div id="winCtl">
+      <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5.5h8"/></svg></button>
+      <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1"/></svg></button>
+      <button id="wClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+    </div>
 
     <div id="ctxMenu" role="menu"></div>
 
