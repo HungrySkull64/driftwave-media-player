@@ -64,21 +64,30 @@ test('newer compares version numbers', () => {
 });
 
 const { parseM3u, buildM3u } = require('../src/main/util');
+const nodePath = require('path');
+const { pathToFileURL } = require('url');
+// Paths are checked with path.resolve so the tests pass on Windows (CI) and Linux.
 test('parseM3u reads files, links and titles, and skips odd schemes', () => {
-  const text = '\uFEFF#EXTM3U\r\n#EXTINF:215,Artist - Song\r\nsong.mp3\r\nC:\\Music\\a.flac\r\n#EXTINF:-1,Radio\r\nhttps://example.com/live.m3u8\r\njavascript:alert(1)\r\nfile:///tmp/x.wav\r\n';
-  const r = parseM3u(text, '/home/me/lists');
-  assert.equal(r.length, 4);
-  assert.deepEqual(r[0], { location: '/home/me/lists/song.mp3', isLink: false, title: 'Artist - Song', duration: 215 });
-  assert.equal(r[1].isLink, false);
-  assert.equal(r[1].title, null);
-  assert.deepEqual(r[2], { location: 'https://example.com/live.m3u8', isLink: true, title: 'Radio', duration: null });
-  assert.equal(r[3].location, '/tmp/x.wav');
+  const base = nodePath.resolve('/home/me/lists');
+  const fileUrl = pathToFileURL(nodePath.resolve('/tmp/x.wav')).href;
+  const text = `\uFEFF#EXTM3U\r\n#EXTINF:215,Artist - Song\r\nsong.mp3\r\n#EXTINF:-1,Radio\r\nhttps://example.com/live.m3u8\r\njavascript:alert(1)\r\nmailto:me@example.com\r\n${fileUrl}\r\n`;
+  const r = parseM3u(text, base);
+  assert.equal(r.length, 3);
+  assert.deepEqual(r[0], { location: nodePath.join(base, 'song.mp3'), isLink: false, title: 'Artist - Song', duration: 215 });
+  assert.deepEqual(r[1], { location: 'https://example.com/live.m3u8', isLink: true, title: 'Radio', duration: null });
+  assert.equal(r[2].location, nodePath.resolve('/tmp/x.wav'));
+});
+test('parseM3u accepts Windows drive paths', () => {
+  const r = parseM3u('C:\\Music\\a.flac\n', '/');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].isLink, false);
 });
 test('buildM3u round-trips and strips line breaks', () => {
-  const text = buildM3u([{ location: '/m/a.mp3', title: 'One\nTwo', duration: 61.4 }, { location: 'https://x.test/v', title: '', duration: Infinity }]);
+  const a = nodePath.resolve('/m/a.mp3');
+  const text = buildM3u([{ location: a, title: 'One\nTwo', duration: 61.4 }, { location: 'https://x.test/v', title: '', duration: Infinity }]);
   assert.ok(text.startsWith('#EXTM3U\r\n'));
-  assert.ok(text.includes('#EXTINF:61,One Two\r\n/m/a.mp3'));
+  assert.ok(text.includes(`#EXTINF:61,One Two\r\n${a}`));
   const back = parseM3u(text, '/');
-  assert.deepEqual(back.map((b) => b.location), ['/m/a.mp3', 'https://x.test/v']);
+  assert.deepEqual(back.map((b) => b.location), [a, 'https://x.test/v']);
   assert.equal(back[1].title, 'v');
 });
