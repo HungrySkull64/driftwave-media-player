@@ -4,7 +4,7 @@ const { app, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
-const { NODE_RUNTIME, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run } = require('./tools');
+const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
 const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader } = require('./util');
 
@@ -126,7 +126,7 @@ const origRank = (f) => (/original/i.test(`${f.format_note || ''} ${f.format || 
 // (360p) stream, so check what we got and retry with the built-in runtime.
 const bestHeight = (json) => Math.max(0, ...(json.formats || []).filter((f) => f.url && f.vcodec && f.vcodec !== 'none').map((f) => f.height || 0));
 async function youTubeInfo(bin, url) {
-  const ask = async (runtime) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...runtime, '-J', url], 90000));
+  const ask = async (runtime) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...runtime, ...ytWorkaround(url), '-J', url], 90000));
   const runtime = await jsRuntimeFor(url);
   let json = await ask(runtime);
   const first = json;
@@ -263,6 +263,17 @@ async function resolveUrl(url) {
     try {
       return { ok: true, ...(await extract(bin, u.href)) };
     } catch (first) {
+      // YouTube's "confirm you're not a bot": try the other ways in (no sign-in).
+      if (isBotCheck(first.message) && isYouTube(u)) {
+        for (const step of YT_BOT_STEPS) {
+          setYtWorkaround(step);
+          try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* next way */ }
+        }
+        setYtWorkaround([]);
+        try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
+        try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* still blocked */ }
+        throw new Error('YouTube wants to check this connection isn’t a bot. Driftwave tried a few other ways in; please try again in a few minutes.');
+      }
       // Blocked by a bot check: try again looking like Firefox.
       if (/client challenge/i.test(first.message) && !impersonateHosts.has(u.hostname.toLowerCase())) {
         impersonateHosts.add(u.hostname.toLowerCase());

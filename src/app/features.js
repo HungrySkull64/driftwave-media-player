@@ -167,6 +167,8 @@ async function toggleMini() {
     }
     miniOn = await window.driftwave.setMini(!miniOn, isVideo ? 'video' : 'audio');
     document.body.classList.toggle('mini', miniOn);
+    if (miniOn && current !== -1) $('miniTime').textContent = `${fmt(audio.currentTime)} / ${durText()}`;
+    requestAnimationFrame(updateMarquee);
     miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
     document.body.classList.remove('morph');
     resizeCanvas();
@@ -177,6 +179,21 @@ async function toggleMini() {
   }
 }
 miniBtn.addEventListener('click', toggleMini);
+$('tbFull').addEventListener('click', toggleMini);
+// Scroll anywhere on the mini bar to change the volume.
+els.bar = $('bar');
+els.bar.addEventListener('wheel', (e) => {
+  if (!miniOn || e.target === els.seek || e.target === els.volume) return;
+  e.preventDefault();
+  const s = wheelSteps(e);
+  if (s) setVolume(volume + 0.05 * s);
+}, { passive: false });
+
+// Our own title bar is shown only when Windows leaves the title area to us.
+const wco = navigator.windowControlsOverlay;
+const checkWco = () => document.body.classList.toggle('wco', !!wco?.visible);
+wco?.addEventListener?.('geometrychange', checkWco);
+checkWco();
 
 // ---------- Song details (hover the song in the bar) ----------
 // A card grows smoothly out of the bottom-left corner. A short pause before it

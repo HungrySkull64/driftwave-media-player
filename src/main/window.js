@@ -31,6 +31,14 @@ function sendFiles(paths) {
   else pending.push(...items);
 }
 
+const TITLE_BAR = {
+  normal: { color: '#0b0b12', symbolColor: '#8a8aa6', height: 32 },
+  mini: { color: '#13131d', symbolColor: '#8a8aa6', height: 30 },
+};
+function titleBar(kind) {
+  try { win.setTitleBarOverlay(TITLE_BAR[kind]); } catch { /* not supported here */ }
+}
+
 function createWindow() {
   // Come back to the size and place you left (if that spot is still on a screen).
   const saved = loadConfig().winBounds;
@@ -44,6 +52,10 @@ function createWindow() {
     backgroundColor: '#0b0b12',
     title: 'Driftwave Media Player',
     autoHideMenuBar: true,
+    // Our own dark title bar: Windows still draws the – ▢ ✕ buttons (in our
+    // colours) and snapping still works; the page draws the rest.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: TITLE_BAR.normal,
     icon: path.join(SRC, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(SRC, 'preload.js'),
@@ -120,7 +132,7 @@ function setFullscreen(on) {
 }
 // The mini player is a slim control bar; with a video playing it keeps a small
 // picture above the bar. Sizes are for the inside of the window (no frame).
-const MINI_SIZE = { audio: { width: 480, height: 96 }, video: { width: 480, height: 366 } };
+const MINI_SIZE = { audio: { width: 460, height: 142 }, video: { width: 460, height: 401 } };
 let miniKind = 'audio';
 function miniBounds(kind, at) {
   const outer = win.getBounds(), inner = win.getContentBounds();
@@ -152,15 +164,19 @@ async function setMini(on, kind) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
       at = { x: wa.x + 24, y: wa.y + 24, width: 480, height: 120 };
     }
+    titleBar('mini');
     await glideTo(miniBounds(miniKind, at));
     if (win && mini) {
       win.setResizable(false);
+      win.setMaximizable(false);
       win.setAlwaysOnTop(true, 'floating');
     }
   } else {
     try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
     win.setAlwaysOnTop(false);
     win.setResizable(true);
+    win.setMaximizable(true);
+    titleBar('normal');
     const nb = normalBounds;
     normalBounds = null;
     if (nb) {

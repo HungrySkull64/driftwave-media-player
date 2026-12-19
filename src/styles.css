@@ -14,8 +14,22 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .hidden { display: none !important; }
 
 #app { display: grid; height: 100vh;
-  grid-template-columns: 1fr auto; grid-template-rows: 1fr auto;
-  grid-template-areas: "stage queue" "bar bar"; }
+  grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title title" "stage queue" "bar bar"; }
+
+/* Our own title bar (Windows draws – ▢ ✕ on the right, in our colours). Only
+   shown when the window really has no system title bar (body.wco). */
+#titlebar { grid-area: title; display: none; align-items: center; gap: 8px; height: env(titlebar-area-height, 32px);
+  padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 10px) 0 12px;
+  background: var(--bg); color: var(--muted); font-size: 12px; -webkit-app-region: drag; user-select: none; }
+body.wco #titlebar { display: flex; }
+body.wco.fullscreen #titlebar { display: none; }
+.tb-logo { width: 16px; height: 16px; flex: none; }
+#tbTitle { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-brand, .tb-btn { display: none; }
+.tb-btn { -webkit-app-region: no-drag; margin-left: auto; width: 28px; height: 22px; border-radius: 6px; color: var(--muted); font-size: 14px; }
+.tb-btn:hover { color: var(--text); background: #1f1f30; }
+body.wco #urlBox { top: 48px; }
 
 #stage { grid-area: stage; position: relative; min-height: 0; }
 /* Mini player in / out: the player fades while the window glides. */
@@ -137,7 +151,7 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
 #visName.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* Fullscreen: visuals take over, controls float in on mouse move */
-body.fullscreen #app { grid-template-columns: 1fr; grid-template-areas: "stage" "stage"; }
+body.fullscreen #app { grid-template-columns: 1fr; grid-template-rows: 0 minmax(0, 1fr) auto; grid-template-areas: "title" "stage" "stage"; }
 body.fullscreen #queuePanel { display: none; }
 body.fullscreen #bar { position: fixed; left: 0; right: 0; bottom: 0;
   background: rgba(19, 19, 29, .82); backdrop-filter: blur(8px);
@@ -313,30 +327,61 @@ body.fullscreen.awake #subs { bottom: max(6%, 110px); transition: bottom .3s; }
 @keyframes snapflash { 0% { opacity: .35; } 100% { opacity: 0; } }
 body.snapping #visName, body.snapping #nowCard, body.snapping #qualBadge, body.snapping #subs, body.snapping #flash { visibility: hidden; }
 
-/* Mini player: a slim control bar that stays on top. With a video playing, a
-   small picture sits above the bar. */
-body.mini #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage" "bar"; }
-body.mini:not(.video-mode) #app { grid-template-rows: 0 auto; }
+/* ---------- Mini player: "Driftwave minimized" ----------
+   A small widget that stays on top: cover art that glows with the beat (or a
+   tiny live visualizer), the song, gradient controls, and a glowing timebar
+   along the bottom edge, over a soft aurora that moves with the music. With a
+   video playing, the picture sits between the header and the controls. */
+#miniGlow, #miniViz, #miniTime { display: none; }
+body.mini #app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "title" "stage" "bar"; }
+body.mini:not(.video-mode) #app { grid-template-rows: auto 0 auto; }
 body.mini:not(.video-mode) #stage { visibility: hidden; }
 body.mini #queuePanel, body.mini #nowCard, body.mini #settings, body.mini #dlMenu, body.mini #urlBox,
 body.mini #keys, body.mini #infoCard, body.mini #visName, body.mini #ctxMenu { display: none !important; }
-body.mini #bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "now ctrl" "seek right";
-  gap: 6px 14px; padding: 10px 14px; align-items: center; }
-body.mini:not(.video-mode) #bar { border-top: 0; height: 100vh; }
-body.mini #transport { display: contents; }
-body.mini #nowPlaying { grid-area: now; }
-body.mini .controls { grid-area: ctrl; gap: 4px; }
-body.mini .seek { grid-area: seek; gap: 8px; }
-body.mini #right { grid-area: right; gap: 2px; }
-body.mini #right > :not(#miniBtn):not(#mute):not(#volume) { display: none; }
-body.mini #volume { width: 70px; }
-body.mini #thumb { width: 36px; height: 36px; border-radius: 6px; }
-body.mini #title { font-size: 13px; }
-body.mini #subtitle { font-size: 11px; }
-body.mini .icon { width: 28px; height: 28px; font-size: 13px; }
-body.mini .icon.mode { width: 26px; height: 26px; }
+/* Header */
+body.mini #titlebar { background: var(--panel); height: env(titlebar-area-height, 30px); }
+body.mini #tbTitle { display: none; }
+body.mini .tb-brand { display: block; font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+  background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body.mini .tb-btn { display: grid; place-items: center; }
+/* Body */
+body.mini #bar { position: relative; overflow: hidden; background: var(--panel); border-top: 0;
+  grid-template-columns: 78px minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  grid-template-areas: "art text text" "art ctrl vol"; gap: 2px 14px; padding: 8px 14px 18px; align-items: center; }
+body.mini.video-mode #bar { border-top: 1px solid var(--line); }
+body.mini #thumb, body.mini #miniViz, body.mini .text, body.mini .controls, body.mini #right { position: relative; z-index: 1; }
+body.mini #miniGlow { display: block; position: absolute; inset: -20%; width: 140%; height: 140%; z-index: 0;
+  filter: blur(26px) saturate(1.4); opacity: .75; pointer-events: none; }
+body.mini #transport, body.mini #nowPlaying { display: contents; }
+body.mini #thumb, body.mini #miniViz { grid-area: art; width: 78px; height: 78px; border-radius: 14px; object-fit: cover;
+  box-shadow: 0 0 calc(6px + var(--beat, 0) * 26px) rgba(139, 124, 255, calc(.25 + var(--beat, 0) * .5)), 0 6px 18px rgba(0, 0, 0, .45);
+  transform: scale(calc(1 + var(--beat, 0) * .03)); }
+body.mini #miniViz { display: block; background: radial-gradient(circle at 30% 25%, rgba(139, 124, 255, .25), transparent 65%), var(--bg); }
+body.mini #thumb.show + #miniViz { display: none; }
+body.mini .text { grid-area: text; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 10px; padding-top: 2px; }
+body.mini #title { grid-column: 1 / -1; font-size: 14px; letter-spacing: .01em; text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+body.mini #title.marquee { animation: marquee var(--marquee-t, 12s) ease-in-out infinite alternate; }
+@keyframes marquee { 0%, 15% { text-indent: 0; } 85%, 100% { text-indent: calc(-1 * var(--marquee-d, 0px)); } }
+body.mini #subtitle { color: var(--accent2); font-size: 12px; margin-top: 1px; }
+body.mini #miniTime { display: block; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+body.mini .controls { grid-area: ctrl; gap: 2px; margin-left: -5px; }
+body.mini .icon { width: 30px; height: 30px; font-size: 13px; }
+body.mini .icon.mode { width: 28px; height: 28px; }
 body.mini .icon.mode svg { width: 15px; height: 15px; }
-body.mini .icon.big { width: 34px; height: 34px; font-size: 14px; }
+body.mini .icon.big { width: 38px; height: 38px; margin: 0 4px; font-size: 14px; color: #0b0b12;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 16px rgba(139, 124, 255, .4); }
+body.mini .icon.big:hover { filter: brightness(1.1); background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+body.mini #right { grid-area: vol; gap: 2px; }
+body.mini #right > :not(#mute):not(#volume) { display: none; }
+body.mini #volume { width: 64px; }
+/* The timebar is a glowing line along the bottom edge; it thickens on hover. */
+body.mini .seek { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; gap: 0; z-index: 2; align-items: flex-end; }
+body.mini #cur, body.mini #dur { display: none; }
+body.mini #seek { height: 3px; border-radius: 0; transition: height .15s;
+  background: linear-gradient(90deg, var(--accent), var(--accent2)) 0 0 / var(--fill, 0%) 100% no-repeat, rgba(36, 36, 58, .8); }
+body.mini .seek:hover #seek { height: 6px; }
+body.mini #seek::-webkit-slider-thumb { width: 10px; height: 10px; }
 body.mini #qualBadge { top: 8px; right: 8px; }
 #miniBtn { font-size: 16px; }
 body.mini #miniBtn { color: var(--accent2); }

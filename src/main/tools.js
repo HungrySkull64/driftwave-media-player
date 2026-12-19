@@ -102,6 +102,22 @@ async function jsRuntimeFor(url) {
   if (denoFailed) return NODE_RUNTIME;
   try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
 }
+// YouTube sometimes answers "Sign in to confirm you're not a bot" (it does this
+// to some internet connections now and then). Asking over IPv4, or as one of
+// YouTube's other apps, usually gets through without signing in. Once a way
+// works it is kept for the rest of the session.
+let ytBotArgs = [];
+const YT_BOT_STEPS = [
+  ['-4'],
+  ['-4', '--extractor-args', 'youtube:player_client=tv,web_safari'],
+  ['-4', '--extractor-args', 'youtube:player_client=mweb,web_embedded'],
+];
+const isBotCheck = (msg) => /confirm you.{0,3}re not a bot|sign in to confirm/i.test(String(msg));
+function ytWorkaround(url) {
+  try { return isYouTube(new URL(url)) ? ytBotArgs : []; } catch { return []; }
+}
+function setYtWorkaround(args) { ytBotArgs = args; }
+
 function ytEnv(bin) {
   return /yt-dlp/i.test(path.basename(bin))
     ? { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
@@ -113,7 +129,8 @@ function run(bin, args, timeout = 60000) {
     execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
       if (err) {
         const line = (stderr || err.message).trim().split('\n').pop();
-        const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0];
+        // A character the console couldn't show (usually a curly apostrophe) becomes ’.
+        const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0].replace(/\uFFFD/g, '’');
         reject(new Error(msg.length > 180 ? msg.slice(0, 177) + '…' : msg));
       }
       else resolve(stdout);
@@ -159,4 +176,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { NODE_RUNTIME, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, updateYtDlpNow, ytDlpPath, ytEnv };
+module.exports = { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };

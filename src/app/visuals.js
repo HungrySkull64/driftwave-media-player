@@ -172,6 +172,72 @@ function milkdropSend(msg) {
   milkdropFrame?.contentWindow?.postMessage(msg, '*');
 }
 
+// ---------- Mini player visuals ----------
+// The mini bar has no big visualizer, but it isn't dead: the cover art glows
+// and swells with the beat, a soft aurora drifts behind the controls, and
+// songs without cover art get a tiny live visualizer in the art square.
+// Drawn at about 30 frames a second, and not at all while paused.
+const miniGlowEl = $('miniGlow'), miniVizEl = $('miniViz');
+const mg = miniGlowEl.getContext('2d'), mv = miniVizEl.getContext('2d');
+let miniPh = 0, miniAcc = 0, miniRested = false;
+const miniLevels = new Float32Array(12);
+function drawMini(now, dt) {
+  const playing = !!analyser && current !== -1 && !audio.paused;
+  if (!playing && miniRested) return;
+  miniAcc += dt;
+  if (playing && miniAcc < 1 / 32) return;
+  const step = miniAcc;
+  miniAcc = 0;
+  const a = playing ? snapshot(analyser, now / 1000, step) : null;
+  const beat = a ? Math.min(1, a.pulse * 0.75 + a.nb * 0.3) : 0;
+  els.bar.style.setProperty('--beat', beat.toFixed(3));
+  miniPh += step * (0.3 + (a ? a.nm * 0.7 : 0));
+  // Aurora: drawn small; CSS blurs and stretches it.
+  const w = miniGlowEl.width, h = miniGlowEl.height;
+  mg.globalCompositeOperation = 'source-over';
+  mg.fillStyle = '#13131d';
+  mg.fillRect(0, 0, w, h);
+  mg.globalCompositeOperation = 'lighter';
+  const blob = (x, y, r, rgb, al) => {
+    const gr = mg.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${rgb},${al})`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
+    mg.fillStyle = gr;
+    mg.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  const nb = a ? a.nb : 0, nm = a ? a.nm : 0, nt = a ? a.nt : 0;
+  blob(w * (0.22 + 0.14 * Math.sin(miniPh)), h * (0.5 + 0.3 * Math.cos(miniPh * 1.3)), 30 + nb * 24, '139,124,255', 0.3 + beat * 0.5);
+  blob(w * (0.78 + 0.14 * Math.cos(miniPh * 0.8)), h * (0.5 + 0.3 * Math.sin(miniPh * 1.1)), 28 + nt * 22, '62,230,200', 0.22 + nt * 0.4);
+  blob(w * (0.5 + 0.28 * Math.sin(miniPh * 0.55)), h * 0.55, 22 + nm * 18, '100,150,255', 0.1 + nm * 0.3);
+  // No cover art: a tiny visualizer, mirrored bars in Driftwave's colours.
+  if (!els.thumb.classList.contains('show')) {
+    const W = miniVizEl.width, H = miniVizEl.height, n = miniLevels.length;
+    mv.clearRect(0, 0, W, H);
+    const bw = W / (n * 1.6), gap = bw * 0.6;
+    const x0 = (W - (n * bw + (n - 1) * gap)) / 2;
+    for (let i = 0; i < n; i++) {
+      let v = 0.06;
+      if (a) {
+        const f0 = Math.floor(2 + Math.pow(i / n, 1.8) * a.freq.length * 0.55);
+        const f1 = Math.floor(2 + Math.pow((i + 1) / n, 1.8) * a.freq.length * 0.55);
+        let sum = 0;
+        for (let k = f0; k <= f1; k++) sum += a.freq[k];
+        v = Math.max(0.06, sum / (f1 - f0 + 1) / 255);
+      }
+      miniLevels[i] += (v - miniLevels[i]) * (v > miniLevels[i] ? 0.6 : 0.15);
+      const bh = Math.max(bw, miniLevels[i] * H * 0.72);
+      const gr = mv.createLinearGradient(0, H / 2 - bh / 2, 0, H / 2 + bh / 2);
+      gr.addColorStop(0, '#8b7cff');
+      gr.addColorStop(1, '#3ee6c8');
+      mv.fillStyle = gr;
+      mv.beginPath();
+      mv.roundRect(x0 + i * (bw + gap), H / 2 - bh / 2, bw, bh, bw / 2);
+      mv.fill();
+    }
+  }
+  miniRested = !playing;
+}
+
 // ---------- Render loop ----------
 let lastT = performance.now();
 let wasIdle = false;
@@ -183,8 +249,15 @@ function frame(now) {
   // Minimized or covered: nothing to see, so draw nothing (the music carries on).
   if (document.hidden) return;
   renderSubs();
-  // The mini bar has no visuals: nothing to draw.
-  const idle = !analyser || current === -1 || isVideo || document.body.classList.contains('mini');
+  if (document.body.classList.contains('mini')) {
+    drawMini(now, dt);
+    showMilkdrop(false);
+    if (!wasIdle) g.clearRect(0, 0, W, H);
+    wasIdle = true;
+    return;
+  }
+  miniRested = false;
+  const idle = !analyser || current === -1 || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {
     // Clear once, then rest until there's something to draw.

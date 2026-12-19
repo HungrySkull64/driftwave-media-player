@@ -282,6 +282,9 @@ function updateNowPlaying() {
     els.thumb.classList.remove('show');
     document.title = 'Driftwave Media Player';
     els.dur.textContent = '0:00';
+    $('tbTitle').textContent = document.title;
+    $('miniTime').textContent = '';
+    updateMarquee();
     return;
   }
   const t = tracks[current];
@@ -294,6 +297,21 @@ function updateNowPlaying() {
   if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
   else els.thumb.classList.remove('show');
   document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave`;
+  $('tbTitle').textContent = document.title;
+  updateMarquee();
+}
+
+/** Mini player: a title too long for the bar drifts slowly back and forth. */
+function updateMarquee() {
+  const el = els.title;
+  el.classList.remove('marquee');
+  if (!document.body.classList.contains('mini')) return;
+  const d = el.scrollWidth - el.clientWidth;
+  if (d > 4) {
+    el.style.setProperty('--marquee-d', `${d + 24}px`);
+    el.style.setProperty('--marquee-t', `${Math.max(6, (d + 24) / 22)}s`);
+    el.classList.add('marquee');
+  }
 }
 
 function updatePlayButton() {
@@ -345,6 +363,7 @@ for (const d of decks) {
     if (!isActive(e) || seeking) return;
     checkSilentVideo(el);
     els.cur.textContent = fmt(el.currentTime);
+    if (document.body.classList.contains('mini')) $('miniTime').textContent = `${fmt(el.currentTime)} / ${durText()}`;
     const tt = tracks[current];
     if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) tt.retries = 0; }
     saveResume(el);
