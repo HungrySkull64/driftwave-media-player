@@ -1095,21 +1095,27 @@ const liquid = {
     c.fillStyle = 'rgba(0,0,0,0.06)';
     c.fillRect(0, 0, bw, bh);
     // fresh colour: the waveform as a breathing loop, plus a slow orbiting glow
-    const m = Math.min(bw, bh), n = a.wave.length;
+    const n = a.wave.length;
     const hue = (ph * 30) % 360;
-    for (let k = 0; k < 2; k++) {
-      c.strokeStyle = `hsla(${(hue + k * 140) % 360},100%,58%,${0.45 + a.level * 0.45})`;
-      c.lineWidth = 1.5 + a.nb * 3;
-      c.beginPath();
-      for (let i = 0; i <= 120; i++) {
-        const sV = (a.wave[(((i % 120) / 120) * (n - 1) + k * 300) % n | 0] - 128) / 128;
-        const th = (i / 120) * TAU + ph * (k ? -0.4 : 0.3);
-        const rr = m * (0.16 + k * 0.1 + a.nb * 0.05) * (1 + sV * (0.5 + a.pulse * 0.5));
-        const x = bw / 2 + Math.cos(th) * rr * 1.2, y = bh / 2 + Math.sin(th) * rr;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
+    // The two loops, drawn on any context at any size (the haze buffer, then sharp on top).
+    const loops = (ctx, w, h, width, alpha) => {
+      const mm = Math.min(w, h);
+      for (let k = 0; k < 2; k++) {
+        ctx.strokeStyle = `hsla(${(hue + k * 140) % 360},100%,${alpha > 0.8 ? 70 : 58}%,${alpha * (0.45 + a.level * 0.45)})`;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const sV = (a.wave[(((i % 120) / 120) * (n - 1) + k * 300) % n | 0] - 128) / 128;
+          const th = (i / 120) * TAU + ph * (k ? -0.4 : 0.3);
+          const rr = mm * (0.16 + k * 0.1 + a.nb * 0.05) * (1 + sV * (0.5 + a.pulse * 0.5));
+          const x = w / 2 + Math.cos(th) * rr * 1.2, y = h / 2 + Math.sin(th) * rr;
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+        ctx.stroke();
       }
-      c.stroke();
-    }
+    };
+    loops(c, bw, bh, 1.5 + a.nb * 3, 1);
+    const m = Math.min(bw, bh);
     const gx = bw / 2 + Math.cos(ph * 0.7) * bw * 0.3, gy = bh / 2 + Math.sin(ph * 0.9) * bh * 0.3;
     const gr = c.createRadialGradient(gx, gy, 0, gx, gy, m * (0.05 + a.nt * 0.08));
     gr.addColorStop(0, `hsla(${(hue + 260) % 360},100%,65%,${0.3 + a.nt * 0.5})`);
@@ -1118,6 +1124,12 @@ const liquid = {
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.buf, 0, 0, W, H);
+    // The haze is soft on purpose; the loops in front are drawn again at full
+    // resolution so the music itself stays crisp.
+    const px = Math.max(1, Math.min(W, H) / 400);
+    g.globalCompositeOperation = 'lighter';
+    loops(g, W, H, px * (1.2 + a.nb * 1.8 + a.pulse * 1.2), 1);
+    g.globalCompositeOperation = 'source-over';
   },
 };
 
