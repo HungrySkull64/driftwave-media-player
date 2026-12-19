@@ -11,7 +11,7 @@
 const { BrowserWindow, app, dialog, ipcMain, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, winControl } = require('./main/window');
+const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl } = require('./main/window');
 const { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
@@ -79,6 +79,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('set-mini', (_e, on, kind) => setMini(!!on, kind));
   ipcMain.handle('set-mini-kind', (_e, kind) => setMiniKind(kind));
   ipcMain.on('win-ctl', (_e, action) => winControl(String(action)));
+  ipcMain.on('mini-drag', (_e, phase, dx, dy) => miniDrag(String(phase), Number(dx) || 0, Number(dy) || 0));
   ipcMain.handle('set-fullscreen', (_e, on) => setFullscreen(typeof on === 'boolean' ? on : undefined));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(getWin(), { title: 'Play a folder', properties: ['openDirectory'] });

@@ -204,6 +204,18 @@ async function setMiniKind(kind) {
 
 
 /** The page's own – ▢ ✕ buttons. */
+// The mini player can also be dragged by its picture (the page moves it, so a
+// plain click there still pauses).
+let dragFrom = null;
+function miniDrag(phase, dx, dy) {
+  if (!win || !mini) return;
+  if (phase === 'start') dragFrom = win.getPosition();
+  else if (phase === 'move' && dragFrom) win.setPosition(Math.round(dragFrom[0] + dx), Math.round(dragFrom[1] + dy));
+  else if (phase === 'end') {
+    dragFrom = null;
+    try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
+  }
+}
 function winControl(action) {
   if (!win) return;
   if (action === 'min') win.minimize();
@@ -228,4 +240,4 @@ function rendererIsReady() {
   }
 }
 
-module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, winControl };
+module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl };

@@ -31,7 +31,7 @@ body.fullscreen #titlebar, body.fullscreen #winCtl { display: none; }
 #urlBox { top: 48px !important; }
 body:not(.mini) .mini-only { display: none; }
 
-#stage { grid-area: stage; position: relative; min-height: 0; }
+#stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; }
 /* Mini player in / out: the player fades while the window glides. */
 #app { transition: opacity .09s ease-out; }
 body.morph #app { opacity: 0; transition-duration: .07s; }
@@ -173,11 +173,11 @@ body.fullscreen:not(.awake) { cursor: none; }
 body.fullscreen:not(.awake) #viz { cursor: none; }
 
 /* Video */
-.deck { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+.deck { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: scale(var(--vzoom, 1));
   background: #000; display: none; cursor: default; }
 body.video-mode .deck.active { display: block; }
 /* Sites that send video and audio separately: the muted companion shows the picture */
-.companion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+.companion { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: scale(var(--vzoom, 1));
   background: #000; display: none; cursor: default; }
 body.video-mode.has-companion .companion { display: block; }
 body.video-mode.has-companion .deck.active { display: none; }
@@ -357,6 +357,7 @@ body.mini #winCtl { top: 6px; right: 6px; border-radius: 8px; overflow: hidden; 
   background: rgba(11, 11, 18, .55); backdrop-filter: blur(6px); }
 body.mini:hover #winCtl { opacity: 1; }
 body.mini #winCtl button { width: 26px; height: 22px; }
+body.mini .deck, body.mini .companion, body.mini #viz { cursor: grab; }
 body.mini #wMax { display: none; }
 /* Body */
 body.mini #bar { position: relative; overflow: hidden; background: var(--panel); border-top: 0; -webkit-app-region: drag;

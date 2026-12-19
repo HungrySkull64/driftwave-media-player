@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   setMiniKind: (kind) => ipcRenderer.invoke('set-mini-kind', kind),
   /** The page's own minimize / maximize / close buttons. */
   winCtl: (action) => ipcRenderer.send('win-ctl', action),
+  miniDrag: (phase, dx, dy) => ipcRenderer.send('mini-drag', phase, dx, dy),
   onMaximized: (cb) => ipcRenderer.on('maximized', (_e, on) => cb(!!on)),
   /** True fullscreen (covers the taskbar). Leave `on` out to flip it. */
   setFullscreen: (on) => ipcRenderer.invoke('set-fullscreen', on),

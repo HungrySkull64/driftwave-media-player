@@ -55,14 +55,15 @@ function menuItem(it) {
   b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); it.action(); });
   return b;
 }
-function openMenu(anchor, items) {
+// With `at` ({ x, y }), the menu opens at that point instead (right-click on the picture).
+function openMenu(anchor, items, at) {
   ctxMenu.replaceChildren(...items.map(menuItem));
   const r = anchor.getBoundingClientRect();
   ctxMenu.style.left = '0px';
   ctxMenu.style.top = '0px';
   const w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
-  const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-  const top = Math.max(8, r.top - h - 8);
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, at ? at.x : r.left + r.width / 2 - w / 2));
+  const top = at ? Math.max(8, Math.min(window.innerHeight - h - 8, at.y)) : Math.max(8, r.top - h - 8);
   ctxMenu.style.left = `${left}px`;
   ctxMenu.style.top = `${top}px`;
   ctxMenu.classList.add('show');
@@ -143,6 +144,48 @@ snapBtn.addEventListener('contextmenu', async (e) => {
   ]);
 });
 
+// ---------- Right-click on the video ----------
+// Zoom (fit, fill, stretch, closer), speed, language, subtitles and the usual
+// picture actions. The zoom stays for the session.
+const ZOOMS = [
+  { id: 'fit', label: 'Fit', fit: 'contain', scale: 1 },
+  { id: 'fill', label: 'Fill the screen', fit: 'cover', scale: 1 },
+  { id: 'stretch', label: 'Stretch', fit: 'fill', scale: 1 },
+  { id: 'z150', label: 'Zoom 1.5×', fit: 'contain', scale: 1.5 },
+  { id: 'z200', label: 'Zoom 2×', fit: 'contain', scale: 2 },
+];
+let zoom = 'fit';
+function setZoom(id) {
+  const z = ZOOMS.find((x) => x.id === id) || ZOOMS[0];
+  zoom = z.id;
+  const st = $('stage').style;
+  st.setProperty('--vfit', z.fit);
+  st.setProperty('--vzoom', z.scale);
+  if (z.id !== 'fit') showToast(z.label, 1200);
+}
+function openVideoMenu(e) {
+  if (!isVideo || miniOn) return;
+  e.preventDefault();
+  const items = [
+    { title: 'Zoom' },
+    { grid: ZOOMS.map((z) => ({ label: z.label, on: zoom === z.id, action: () => setZoom(z.id) })) },
+    { title: 'Speed' },
+    { grid: [0.5, 1, 1.25, 1.5, 2].map((v) => ({ label: `${v}×`, on: speed === v, action: () => setSpeed(v) })) },
+  ];
+  if (langSel.options.length > 1) {
+    items.push({ title: 'Language' }, ...[...langSel.options].map((o) => ({ label: o.textContent, on: o.selected, action: () => {
+      langSel.value = o.value; langSel.dispatchEvent(new Event('change'));
+    } })));
+  }
+  items.push('sep',
+    ...(tracks[current]?.subsList?.length ? [{ label: tracks[current].subIdx >= 0 && tracks[current].subIdx !== null ? 'Subtitles off' : 'Subtitles on', hint: 'C', action: toggleSubs }] : []),
+    { label: 'Take a snapshot', hint: 'S', action: takeSnapshot },
+    { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', hint: 'F', action: () => toggleFullscreen() },
+    { label: 'Mini player', hint: 'P', action: toggleMini });
+  openMenu($('stage'), items, { x: e.clientX, y: e.clientY });
+}
+for (const el of [...document.querySelectorAll('.deck'), companion]) el.addEventListener('contextmenu', openVideoMenu);
+
 // ---------- Mini player (P) ----------
 // A small window that stays on top; the controls appear when you move the mouse.
 const miniBtn = $('miniBtn');
@@ -207,6 +250,35 @@ function showMiniVideo(on) {
 }
 miniVidBtn.addEventListener('click', () => showMiniVideo(!miniVideo));
 showMiniVideo(miniVideo);
+
+// Drag the mini player by its picture (video or visualizer); a click still pauses.
+const stageEl = $('stage');
+let dragAt = null, dragged = false;
+stageEl.addEventListener('pointerdown', (e) => {
+  if (!miniOn || e.button !== 0) return;
+  dragAt = { x: e.screenX, y: e.screenY, id: e.pointerId };
+  dragged = false;
+});
+stageEl.addEventListener('pointermove', (e) => {
+  if (!dragAt) return;
+  const dx = e.screenX - dragAt.x, dy = e.screenY - dragAt.y;
+  if (!dragged && Math.hypot(dx, dy) < 4) return;
+  if (!dragged) {
+    dragged = true;
+    clearTimeout(clickTimer);
+    try { stageEl.setPointerCapture(dragAt.id); } catch { /* ignore */ }
+    window.driftwave?.miniDrag?.('start');
+  }
+  window.driftwave?.miniDrag?.('move', dx, dy);
+});
+function endMiniDrag() {
+  if (dragAt && dragged) window.driftwave?.miniDrag?.('end');
+  dragAt = null;
+}
+stageEl.addEventListener('pointerup', endMiniDrag);
+stageEl.addEventListener('pointercancel', endMiniDrag);
+// The click that ends a drag isn't a pause.
+stageEl.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
 
 // The window's own – ▢ ✕ (top right; in mini they appear when the mouse is over it).
 $('wMin').addEventListener('click', () => window.driftwave?.winCtl('min'));
