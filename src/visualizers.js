@@ -1461,10 +1461,11 @@ const milkdrop = {
 };
 
 // --------------------------------------------------------------- Driftwave
-// The Wave D logo, alive: it tumbles through 3D space as a stack of glowing
-// layers, its waveform bars play the music, and copies of it fly at you out
-// of a warping, melting tunnel of colour. Every so often reality slips: the
-// world mirrors into a kaleidoscope, splits into colour ghosts, or ripples.
+// The Wave D logo as a solid, glowing 3D object. It tumbles and flips with
+// the music, wobbles to the waveform, and its eight bars punch out of it
+// toward you. Kicks throw sparks off its edges, big drops shatter it into
+// pieces that fly apart and snap back together, and it leaves echoes of
+// itself that swell outward (or, now and then, collapse back in).
 const DW_D = (() => {
   // the D outline from logo.svg (viewBox 512), centred and scaled to ±0.5
   const pts = [], cx = 268, cy = 256, k = 1 / 272;
@@ -1476,142 +1477,305 @@ const DW_D = (() => {
   return pts;
 })();
 const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => [((192 + i * 22) - 268) / 272, h / 272]);
+// outward normal of each edge (i -> i+1) and a mitred normal at each vertex
+const DW_EN = DW_D.map(([x1, y1], i) => {
+  const [x2, y2] = DW_D[(i + 1) % DW_D.length];
+  const l = Math.hypot(x2 - x1, y2 - y1) || 1;
+  return [(y2 - y1) / l, -(x2 - x1) / l];
+});
+const DW_VN = DW_D.map((_, i) => {
+  const a = DW_EN[(i + DW_D.length - 1) % DW_D.length], b = DW_EN[i];
+  let mx = a[0] + b[0], my = a[1] + b[1];
+  const l = Math.hypot(mx, my) || 1; mx /= l; my /= l;
+  const s = 1 / Math.max(0.5, mx * b[0] + my * b[1]);
+  return [mx * s, my * s];
+});
 
 const driftwaveVis = {
   name: 'Driftwave',
-  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, yaw: 0, spin: 0, mode: 0, modeT: 0, fly: 0, ghost: 0, lv: null,
-  pal: makePalette({ vivid: 1, flow: 0.06, hold: [7, 12] }),
+  lay: null, trail: null, ttmp: null, b1: null, b2: null, ph: 0, yaw: 0, yawV: 0, spin: 0, flip: 0,
+  mode: 0, modeT: 0, ghost: 0, boom: 0, boomCD: 0, lv: null, sparks: [], jit: null,
+  pal: makePalette({ vivid: 1, flow: 0.05, hold: [8, 13] }),
   reset() {
-    this.buf = null; this.ph = Math.random() * 100; this.yaw = 0; this.spin = 0; this.fly = 0; this.ghost = 0;
-    this.mode = 0; this.modeT = 10 + Math.random() * 6; this.lv = null; this.pal.reset();
+    this.lay = null; this.ph = Math.random() * 100; this.yaw = 0; this.yawV = 0; this.spin = 0; this.flip = 0;
+    this.ghost = 0; this.boom = 0; this.boomCD = 0; this.sparks = []; this.lv = null;
+    this.mode = 0; this.modeT = 10 + Math.random() * 5; this.pal.reset();
+    this.jit = DW_D.map(() => 0.4 + Math.random() * 0.9);
   },
-  // project a logo-space point (x, y, z) after turning it, with perspective
-  proj(x, y, z, rot, cx, cy, S) {
-    const [cyw, syw, cp, sp, cr, sr] = rot;
-    let X = x * cyw + z * syw, Z = -x * syw + z * cyw;
-    const Y = y * cp - Z * sp; Z = y * sp + Z * cp;
-    const X2 = X * cr - Y * sr, Y2 = X * sr + Y * cr;
-    const f = 2.2 / (2.2 + Z);
-    return [cx + X2 * S * f, cy + Y2 * S * f, f];
-  },
-  logo(g, a, cx, cy, S, rot, depth, alpha, fOff, bars) {
-    const pal = this.pal, layers = 9;
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    for (let L = layers - 1; L >= 0; L--) {
-      const z = ((L / (layers - 1)) - 0.5) * depth;
-      const front = L === 0;
-      g.strokeStyle = pal.css(fOff + L / layers * 0.5, alpha * (front ? 0.9 : 0.26), front ? 0.05 + a.pulse * 0.25 : -0.15);
-      g.lineWidth = Math.max(1, S * (front ? 0.05 : 0.025));
-      g.beginPath();
-      DW_D.forEach(([x, y], i) => {
-        const [px, py] = this.proj(x, y, z, rot, cx, cy, S);
-        i ? g.lineTo(px, py) : g.moveTo(px, py);
-      });
-      g.closePath();
-      g.stroke();
-    }
-    if (!bars) return;
-    // the waveform bars, played by the music
-    const z = -depth / 2;
-    DW_BARS.forEach(([x, h0], i) => {
-      const v = this.lv[i];
-      const h = h0 * (0.35 + v * 1.4 + a.pulse * 0.25);
-      const [x1, y1] = this.proj(x, -h / 2, z, rot, cx, cy, S);
-      const [x2, y2] = this.proj(x, h / 2, z, rot, cx, cy, S);
-      g.strokeStyle = pal.css(fOff + i / 8 * 0.4, alpha * 0.9, 0.05 + v * 0.35);
-      g.lineWidth = Math.max(1, S * 0.045);
-      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
-    });
+  canvas(c, w, h) {
+    if (!c) c = document.createElement('canvas');
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return c;
   },
   draw(g, W, H, a) {
-    const bw = 480, bh = Math.max(1, Math.round(bw * H / W));
-    if (!this.buf || this.bw !== bw || this.bh !== bh) {
-      this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
-      this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
-      this.bw = bw; this.bh = bh;
-    }
     const pal = this.pal;
     pal.update(a);
+    if (!this.jit) this.reset();
+    this.lay = this.canvas(this.lay, W, H);
+    const tw = Math.max(1, W >> 1), th = Math.max(1, H >> 1);
+    this.trail = this.canvas(this.trail, tw, th); this.ttmp = this.canvas(this.ttmp, tw, th);
+    this.b1 = this.canvas(this.b1, Math.max(1, W >> 2), Math.max(1, H >> 2));
+    this.b2 = this.canvas(this.b2, Math.max(1, W >> 4), Math.max(1, H >> 4));
     if (!this.lv) this.lv = new Float32Array(8);
     for (let i = 0; i < 8; i++) {
       const v = band(a.freq, i + 1, 9, 0.6);
-      this.lv[i] = v > this.lv[i] ? lerp(this.lv[i], v, 0.6) : lerp(this.lv[i], v, 0.15);
+      this.lv[i] = v > this.lv[i] ? lerp(this.lv[i], v, 0.65) : lerp(this.lv[i], v, 0.14);
     }
-    this.ph += a.dt * (0.6 + a.nm * 0.8 + a.pulse * 1.2);
-    const ph = this.ph;
-    // reality slips into a new state every 8-14 s (sooner when the music hits)
+    this.ph += a.dt * (0.5 + a.nm * 0.7 + a.pulse * 0.8);
+    const ph = this.ph, m = Math.min(W, H);
     this.modeT -= a.dt * (1 + a.pulse);
-    if (this.modeT <= 0) { this.mode = (this.mode + 1 + Math.floor(Math.random() * 3)) % 4; this.modeT = 8 + Math.random() * 6; }
-    // ---- the world: a warping feedback tunnel (low-res, smeared on purpose)
-    const c = this.buf.getContext('2d'), tc = this.tmp.getContext('2d');
-    tc.globalCompositeOperation = 'copy';
-    tc.drawImage(this.buf, 0, 0);
-    c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#000'; c.fillRect(0, 0, bw, bh);
-    const fx = bw / 2 + Math.sin(ph * 0.31) * bw * 0.08, fy = bh / 2 + Math.cos(ph * 0.27) * bh * 0.08;
-    const z = 1.03 + a.nb * 0.05 + a.pulse * 0.06;
-    const amp = 1 + a.nb * 4 + a.pulse * 5;
-    // breathe in and out of reality: the zoom sometimes reverses for a moment
-    const zz = Math.sin(ph * 0.13) > 0.85 ? 2 - z : z;
-    c.save();
-    c.translate(fx, fy);
-    c.rotate((0.02 + a.nm * 0.05) * Math.sin(ph * 0.17));
-    c.scale(zz, zz);
-    c.drawImage(this.tmp, -fx, -fy);
-    c.restore();
-    // then every strip slides sideways on a wave: the world melts and ripples
-    tc.drawImage(this.buf, 0, 0);
-    for (let y = 0; y < bh; y += 4) {
-      const dx = Math.sin(y * 0.04 + ph * 2.2) * amp;
-      c.drawImage(this.tmp, 0, y, bw, 4, dx, y, bw, 4);
+    if (this.modeT <= 0) { this.mode = (this.mode + 1 + Math.floor(Math.random() * 3)) % 4; this.modeT = 9 + Math.random() * 6; }
+    // ---- motion: a springy sway that kicks knock around, plus the odd full flip
+    this.yawV += (Math.sin(ph * 0.37) * 0.6 - this.yaw) * a.dt * 2.5;
+    if (a.kick) this.yawV += (Math.random() - 0.5) * (1 + a.nb * 2.5);
+    this.yawV *= Math.exp(-a.dt * 2);
+    this.yaw += this.yawV * a.dt;
+    if (a.kick && a.nb > 0.7 && Math.random() < (this.mode === 3 ? 0.5 : 0.15)) this.flip += TAU;
+    this.spin = lerp(this.spin, this.flip, Math.min(1, a.dt * 3));
+    const yaw = this.yaw + this.spin;
+    const pitch = Math.sin(ph * 0.29) * 0.35 + a.pulse * 0.12;
+    const roll = Math.sin(ph * 0.19) * 0.18 + (this.mode === 3 ? Math.sin(ph * 0.9) * 0.3 : 0);
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+    const R3 = (x, y, z) => {
+      const X = x * cyw + z * syw; let Z = -x * syw + z * cyw;
+      const Y = y * cp - Z * sp; Z = y * sp + Z * cp;
+      return [X * cr - Y * sr, X * sr + Y * cr, Z];
+    };
+    const S = m * (0.62 + a.nb * 0.08 + a.pulse * 0.1);
+    const cx = W / 2 + Math.sin(ph * 0.21) * W * 0.03, cy = H / 2 + Math.cos(ph * 0.17) * H * 0.03;
+    const CAM = 2.6;
+    const P = (v) => { const f = CAM / (CAM + v[2]); return [cx + v[0] * S * f, cy + v[1] * S * f]; };
+    const seen = (n, v) => n[0] * v[0] + n[1] * v[1] + n[2] * (v[2] + CAM) < 0; // faces the camera?
+    // big drops shatter the D; it pulls itself back together
+    this.boomCD -= a.dt;
+    if (a.kick && a.nb > 0.8 && this.boomCD <= 0 && (this.mode !== 0 || Math.random() < 0.4)) { this.boom = 1; this.boomCD = 5; }
+    this.boom *= Math.exp(-a.dt * 2.2);
+    const boom = this.boom > 0.02 ? this.boom : 0;
+    // ---- shape: the outline wobbles with the waveform; thickness breathes
+    const N = DW_D.length, n = a.wave.length;
+    const hw = 0.058 + a.nb * 0.01;
+    const depth = 0.16 + a.nb * 0.12 + a.pulse * 0.1;
+    const wob = 0.012 + a.level * 0.03 + a.pulse * 0.02;
+    // smooth the waveform along the outline so the D ripples like liquid
+    // instead of fraying
+    const disp = new Float32Array(N);
+    for (let i = 0; i < N; i++) disp[i] = (a.wave[((i / N) * (n - 1) * 0.5) | 0] - 128) / 128;
+    for (let pass = 0; pass < 4; pass++) {
+      const c0 = disp[N - 1];
+      let prev = c0;
+      for (let i = 0; i < N; i++) { const cur = disp[i]; disp[i] = (prev + cur * 2 + disp[(i + 1) % N]) / 4; prev = cur; }
     }
-    c.fillStyle = 'rgba(0,0,0,0.05)'; c.fillRect(0, 0, bw, bh);
-    // copies of the logo flying out of the tunnel at you
-    this.fly += a.dt * (0.25 + a.nb * 0.5 + a.pulse * 0.9);
-    const mb = Math.min(bw, bh);
-    for (let k = 0; k < 5; k++) {
-      const d = (k / 5 + this.fly) % 1;                     // 0 far .. 1 close
-      const S = mb * (0.05 + d * d * 1.6);
-      const rot = [Math.cos(ph * 0.5 + k), Math.sin(ph * 0.5 + k), 1, 0, Math.cos(k * 1.3 + ph * 0.2), Math.sin(k * 1.3 + ph * 0.2)];
-      this.logo(c, a, fx, fy, S, rot, 0.15, 0.2 + d * 0.5 * (1 - d), k / 5, false);
+    const O = [], I = [];
+    for (let i = 0; i < N; i++) {
+      const d = disp[i] * wob * 1.6, [x, y] = DW_D[i], [nx, ny] = DW_VN[i];
+      O.push([x + nx * (hw + d), y + ny * (hw + d)]);
+      I.push([x - nx * (hw - d), y - ny * (hw - d)]);
     }
-    // a splash of colour on each kick
+    const zf = -depth / 2, zb = depth / 2;
+    // colour of a face: palette colour, lit from the upper left front
+    const L = [-0.45, -0.6, -0.66];
+    const lit = (f, nrm, boost = 0) => {
+      const [r, gg, b] = pal.rgb(f);
+      const d = Math.max(0, -(nrm[0] * L[0] + nrm[1] * L[1] + nrm[2] * L[2]));
+      const k = 0.28 + 0.8 * d + boost, sp2 = Math.pow(d, 12) * 200;
+      return `rgb(${Math.min(255, r * k + sp2) | 0},${Math.min(255, gg * k + sp2) | 0},${Math.min(255, b * k + sp2) | 0})`;
+    };
+    const fAt = (i) => (i / N) * 0.7;
+    const lg = this.lay.getContext('2d');
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+    lg.globalCompositeOperation = 'source-over';
+    lg.clearRect(0, 0, W, H);
+    lg.lineJoin = 'round';
+    // ---- walls (outer and inner sides of the D), far ones first
+    const faces = [];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, [ex, ey] = DW_EN[i];
+      const push = boom * 0.35 * this.jit[i];
+      const ox = ex * push, oy = ey * push, oz = (this.jit[i] - 0.85) * boom * 0.6;
+      for (const side of [1, -1]) {
+        const C = side > 0 ? O : I;
+        const v = [R3(C[i][0] + ox, C[i][1] + oy, zf + oz), R3(C[j][0] + ox, C[j][1] + oy, zf + oz),
+          R3(C[j][0] + ox, C[j][1] + oy, zb + oz), R3(C[i][0] + ox, C[i][1] + oy, zb + oz)];
+        const nrm = R3(ex * side, ey * side, 0);
+        if (!seen(nrm, v[0])) continue;
+        faces.push({ v, z: (v[0][2] + v[1][2] + v[2][2] + v[3][2]) / 4, fill: lit(fAt(i) + 0.15, nrm, -0.12) });
+      }
+      if (boom) {
+        // while shattered, each piece carries its own bit of the front and back
+        for (const zc of [zf, zb]) {
+          const nrm = R3(0, 0, zc < 0 ? -1 : 1);
+          const v = [R3(O[i][0] + ox, O[i][1] + oy, zc + oz), R3(O[j][0] + ox, O[j][1] + oy, zc + oz),
+            R3(I[j][0] + ox, I[j][1] + oy, zc + oz), R3(I[i][0] + ox, I[i][1] + oy, zc + oz)];
+          if (!seen(nrm, v[0])) continue;
+          faces.push({ v, z: (v[0][2] + v[2][2]) / 2 - 0.001, fill: lit(fAt(i), nrm, 0.1) });
+        }
+      }
+    }
+    // ---- the eight bars: boxes that punch out of the D toward you
+    const bars = [];
+    DW_BARS.forEach(([x, h0], i) => {
+      const v = this.lv[i];
+      const h = h0 * (0.4 + v * 1.05 + a.pulse * 0.2) / 2, w = 0.024;
+      const z1 = zb * 0.6, z0 = zf - (0.03 + v * 0.3 + a.pulse * 0.06);
+      const c8 = [];
+      for (const zz of [z0, z1]) for (const [px, py] of [[x - w, -h], [x + w, -h], [x + w, h], [x - w, h]]) c8.push(R3(px, py, zz));
+      const quads = [[[0, 1, 2, 3], [0, 0, -1]], [[4, 5, 1, 0], [0, -1, 0]], [[3, 2, 6, 7], [0, 1, 0]],
+        [[1, 5, 6, 2], [1, 0, 0]], [[4, 0, 3, 7], [-1, 0, 0]], [[5, 4, 7, 6], [0, 0, 1]]];
+      for (const [q, nn] of quads) {
+        const nrm = R3(nn[0], nn[1], nn[2]), vv = q.map((k) => c8[k]);
+        if (!seen(nrm, vv[0])) continue;
+        bars.push({ v: vv, z: vv.reduce((s, p) => s + p[2], 0) / 4, fill: lit(0.35 + i / 8 * 0.4, nrm, nn[2] < 0 ? 0.25 + v * 0.5 : 0) });
+      }
+    });
+    const capN = R3(0, 0, -1);
+    const frontSeen = seen(capN, R3(0, 0, zf));
+    // a ring of light motes orbiting the D on a tilted path; the treble makes
+    // them burn brighter, the bass swings them wider
+    const motes = [], MN = 72, orb = 0.62 + a.nb * 0.08;
+    const tilt = 1.1 + Math.sin(ph * 0.13) * 0.3, ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (let k = 0; k < MN; k++) {
+      const q = (k / MN) * TAU + ph * 0.9;
+      const x = Math.cos(q) * orb, yy = Math.sin(q) * orb * 0.35;
+      const p3 = [x * Math.cos(ph * 0.11) - yy * ct * Math.sin(ph * 0.11), yy * st * 0.6, x * Math.sin(ph * 0.11) + yy * ct * Math.cos(ph * 0.11)];
+      motes.push({ p: p3, f: k / MN });
+    }
+    const drawMotes = (front) => {
+      lg.globalCompositeOperation = 'lighter';
+      for (const mo of motes) {
+        if ((mo.p[2] < 0) !== front) continue;
+        const [x, y] = P(mo.p), ff = CAM / (CAM + mo.p[2]);
+        const r = m * (0.004 + a.nt * 0.006 + a.pulse * 0.004) * ff;
+        const gl = lg.createRadialGradient(x, y, 0, x, y, r * 4);
+        gl.addColorStop(0, pal.css(mo.f, 0.9, 0.7)); gl.addColorStop(0.3, pal.css(mo.f, 0.4)); gl.addColorStop(1, 'rgba(0,0,0,0)');
+        lg.fillStyle = gl; lg.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+      }
+      lg.globalCompositeOperation = 'source-over';
+    };
+    drawMotes(false);
+    const all = frontSeen ? faces : faces.concat(bars);
+    all.sort((p, q) => q.z - p.z);
+    const fillQuad = (fc) => {
+      lg.fillStyle = fc.fill; lg.strokeStyle = fc.fill; lg.lineWidth = 1;
+      lg.beginPath();
+      fc.v.forEach((p, k) => { const [x, y] = P(p); k ? lg.lineTo(x, y) : lg.moveTo(x, y); });
+      lg.closePath(); lg.fill(); lg.stroke();
+    };
+    all.forEach(fillQuad);
+    // ---- the cap facing you: gradient face, a sheen sliding across, neon rims
+    const capZ = frontSeen ? zf : zb;
+    const capNrm = frontSeen ? capN : R3(0, 0, 1);
+    if (!boom) {
+      const OP = O.map(([x, y]) => P(R3(x, y, capZ))), IP = I.map(([x, y]) => P(R3(x, y, capZ)));
+      const ring = () => {
+        lg.beginPath();
+        OP.forEach(([x, y], k) => (k ? lg.lineTo(x, y) : lg.moveTo(x, y))); lg.closePath();
+        IP.forEach(([x, y], k) => (k ? lg.lineTo(x, y) : lg.moveTo(x, y))); lg.closePath();
+      };
+      const gr = lg.createLinearGradient(cx - S * 0.5, cy - S * 0.5, cx + S * 0.5, cy + S * 0.5);
+      const shade = 0.55 + 0.45 * Math.max(0, -(capNrm[0] * L[0] + capNrm[1] * L[1] + capNrm[2] * L[2]));
+      for (let k = 0; k <= 4; k++) gr.addColorStop(k / 4, pal.css(k / 4 * 0.7, 1, (shade - 1) + a.pulse * 0.15));
+      lg.fillStyle = gr; ring(); lg.fill('evenodd');
+      const sx = ((ph * 0.35) % 2.4 - 0.7) * S;
+      const sh = lg.createLinearGradient(cx + sx - S * 0.3, cy - S * 0.5, cx + sx + S * 0.3, cy + S * 0.5);
+      sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, `rgba(255,255,255,${0.28 + a.pulse * 0.3})`); sh.addColorStop(1, 'rgba(255,255,255,0)');
+      lg.fillStyle = sh; ring(); lg.fill('evenodd');
+      lg.globalCompositeOperation = 'lighter';
+      for (const C of [OP, IP]) {
+        for (let k = 0; k < 2; k++) {
+          lg.lineWidth = k ? Math.max(1, m * 0.003) : m * (0.012 + a.pulse * 0.012);
+          for (let s = 0; s < 6; s++) {
+            lg.strokeStyle = pal.css(s / 6 * 0.7, k ? 0.95 : 0.25 + a.level * 0.2, k ? 0.6 : 0.1);
+            lg.beginPath();
+            for (let q = Math.floor(s * N / 6); q <= Math.floor((s + 1) * N / 6); q++) {
+              const [x, y] = C[q % N]; q === Math.floor(s * N / 6) ? lg.moveTo(x, y) : lg.lineTo(x, y);
+            }
+            lg.stroke();
+          }
+        }
+      }
+      lg.globalCompositeOperation = 'source-over';
+    }
+    if (frontSeen) { bars.sort((p, q) => q.z - p.z); bars.forEach(fillQuad); }
+    drawMotes(true);
+    // ---- sparks thrown off the rim on each kick
     if (a.kick) {
-      const r = mb * (0.2 + a.nb * 0.3);
-      const gr = c.createRadialGradient(fx, fy, 0, fx, fy, r);
-      gr.addColorStop(0, pal.css(Math.random(), 0.5, 0.2)); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = gr; c.fillRect(fx - r, fy - r, r * 2, r * 2);
+      const cnt = 18 + Math.round(a.nb * 30);
+      for (let s = 0; s < cnt; s++) {
+        const i = Math.floor(Math.random() * N), [ex, ey] = DW_VN[i];
+        const sp3 = 0.6 + Math.random() * 1.4;
+        this.sparks.push({ p: R3(O[i][0], O[i][1], capZ), v: R3(ex * sp3, ey * sp3, (Math.random() - 0.5) * sp3), life: 1, f: fAt(i) });
+      }
+      if (this.sparks.length > 400) this.sparks.splice(0, this.sparks.length - 400);
     }
+    lg.globalCompositeOperation = 'lighter';
+    lg.lineCap = 'round';
+    for (const s of this.sparks) {
+      s.life -= a.dt * 1.1;
+      if (s.life <= 0) continue;
+      const p0 = P(s.p);
+      for (let k = 0; k < 3; k++) s.p[k] += s.v[k] * a.dt * 0.5;
+      s.v[1] += a.dt * 0.4;
+      const p1 = P(s.p);
+      lg.strokeStyle = pal.css(s.f, s.life, 0.5);
+      lg.lineWidth = Math.max(1, m * 0.006 * s.life);
+      lg.beginPath(); lg.moveTo(p0[0], p0[1]); lg.lineTo(p1[0] + (p1[0] - p0[0]) * 2, p1[1] + (p1[1] - p0[1]) * 2); lg.stroke();
+    }
+    this.sparks = this.sparks.filter((s) => s.life > 0);
+    lg.globalCompositeOperation = 'source-over';
+    // ---- compose: dark sky with a glow behind the D, echoes, bloom, the D
+    g.globalCompositeOperation = 'source-over';
+    g.fillStyle = '#030208'; g.fillRect(0, 0, W, H);
+    const aura = g.createRadialGradient(cx, cy, 0, cx, cy, S * (0.9 + a.nb * 0.3));
+    aura.addColorStop(0, pal.css(0.35, 0.28 + a.level * 0.25 + a.pulse * 0.2, -0.2));
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = aura; g.fillRect(0, 0, W, H);
+    // echoes: the last echoes swell outward (or now and then sink back in)
+    const t = this.trail.getContext('2d'), tt = this.ttmp.getContext('2d');
+    tt.globalCompositeOperation = 'copy'; tt.drawImage(this.trail, 0, 0);
+    t.globalCompositeOperation = 'copy';
+    t.save();
+    const ex = cx / 2, ey = cy / 2;
+    t.translate(ex, ey);
+    const ez = this.mode === 2 ? 0.965 - a.nb * 0.02 : 1.025 + a.nb * 0.03 + a.pulse * 0.04;
+    t.rotate(Math.sin(ph * 0.4) * 0.02);
+    t.scale(ez, ez);
+    t.globalAlpha = 0.86;
+    t.drawImage(this.ttmp, -ex, -ey);
+    t.restore();
+    t.globalAlpha = 0.3 + a.pulse * 0.25;
+    t.globalCompositeOperation = 'lighter';
+    t.drawImage(this.lay, 0, 0, tw, th);
+    t.globalAlpha = 1;
+    g.globalCompositeOperation = 'lighter';
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(this.buf, 0, 0, W, H);
-    // ---- the hero: the logo, sharp, tumbling in 3D at full resolution
-    this.spin += a.dt * (0.4 + a.nm * 0.8) + (a.kick ? 0.12 + a.nb * 0.2 : 0);
-    this.yaw = lerp(this.yaw, Math.sin(this.spin * 0.7) * 1.1 + Math.sin(ph * 0.23) * 0.4, 0.08);
-    const pitch = Math.sin(ph * 0.29) * 0.5, roll = Math.sin(ph * 0.19) * 0.25 + (this.mode === 3 ? Math.sin(ph) * 0.4 : 0);
-    const rot = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
-    const m = Math.min(W, H);
-    const S = m * (0.55 + a.nb * 0.12 + a.pulse * 0.15);
-    const cx = W / 2 + Math.sin(ph * 0.21) * W * 0.06, cy = H / 2 + Math.cos(ph * 0.17) * H * 0.05;
-    const depth = 0.25 + a.nb * 0.35 + a.pulse * 0.3;
-    g.globalCompositeOperation = 'lighter';
-    // colour ghosts: the logo splits into offset copies, wider on the beat
-    this.ghost = Math.max(this.ghost * Math.exp(-a.dt * 3), a.kick ? 1 : 0);
-    const split = m * (this.mode === 1 ? 0.03 + this.ghost * 0.05 : this.ghost * 0.025);
-    if (split > 1) {
-      this.logo(g, a, cx - split, cy, S, rot, depth, 0.45, 0.33, true);
-      this.logo(g, a, cx + split, cy, S, rot, depth, 0.45, 0.66, true);
-    }
-    this.logo(g, a, cx, cy, S, rot, depth, 0.9, 0, true);
+    g.globalAlpha = 0.8;
+    g.drawImage(this.trail, 0, 0, W, H);
+    g.globalAlpha = 1;
+    // colour ghosts: the D splits into offset copies, wide on the beat
+    this.ghost = Math.max(this.ghost * Math.exp(-a.dt * 3.5), a.kick ? 1 : 0);
+    const split = m * (this.mode === 1 ? 0.012 + this.ghost * 0.03 : this.ghost * 0.014);
     g.globalCompositeOperation = 'source-over';
-    // kaleidoscope state: the left half is mirrored onto the right
-    if (this.mode === 2) {
-      g.save();
-      g.translate(W, 0); g.scale(-1, 1);
-      g.globalAlpha = 0.85;
-      g.drawImage(g.canvas, 0, 0, W / 2, H, 0, 0, W / 2, H);
-      g.restore();
+    if (split > 1) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.35;
+      g.drawImage(this.lay, -split, -split * 0.3);
+      g.drawImage(this.lay, split, split * 0.3);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
     }
+    g.drawImage(this.lay, 0, 0);
+    // bloom: the D blurred by shrinking it, then laid back over as light
+    const c1 = this.b1.getContext('2d'), c2 = this.b2.getContext('2d');
+    c1.globalCompositeOperation = 'copy'; c1.drawImage(this.lay, 0, 0, this.b1.width, this.b1.height);
+    c2.globalCompositeOperation = 'copy'; c2.drawImage(this.b1, 0, 0, this.b2.width, this.b2.height);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.3 + a.pulse * 0.2;
+    g.drawImage(this.b1, 0, 0, W, H);
+    g.globalAlpha = 0.45 + a.level * 0.25 + a.pulse * 0.3;
+    g.drawImage(this.b2, 0, 0, W, H);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
   },
 };
 
