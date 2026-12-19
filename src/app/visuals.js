@@ -122,12 +122,17 @@ els.canvas.addEventListener('dblclick', videoDblClick);
 let idleTimer = null;
 // The window itself goes fullscreen (the whole screen, taskbar included).
 let isFullscreen = false;
+let queueWasOpen = false;
 function toggleFullscreen(on) {
   window.driftwave?.setFullscreen?.(typeof on === 'boolean' ? on : !isFullscreen);
 }
 els.fsBtn.addEventListener('click', () => toggleFullscreen());
 window.driftwave?.onFullscreen?.((on) => {
   isFullscreen = on;
+  // Up next floats over the picture in fullscreen, so it starts closed there and
+  // comes back as it was when you leave.
+  if (on) { queueWasOpen = !els.queuePanel.classList.contains('hidden'); setQueueOpen(false); }
+  else setQueueOpen(queueWasOpen);
   document.body.classList.toggle('fullscreen', on);
   els.fsBtn.classList.toggle('active', on);
   els.fsBtn.title = on ? 'Leave fullscreen (F or Esc)' : 'Fullscreen (F or double-click the visuals)';

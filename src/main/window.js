@@ -66,7 +66,11 @@ function createWindow() {
   session.defaultSession.setPermissionCheckHandler(() => false);
   // True fullscreen: the whole screen, taskbar included. The page is told so it
   // can hide the controls until the mouse moves.
-  win.on('enter-full-screen', () => win?.webContents.send('fullscreen', true));
+  win.on('enter-full-screen', () => {
+    win?.webContents.send('fullscreen', true);
+    fitFullscreen();
+    setTimeout(fitFullscreen, 300); // Windows can settle the size a moment later
+  });
   win.on('leave-full-screen', () => win?.webContents.send('fullscreen', false));
   if (fits && saved.max) win.maximize();
   win.loadFile(path.join(SRC, 'index.html'));
@@ -116,6 +120,14 @@ function glideTo(to, ms = 200) {
   });
 }
 /** Fullscreen on or off (or flip it). */
+// Windows sometimes leaves a frameless fullscreen window at the wrong size,
+// e.g. on a rotated or differently scaled monitor, which pushes the control
+// bar off the bottom of the screen. Snap it to the monitor it's on.
+function fitFullscreen() {
+  if (!win || !win.isFullScreen()) return;
+  const b = win.getBounds(), d = screen.getDisplayMatching(b).bounds;
+  if (b.x !== d.x || b.y !== d.y || b.width !== d.width || b.height !== d.height) win.setBounds(d);
+}
 function setFullscreen(on) {
   if (!win) return false;
   const want = typeof on === 'boolean' ? on : !win.isFullScreen();

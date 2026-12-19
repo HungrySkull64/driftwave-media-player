@@ -23,8 +23,11 @@ $('repeatBtn').addEventListener('click', cycleRepeat);
 renderQueueTools();
 
 function toggleQueue() {
-  els.queuePanel.classList.toggle('hidden');
-  els.queueToggle.classList.toggle('active', !els.queuePanel.classList.contains('hidden'));
+  setQueueOpen(els.queuePanel.classList.contains('hidden'));
+}
+function setQueueOpen(open) {
+  els.queuePanel.classList.toggle('hidden', !open);
+  els.queueToggle.classList.toggle('active', open);
   resizeCanvas();
 }
 

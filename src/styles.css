@@ -66,6 +66,14 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
 #nowPlaying { min-width: 0; display: flex; align-items: center; gap: 10px; }
 #nowPlaying .text { min-width: 0; }
 #nowPlaying { cursor: default; }
+/* Narrow windows and portrait screens: the controls get a row of their own
+   so nothing is squeezed off the edge. */
+@media (max-width: 900px) {
+  body:not(.mini) #bar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tr tr" "np right"; row-gap: 8px; }
+  body:not(.mini) #transport { grid-area: tr; }
+  body:not(.mini) #nowPlaying { grid-area: np; }
+  body:not(.mini) #right { grid-area: right; flex-wrap: wrap; }
+}
 
 /* Right-click menus (📷, ✦): open just above the button. */
 #ctxMenu { position: fixed; z-index: 30; min-width: 200px; max-width: 360px; padding: 6px; background: var(--panel);
@@ -152,7 +160,11 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
 
 /* Fullscreen: visuals take over, controls float in on mouse move */
 body.fullscreen #app { grid-template-columns: 1fr; grid-template-rows: 0 minmax(0, 1fr) auto; grid-template-areas: "title" "stage" "stage"; }
-body.fullscreen #queuePanel { display: none; }
+/* Up next floats on the right and stays open until ☰ or Q closes it */
+body.fullscreen #queuePanel { position: fixed; top: 16px; right: 16px; bottom: 112px; width: min(320px, calc(100vw - 32px));
+  z-index: 5; background: rgba(19, 19, 29, .88); backdrop-filter: blur(10px); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); overflow: hidden; }
+@media (max-width: 900px) { body.fullscreen #queuePanel { bottom: 146px; } }
 body.fullscreen #bar { position: fixed; left: 0; right: 0; bottom: 0;
   background: rgba(19, 19, 29, .82); backdrop-filter: blur(8px);
   opacity: 0; transition: opacity .4s; }
