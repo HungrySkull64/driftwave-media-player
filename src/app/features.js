@@ -165,7 +165,7 @@ async function toggleMini() {
       closeMenu();
       showInfo(false);
     }
-    miniOn = await window.driftwave.setMini(!miniOn, isVideo ? 'video' : 'audio');
+    miniOn = await window.driftwave.setMini(!miniOn, miniKind());
     document.body.classList.toggle('mini', miniOn);
     if (miniOn && current !== -1) $('miniTime').textContent = `${fmt(audio.currentTime)} / ${durText()}`;
     requestAnimationFrame(updateMarquee);
@@ -179,7 +179,27 @@ async function toggleMini() {
   }
 }
 miniBtn.addEventListener('click', toggleMini);
-$('tbFull').addEventListener('click', toggleMini);
+$('miniFullBtn').addEventListener('click', toggleMini);
+// With a video, the mini player can drop the picture and be just the bar (remembered).
+let miniVideo = localStorage.getItem('miniVideo') !== 'off';
+const miniKind = () => (isVideo && miniVideo ? 'video' : 'audio');
+const miniVidBtn = $('miniVidBtn');
+function showMiniVideo(on) {
+  miniVideo = on;
+  localStorage.setItem('miniVideo', on ? 'on' : 'off');
+  document.body.classList.toggle('mini-novid', !on);
+  miniVidBtn.title = on ? 'Hide the video (just the bar)' : 'Show the video';
+  if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
+  requestAnimationFrame(updateMarquee);
+}
+miniVidBtn.addEventListener('click', () => showMiniVideo(!miniVideo));
+showMiniVideo(miniVideo);
+
+// The window's own – ▢ ✕ (top right; in mini they appear when the mouse is over it).
+$('wMin').addEventListener('click', () => window.driftwave?.winCtl('min'));
+$('wMax').addEventListener('click', () => window.driftwave?.winCtl('max'));
+$('wClose').addEventListener('click', () => window.driftwave?.winCtl('close'));
+window.driftwave?.onMaximized?.((on) => { $('wMax').title = on ? 'Restore' : 'Maximize'; });
 // Scroll anywhere on the mini bar to change the volume.
 els.bar = $('bar');
 els.bar.addEventListener('wheel', (e) => {
@@ -189,11 +209,6 @@ els.bar.addEventListener('wheel', (e) => {
   if (s) setVolume(volume + 0.05 * s);
 }, { passive: false });
 
-// Our own title bar is shown only when Windows leaves the title area to us.
-const wco = navigator.windowControlsOverlay;
-const checkWco = () => document.body.classList.toggle('wco', !!wco?.visible);
-wco?.addEventListener?.('geometrychange', checkWco);
-checkWco();
 
 // ---------- Song details (hover the song in the bar) ----------
 // A card grows smoothly out of the bottom-left corner. A short pause before it

@@ -12,9 +12,12 @@
     <header id="titlebar">
       <img class="tb-logo" src="assets/logo.svg" alt="" />
       <span id="tbTitle">Driftwave Media Player</span>
-      <span class="tb-brand">Driftwave</span>
-      <button id="tbFull" class="tb-btn" title="Back to the full player (P)">⤢</button>
     </header>
+    <div id="winCtl">
+      <button id="wMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5.5h8"/></svg></button>
+      <button id="wMax" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1"/></svg></button>
+      <button id="wClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+    </div>
     <main id="stage">
       <video id="deckA" class="deck active" preload="auto" playsinline></video>
       <video id="deckB" class="deck" preload="auto" playsinline></video>
@@ -88,8 +91,10 @@
         <button id="miniBtn" class="icon" title="Mini player, stays on top (P)">⧉</button>
         <button id="settingsBtn" class="icon" title="Settings">⚙</button>
         <button id="queueToggle" class="icon" title="Up next (Q)">☰</button>
+        <button id="miniVidBtn" class="icon mode mini-only" title="Hide the video (just the bar)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M8.5 11l3.5 3.5 3.5-3.5"/></svg></button>
         <button id="mute" class="icon" title="Mute (M)">🔊</button>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+        <button id="miniFullBtn" class="icon mode mini-only" title="Back to the full player (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
       </div>
     </footer>
 

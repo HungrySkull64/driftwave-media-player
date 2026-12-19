@@ -17,19 +17,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: "title title" "stage queue" "bar bar"; }
 
-/* Our own title bar (Windows draws – ▢ ✕ on the right, in our colours). Only
-   shown when the window really has no system title bar (body.wco). */
-#titlebar { grid-area: title; display: none; align-items: center; gap: 8px; height: env(titlebar-area-height, 32px);
-  padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 10px) 0 12px;
+/* Our own title bar and – ▢ ✕ buttons (the window has no system frame). */
+#titlebar { grid-area: title; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 150px 0 12px;
   background: var(--bg); color: var(--muted); font-size: 12px; -webkit-app-region: drag; user-select: none; }
-body.wco #titlebar { display: flex; }
-body.wco.fullscreen #titlebar { display: none; }
 .tb-logo { width: 16px; height: 16px; flex: none; }
 #tbTitle { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-brand, .tb-btn { display: none; }
-.tb-btn { -webkit-app-region: no-drag; margin-left: auto; width: 28px; height: 22px; border-radius: 6px; color: var(--muted); font-size: 14px; }
-.tb-btn:hover { color: var(--text); background: #1f1f30; }
-body.wco #urlBox { top: 48px; }
+#winCtl { position: fixed; top: 0; right: 0; z-index: 40; display: flex; -webkit-app-region: no-drag; }
+#winCtl button { width: 46px; height: 32px; display: grid; place-items: center; color: var(--muted); transition: background .12s, color .12s; }
+#winCtl svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+#winCtl button:hover { background: #1f1f30; color: var(--text); }
+#winCtl .close:hover { background: #c4314b; color: #fff; }
+body.fullscreen #titlebar, body.fullscreen #winCtl { display: none; }
+#urlBox { top: 48px !important; }
+body:not(.mini) .mini-only { display: none; }
 
 #stage { grid-area: stage; position: relative; min-height: 0; }
 /* Mini player in / out: the player fades while the window glides. */
@@ -328,26 +328,30 @@ body.fullscreen.awake #subs { bottom: max(6%, 110px); transition: bottom .3s; }
 body.snapping #visName, body.snapping #nowCard, body.snapping #qualBadge, body.snapping #subs, body.snapping #flash { visibility: hidden; }
 
 /* ---------- Mini player: "Driftwave minimized" ----------
-   A small widget that stays on top: cover art that glows with the beat (or a
-   tiny live visualizer), the song, gradient controls, and a glowing timebar
+   Just the player, floating on top: cover art that glows with the beat (or a
+   tiny live visualizer), the song, gradient controls and a glowing timebar
    along the bottom edge, over a soft aurora that moves with the music. With a
-   video playing, the picture sits between the header and the controls. */
+   video, the picture sits above the bar (or can be hidden). – ✕ wait quietly
+   in the top-right corner; drag the player by its art or title. */
 #miniGlow, #miniViz, #miniTime { display: none; }
-body.mini #app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "title" "stage" "bar"; }
-body.mini:not(.video-mode) #app { grid-template-rows: auto 0 auto; }
-body.mini:not(.video-mode) #stage { visibility: hidden; }
+body.mini #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage" "bar"; }
+body.mini:not(.video-mode) #app, body.mini.mini-novid #app { grid-template-rows: 0 auto; }
+body.mini:not(.video-mode) #stage, body.mini.mini-novid #stage { visibility: hidden; }
+body.mini #titlebar { display: none; }
 body.mini #queuePanel, body.mini #nowCard, body.mini #settings, body.mini #dlMenu, body.mini #urlBox,
 body.mini #keys, body.mini #infoCard, body.mini #visName, body.mini #ctxMenu { display: none !important; }
-/* Header */
-body.mini #titlebar { background: var(--panel); height: env(titlebar-area-height, 30px); }
-body.mini #tbTitle { display: none; }
-body.mini .tb-brand { display: block; font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
-  background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-body.mini .tb-btn { display: grid; place-items: center; }
+/* – ✕ sit quietly in the top-right corner and wake up when the mouse is over the player. */
+body.mini #winCtl { top: 6px; right: 6px; border-radius: 8px; overflow: hidden; opacity: .35; transition: opacity .2s;
+  background: rgba(11, 11, 18, .55); backdrop-filter: blur(6px); }
+body.mini:hover #winCtl { opacity: 1; }
+body.mini #winCtl button { width: 26px; height: 22px; }
+body.mini #wMax { display: none; }
 /* Body */
-body.mini #bar { position: relative; overflow: hidden; background: var(--panel); border-top: 0;
+body.mini #bar { position: relative; overflow: hidden; background: var(--panel); border-top: 0; -webkit-app-region: drag;
   grid-template-columns: 78px minmax(0, 1fr) auto; grid-template-rows: auto auto;
-  grid-template-areas: "art text text" "art ctrl vol"; gap: 2px 14px; padding: 8px 14px 18px; align-items: center; }
+  grid-template-areas: "art text text" "art ctrl vol"; gap: 2px 14px; padding: 12px 14px 18px; align-items: center; }
+body.mini .controls, body.mini #right, body.mini .seek { -webkit-app-region: no-drag; }
+body.mini:not(.video-mode) .text, body.mini.mini-novid .text { padding-right: 52px; }
 body.mini.video-mode #bar { border-top: 1px solid var(--line); }
 body.mini #thumb, body.mini #miniViz, body.mini .text, body.mini .controls, body.mini #right { position: relative; z-index: 1; }
 body.mini #miniGlow { display: block; position: absolute; inset: -20%; width: 140%; height: 140%; z-index: 0;
@@ -373,8 +377,11 @@ body.mini .icon.big { width: 38px; height: 38px; margin: 0 4px; font-size: 14px;
   background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 16px rgba(139, 124, 255, .4); }
 body.mini .icon.big:hover { filter: brightness(1.1); background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 body.mini #right { grid-area: vol; gap: 2px; }
-body.mini #right > :not(#mute):not(#volume) { display: none; }
-body.mini #volume { width: 64px; }
+body.mini #right > :not(#mute):not(#volume):not(.mini-only) { display: none; }
+body.mini:not(.video-mode) #miniVidBtn { display: none; }
+body.mini.mini-novid #miniVidBtn { color: var(--accent2); }
+body.mini.mini-novid #miniVidBtn svg path { transform: rotate(180deg); transform-origin: 12px 12.75px; }
+body.mini #volume { width: 56px; }
 /* The timebar is a glowing line along the bottom edge; it thickens on hover. */
 body.mini .seek { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; gap: 0; z-index: 2; align-items: flex-end; }
 body.mini #cur, body.mini #dur { display: none; }

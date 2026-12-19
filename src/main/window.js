@@ -31,14 +31,6 @@ function sendFiles(paths) {
   else pending.push(...items);
 }
 
-const TITLE_BAR = {
-  normal: { color: '#0b0b12', symbolColor: '#8a8aa6', height: 32 },
-  mini: { color: '#13131d', symbolColor: '#8a8aa6', height: 30 },
-};
-function titleBar(kind) {
-  try { win.setTitleBarOverlay(TITLE_BAR[kind]); } catch { /* not supported here */ }
-}
-
 function createWindow() {
   // Come back to the size and place you left (if that spot is still on a screen).
   const saved = loadConfig().winBounds;
@@ -52,10 +44,9 @@ function createWindow() {
     backgroundColor: '#0b0b12',
     title: 'Driftwave Media Player',
     autoHideMenuBar: true,
-    // Our own dark title bar: Windows still draws the – ▢ ✕ buttons (in our
-    // colours) and snapping still works; the page draws the rest.
-    titleBarStyle: 'hidden',
-    titleBarOverlay: TITLE_BAR.normal,
+    // No system title bar: the page draws its own dark one with – ▢ ✕, and the
+    // mini player is just the player. Resizing and snapping still work.
+    frame: false,
     icon: path.join(SRC, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(SRC, 'preload.js'),
@@ -89,6 +80,8 @@ function createWindow() {
       }
     } catch { /* ignore */ }
   });
+  win.on('maximize', () => win?.webContents.send('maximized', true));
+  win.on('unmaximize', () => win?.webContents.send('maximized', false));
   win.on('closed', () => { win = null; rendererReady = false; mini = false; normalBounds = null; });
 }
 
@@ -132,7 +125,7 @@ function setFullscreen(on) {
 }
 // The mini player is a slim control bar; with a video playing it keeps a small
 // picture above the bar. Sizes are for the inside of the window (no frame).
-const MINI_SIZE = { audio: { width: 460, height: 142 }, video: { width: 460, height: 401 } };
+const MINI_SIZE = { audio: { width: 460, height: 112 }, video: { width: 460, height: 371 } };
 let miniKind = 'audio';
 function miniBounds(kind, at) {
   const outer = win.getBounds(), inner = win.getContentBounds();
@@ -164,7 +157,6 @@ async function setMini(on, kind) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
       at = { x: wa.x + 24, y: wa.y + 24, width: 480, height: 120 };
     }
-    titleBar('mini');
     await glideTo(miniBounds(miniKind, at));
     if (win && mini) {
       win.setResizable(false);
@@ -176,7 +168,6 @@ async function setMini(on, kind) {
     win.setAlwaysOnTop(false);
     win.setResizable(true);
     win.setMaximizable(true);
-    titleBar('normal');
     const nb = normalBounds;
     normalBounds = null;
     if (nb) {
@@ -200,6 +191,14 @@ async function setMiniKind(kind) {
 }
 
 
+/** The page's own – ▢ ✕ buttons. */
+function winControl(action) {
+  if (!win) return;
+  if (action === 'min') win.minimize();
+  else if (action === 'max') { if (win.isMaximized()) win.unmaximize(); else if (!mini) win.maximize(); }
+  else if (action === 'close') win.close();
+}
+
 /** The window (or null while it's closed). */
 const getWin = () => win;
 /** Another copy of Driftwave was started: bring this window forward. */
@@ -217,4 +216,4 @@ function rendererIsReady() {
   }
 }
 
-module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind };
+module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, winControl };

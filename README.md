@@ -15,7 +15,7 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
-- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a small picture when a video plays. Scroll on it to change the volume, **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
+- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a small picture when a video plays (which you can hide to keep just the bar), **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
 Grab the latest version from [Releases](https://github.com/blurp64/driftwave-media-player/releases):

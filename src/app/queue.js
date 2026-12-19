@@ -483,7 +483,7 @@ function setVideoMode(on) {
   const was = isVideo;
   isVideo = on;
   document.body.classList.toggle('video-mode', on);
-  if (on !== was && document.body.classList.contains('mini')) window.driftwave?.setMiniKind?.(on ? 'video' : 'audio');
+  if (on !== was && document.body.classList.contains('mini')) window.driftwave?.setMiniKind?.(miniKind());
   if (on) els.nowCard.classList.remove('show');
 }
 
