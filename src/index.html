@@ -94,7 +94,8 @@
         <div class="hint">Drag a band up to boost it, down to cut it. Double-click a band to put it back to 0. Changes play right away and are saved.</div>
       </div>
       <div id="setMain">
-      <div class="section">Sound</div>
+      <button class="section fold-head" data-sec="sound" aria-expanded="false"><span class="caret">▸</span> Sound</button>
+      <div class="sec-body">
       <div class="row">
         <span class="label">Crossfade</span>
         <div id="xfade" class="seg">
@@ -145,7 +146,10 @@
         <select id="langSel"></select>
       </div>
 
-      <div class="section">Video</div>
+      </div>
+
+      <button class="section fold-head" data-sec="video" aria-expanded="false"><span class="caret">▸</span> Video</button>
+      <div class="sec-body">
       <div id="subsRow" class="row hidden" title="Subtitles (C turns them on and off)">
         <span class="label">Subtitles</span>
         <select id="subsSel"></select>
@@ -165,7 +169,10 @@
         </div>
       </div>
 
-      <div class="section">Visuals</div>
+      </div>
+
+      <button class="section fold-head" data-sec="visuals" aria-expanded="false"><span class="caret">▸</span> Visuals</button>
+      <div class="sec-body">
       <div class="row">
         <span class="label">Auto-switch</span>
         <div id="autoVis" class="seg">
@@ -175,13 +182,16 @@
           <button data-v="300">5 min</button>
         </div>
       </div>
-      <div class="row top">
-        <button id="visFold" class="fold" aria-expanded="false"><span class="caret">▸</span> In rotation <span id="visCount" class="ver"></span></button>
-        <button id="visAll" class="link hidden">all</button>
+      <div class="row">
+        <span class="label">In rotation <span id="visCount" class="ver"></span></span>
+        <button id="visAll" class="link" title="Turn every visualizer on, or only the one showing">all</button>
       </div>
-      <div id="visChips" class="chips hidden"></div>
+      <div id="visChips" class="chips"></div>
 
-      <div class="section">Updates</div>
+      </div>
+
+      <button class="section fold-head" data-sec="updates" aria-expanded="false"><span class="caret">▸</span> Updates</button>
+      <div class="sec-body">
       <div class="row">
         <span class="label">Driftwave <span id="appVer" class="ver"></span></span>
         <button id="checkUpd" class="upd-btn">Check for updates</button>
@@ -191,6 +201,7 @@
         <button id="ytUpd" class="upd-btn" title="Updates on its own every 5 days">Update now</button>
       </div>
       <div id="updStatus" class="upd-status"></div>
+      </div>
       </div>
     </div>
 

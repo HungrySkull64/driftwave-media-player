@@ -45,12 +45,12 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | Ctrl+Shift+O | Play a folder |
 | Ctrl+L | Open a link (experimental) |
 | V / Shift+V | Next / previous visualizer |
-| F or F11 | Fullscreen (or double-click the video or visuals) |
+| F or F11 | True fullscreen, covering the taskbar (or double-click the video or visuals); Esc leaves |
 | C | Subtitles on / off |
 | [ / ] | Previous / next chapter |
 | ? | Show all shortcuts |
 | S | Snapshot (saved to Pictures\Driftwave; right-click 📷 to open the folder) |
-| P | Mini player (small, stays on top) |
+| P | Mini player (small, stays on top; starts in the top-left corner, then remembers where you put it) |
 
 Click the video or the visuals to pause or play (turn this off in ⚙ › Click to pause).
 
@@ -58,7 +58,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 
 **Now playing:** title, artist, album and cover art are read from the file's tags and fade in when a song starts or when you move the mouse over the visuals.
 
-**Settings (⚙):**
+**Settings (⚙):** grouped into Sound, Video, Visuals and Updates, each of which folds open and closed.
 - **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.
 - **EQ:** Flat, Bass, Vocal, Treble or Punch, or **Custom ›**, which turns the panel into ten big sliders (±12 dB) of your own; ← goes back.
 - **Level volume:** evens out loud and quiet songs and videos (on by default).

@@ -47,6 +47,9 @@ contextBridge.exposeInMainWorld('driftwave', {
   showSnapshots: () => ipcRenderer.invoke('show-snapshots'),
   /** Mini player: small, always on top. */
   setMini: (on) => ipcRenderer.invoke('set-mini', on),
+  /** True fullscreen (covers the taskbar). Leave `on` out to flip it. */
+  setFullscreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
+  onFullscreen: (cb) => ipcRenderer.on('fullscreen', (_e, on) => cb(!!on)),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),
   onSound: (cb) => {
     ipcRenderer.on('sound-data', (_e, id, chunk) => cb('data', id, chunk));

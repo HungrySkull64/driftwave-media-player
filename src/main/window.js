@@ -55,18 +55,22 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   // Security: the window only ever shows the app's own page. Links never open
-  // inside it, and it asks for no permissions (camera, location…) except fullscreen.
+  // inside it, and it asks for no permissions (camera, location…). Fullscreen
+  // is done by the window itself (setFullScreen), so it needs no permission.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
-  // Fullscreen is the one permission the player needs (double-click, F, ⛶).
-  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen'));
-  session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === 'fullscreen');
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  // True fullscreen: the whole screen, taskbar included. The page is told so it
+  // can hide the controls until the mouse moves.
+  win.on('enter-full-screen', () => win?.webContents.send('fullscreen', true));
+  win.on('leave-full-screen', () => win?.webContents.send('fullscreen', false));
   if (fits && saved.max) win.maximize();
   win.loadFile(path.join(SRC, 'index.html'));
   win.on('close', () => {
     try {
       if (mini) {
-        saveConfig({ miniBounds: win.getBounds() });
+        saveConfig({ miniSpot: win.getBounds() });
         if (normalBounds) saveConfig({ winBounds: { ...normalBounds.bounds, max: normalBounds.max } });
       } else {
         saveConfig({ winBounds: { ...win.getNormalBounds(), max: win.isMaximized() } });
@@ -106,23 +110,35 @@ function glideTo(to, ms = 200) {
     glide = me;
   });
 }
+/** Fullscreen on or off (or flip it). */
+function setFullscreen(on) {
+  if (!win) return false;
+  const want = typeof on === 'boolean' ? on : !win.isFullScreen();
+  if (want && mini) return false; // the mini player stays small
+  win.setFullScreen(want);
+  return want;
+}
 async function setMini(on) {
   if (!win || on === mini) return mini;
   mini = on;
   if (on) {
+    if (win.isFullScreen()) {
+      await new Promise((ok) => { win.once('leave-full-screen', ok); win.setFullScreen(false); setTimeout(ok, 1000); });
+    }
     const start = win.getBounds();
     normalBounds = { bounds: win.getNormalBounds(), max: win.isMaximized() };
     if (win.isMaximized()) { win.unmaximize(); win.setBounds(start); }
     win.setMinimumSize(260, 170);
-    let b = loadConfig().miniBounds;
+    // First time: the top-left corner. After that, wherever you left it.
+    let b = loadConfig().miniSpot;
     if (!onScreen(b)) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
-      b = { width: 420, height: 270, x: wa.x + wa.width - 420 - 24, y: wa.y + wa.height - 270 - 24 };
+      b = { width: 420, height: 270, x: wa.x + 24, y: wa.y + 24 };
     }
     await glideTo(b);
     if (win && mini) win.setAlwaysOnTop(true, 'floating');
   } else {
-    try { saveConfig({ miniBounds: win.getBounds() }); } catch { /* ignore */ }
+    try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
     win.setAlwaysOnTop(false);
     const nb = normalBounds;
     normalBounds = null;
@@ -157,4 +173,4 @@ function rendererIsReady() {
   }
 }
 
-module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setMini };
+module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini };

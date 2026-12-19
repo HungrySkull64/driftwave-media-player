@@ -67,16 +67,6 @@ function randomVis() {
   const r = rotation().filter((i) => i !== visIndex);
   if (r.length) setVis(r[Math.floor(Math.random() * r.length)]);
 }
-// The rotation chips fold away (closed by default) to keep ⚙ short.
-const visFold = $('visFold');
-function foldChips(open) {
-  els.visChips.classList.toggle('hidden', !open);
-  els.visAll.classList.toggle('hidden', !open);
-  visFold.setAttribute('aria-expanded', String(open));
-  localStorage.setItem('visFold', open ? 'open' : 'closed');
-}
-visFold.addEventListener('click', () => foldChips(els.visChips.classList.contains('hidden')));
-foldChips(localStorage.getItem('visFold') === 'open');
 function renderChips() {
   $('visCount').textContent = `· ${VIS.filter((v) => !visOff.has(v.name)).length || VIS.length} of ${VIS.length}`;
   els.visChips.replaceChildren(...VIS.map((v) => {
@@ -121,14 +111,17 @@ els.canvas.addEventListener('dblclick', videoDblClick);
 
 // ---------- Fullscreen ----------
 let idleTimer = null;
-function toggleFullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen().catch(() => {});
+// The window itself goes fullscreen (the whole screen, taskbar included).
+let isFullscreen = false;
+function toggleFullscreen(on) {
+  window.driftwave?.setFullscreen?.(typeof on === 'boolean' ? on : !isFullscreen);
 }
-els.fsBtn.addEventListener('click', toggleFullscreen);
-document.addEventListener('fullscreenchange', () => {
-  document.body.classList.toggle('fullscreen', !!document.fullscreenElement);
-  els.fsBtn.classList.toggle('active', !!document.fullscreenElement);
+els.fsBtn.addEventListener('click', () => toggleFullscreen());
+window.driftwave?.onFullscreen?.((on) => {
+  isFullscreen = on;
+  document.body.classList.toggle('fullscreen', on);
+  els.fsBtn.classList.toggle('active', on);
+  els.fsBtn.title = on ? 'Leave fullscreen (F or Esc)' : 'Fullscreen (F or double-click the visuals)';
   wake();
   setTimeout(resizeCanvas, 50);
 });

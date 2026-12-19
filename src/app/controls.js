@@ -252,6 +252,20 @@ $('eqBack').addEventListener('click', () => showEqView(false));
 $('eqReset').addEventListener('click', () => {
   bandInputs.forEach((b, i) => { b.input.value = '0'; paintBand(b.input, b.db); setCustomBand(i, 0); });
 });
+// ⚙ sections (Sound, Video, Visuals, Updates) fold open and closed, remembered.
+const secOpen = (() => {
+  try { return { sound: true, ...JSON.parse(localStorage.getItem('secOpen') || '{}') }; } catch { return { sound: true }; }
+})();
+for (const h of document.querySelectorAll('#setMain .fold-head')) {
+  const body = h.nextElementSibling, key = h.dataset.sec;
+  const show = (open) => { body.classList.toggle('hidden', !open); h.setAttribute('aria-expanded', String(open)); };
+  show(!!secOpen[key]);
+  h.addEventListener('click', () => {
+    secOpen[key] = body.classList.contains('hidden');
+    localStorage.setItem('secOpen', JSON.stringify(secOpen));
+    show(secOpen[key]);
+  });
+}
 function closeSettings() {
   els.settings.classList.add('hidden');
   els.settingsBtn.classList.remove('active');
@@ -296,6 +310,7 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'c' && !e.ctrlKey) toggleSubs();
   else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
+  else if (k === 'Escape' && isFullscreen && $('keys').classList.contains('hidden') && els.settings.classList.contains('hidden')) toggleFullscreen(false);
   else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }
   else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }

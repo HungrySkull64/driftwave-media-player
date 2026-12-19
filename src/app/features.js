@@ -101,7 +101,6 @@ async function toggleMini() {
   if (!window.driftwave?.setMini || miniBusy) return;
   miniBusy = true;
   try {
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
     closeSettings();
     // Fade out, let the window glide to its new size, fade back in.
     document.body.classList.add('morph');
