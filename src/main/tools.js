@@ -109,13 +109,14 @@ async function jsRuntimeFor(url) {
 let ytBotArgs = [];
 const YT_BOT_STEPS = [
   ['-4'],
-  ['-4', '--extractor-args', 'youtube:player_client=tv,web_safari'],
+  ['-4', '--extractor-args', 'youtube:player_client=android,web_safari'],
   ['-4', '--extractor-args', 'youtube:player_client=mweb,web_embedded'],
 ];
 const isBotCheck = (msg) => /confirm you.{0,3}re not a bot|sign in to confirm/i.test(String(msg));
-function ytWorkaround(url) {
-  try { return isYouTube(new URL(url)) ? ytBotArgs : []; } catch { return []; }
+function isYtUrl(url) {
+  try { return isYouTube(new URL(url)); } catch { return false; }
 }
+function ytWorkaround(url) { return isYtUrl(url) ? ytBotArgs : []; }
 function setYtWorkaround(args) { ytBotArgs = args; }
 
 function ytEnv(bin) {
@@ -176,4 +177,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
+module.exports = { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };

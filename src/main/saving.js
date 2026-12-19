@@ -5,7 +5,7 @@ const { shell } = require('electron');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
-const { ensureFfmpeg, ensureYtDlp, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
+const { ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
 
 // ---------------------------------------------------------------- Snapshots
 const snapDir = getSnapDir;
@@ -70,11 +70,32 @@ async function showSaved(file) {
   return shell.openPath(dir);
 }
 
+// YouTube sometimes refuses the file itself ("HTTP Error 403: Forbidden") for
+// the way yt-dlp asked, e.g. on some VPN or IPv6 connections. Asking again over
+// IPv4, or as one of YouTube's other apps, often gets it.
+const YT_403_RETRIES = [
+  ['-4'],
+  ['-4', '--extractor-args', 'youtube:player_client=web_embedded'],
+  ['-4', '--extractor-args', 'youtube:player_client=android'],
+  ['-4', '--extractor-args', 'youtube:player_client=mweb'],
+];
 async function ytDownload(bin, args, onProgress) {
-  const runtime = [...(await jsRuntimeFor(args[args.length - 1])), ...ytWorkaround(args[args.length - 1])];
+  const url = args[args.length - 1];
+  const js = await jsRuntimeFor(url);
+  try {
+    return await ytDownloadOnce(bin, [...js, ...ytWorkaround(url), ...args], onProgress);
+  } catch (err) {
+    if (!/HTTP Error 403/i.test(err.message) || !isYtUrl(url)) throw err;
+    for (const extra of YT_403_RETRIES) {
+      try { return await ytDownloadOnce(bin, [...js, ...extra, ...args], onProgress); } catch { /* next way */ }
+    }
+    throw err;
+  }
+}
+function ytDownloadOnce(bin, args, onProgress) {
   return new Promise((resolve, reject) => {
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
-    const p = spawn(bin, ['--encoding', 'utf-8', ...runtime, ...args], { windowsHide: true, env: ytEnv(bin) });
+    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { windowsHide: true, env: ytEnv(bin) });
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;
