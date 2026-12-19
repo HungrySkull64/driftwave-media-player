@@ -24,6 +24,12 @@ jobs:
       - name: Health check (syntax and script load order)
         run: npm run check
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
       - name: Build installer (includes FFmpeg)
         run: npm run dist:win
 

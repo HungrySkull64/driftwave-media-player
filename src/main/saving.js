@@ -1,0 +1,122 @@
+'use strict';
+// Saving: downloading links, snapshots, showing saved files.
+const path = require('path');
+const { app, shell } = require('electron');
+const fs = require('fs');
+const { spawn } = require('child_process');
+const { getDownloadDir } = require('./config');
+const { ensureFfmpeg, ensureYtDlp, jsRuntimeFor, ytEnv } = require('./tools');
+
+// ---------------------------------------------------------------- Snapshots
+/** Save a PNG to Pictures\Driftwave, named after what's playing. */
+function saveSnapshot(png, title) {
+  try {
+    const buf = Buffer.from(png instanceof ArrayBuffer ? new Uint8Array(png) : png);
+    if (buf.length < 8 || buf.length > 200e6 || buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a picture');
+    const dir = path.join(app.getPath('pictures'), 'Driftwave');
+    fs.mkdirSync(dir, { recursive: true });
+    // Characters Windows doesn't allow in file names (including control characters).
+    // eslint-disable-next-line no-control-regex
+    const name = String(title || 'Driftwave').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Driftwave';
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}`;
+    let file = path.join(dir, `${name} ${stamp}.png`);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${name} ${stamp} (${i}).png`);
+    fs.writeFileSync(file, buf);
+    return { ok: true, file };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+
+/**
+ * Highlight a saved file in Explorer. If the exact path can't be found (odd
+ * characters in titles can get mangled), show the newest file in the download
+ * folder, or just open the folder.
+ */
+async function showSaved(file) {
+  if (typeof file === 'string' && file && fs.existsSync(file)) return shell.showItemInFolder(path.normalize(file));
+  const dir = getDownloadDir();
+  try {
+    const newest = fs.readdirSync(dir)
+      .map((n) => path.join(dir, n))
+      .filter((f) => fs.statSync(f).isFile())
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (newest) return shell.showItemInFolder(newest);
+  } catch { /* fall through */ }
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+}
+
+async function ytDownload(bin, args, onProgress) {
+  const runtime = await jsRuntimeFor(args[args.length - 1]);
+  return new Promise((resolve, reject) => {
+    // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
+    const p = spawn(bin, ['--encoding', 'utf-8', ...runtime, ...args], { windowsHide: true, env: ytEnv(bin) });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => {
+      out += d;
+      for (const line of String(d).split(/\r?\n/)) {
+        const m = line.match(/^dl:\s*([\d.]+)%/);
+        if (m) onProgress(+m[1]);
+      }
+    });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('error', reject);
+    p.on('close', (code) => {
+      if (code === 0) {
+        const file = out.split(/\r?\n/).filter((l) => l.startsWith('FILE:')).pop();
+        resolve(file ? file.slice(5).trim() : null);
+      } else {
+        const line = err.trim().split('\n').pop() || `yt-dlp exited with ${code}`;
+        reject(new Error(line.replace(/^ERROR:\s*/, '').split('; please report')[0].slice(0, 180)));
+      }
+    });
+  });
+}
+
+async function downloadLink(sender, pageUrl, mode) {
+  const send = (msg) => { if (!sender.isDestroyed()) sender.send('download-status', msg); };
+  try {
+    const u = new URL(pageUrl);
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links can be saved');
+    const bin = await ensureYtDlp();
+    const dir = getDownloadDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const common = [
+      '--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--progress',
+      '--progress-template', 'download:dl:%(progress._percent_str)s',
+      '-P', dir, '-o', '%(title).150B [%(id)s].%(ext)s',
+      '--print', 'after_move:FILE:%(filepath)s',
+    ];
+    const onProgress = (pct) => send({ state: 'progress', pct });
+    send({ state: 'progress', pct: 0 });
+    let file;
+    if (mode === 'mp3') {
+      // MP3 plays everywhere; converting to it needs FFmpeg.
+      const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
+      const extra = ff ? ['--ffmpeg-location', ff] : [];
+      file = await ytDownload(bin, [...common, ...extra, '-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', u.href], onProgress);
+    } else if (mode === 'audio') {
+      file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress);
+    } else {
+      try {
+        // A single file that already has picture and sound: no joining needed.
+        file = await ytDownload(bin, [...common, '-f', 'b[ext=mp4]/b', u.href], onProgress);
+      } catch (err) {
+        if (!/format is not available/i.test(err.message)) throw err;
+        const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
+        const extra = ff ? ['--ffmpeg-location', ff] : [];
+        file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
+      }
+    }
+    send({ state: 'done', file, dir });
+    return { ok: true, file };
+  } catch (err) {
+    send({ state: 'error', error: err.message || String(err) });
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
+module.exports = { downloadLink, saveSnapshot, showSaved, ytDownload };

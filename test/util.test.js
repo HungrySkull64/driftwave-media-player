@@ -1,0 +1,64 @@
+'use strict';
+// Unit tests for the app process's pure helpers. Run: npm test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer } = require('../src/main/util');
+
+test('isYouTube recognises YouTube hosts only', () => {
+  assert.ok(isYouTube(new URL('https://www.youtube.com/watch?v=abc')));
+  assert.ok(isYouTube(new URL('https://youtu.be/abc')));
+  assert.ok(isYouTube(new URL('https://music.youtube.com/watch?v=abc')));
+  assert.ok(!isYouTube(new URL('https://notyoutube.com/watch?v=abc')));
+  assert.ok(!isYouTube(new URL('https://youtube.com.evil.example/')));
+});
+
+test('parseStart reads YouTube timestamps', () => {
+  assert.equal(parseStart('2406'), 2406);
+  assert.equal(parseStart('2406s'), 2406);
+  assert.equal(parseStart('40m6s'), 2406);
+  assert.equal(parseStart('1h2m3s'), 3723);
+  assert.equal(parseStart(''), 0);
+  assert.equal(parseStart('nonsense'), 0);
+});
+
+test('cleanYouTubeUrl keeps only the video id and start time', () => {
+  assert.deepEqual(cleanYouTubeUrl(new URL('https://www.youtube.com/watch?v=abc123&list=PLx&t=90s')), { url: 'https://www.youtube.com/watch?v=abc123', start: 90 });
+  assert.deepEqual(cleanYouTubeUrl(new URL('https://youtu.be/abc123?t=5')), { url: 'https://www.youtube.com/watch?v=abc123', start: 5 });
+  assert.equal(cleanYouTubeUrl(new URL('https://www.youtube.com/shorts/abcdef12')).url, 'https://www.youtube.com/watch?v=abcdef12');
+});
+
+test('playlistOf finds real playlists and skips mixes and private lists', () => {
+  assert.deepEqual(playlistOf(new URL('https://www.youtube.com/playlist?list=PL123')), { url: 'https://www.youtube.com/playlist?list=PL123', startId: null });
+  assert.deepEqual(playlistOf(new URL('https://www.youtube.com/watch?v=vid&list=PL123')), { url: 'https://www.youtube.com/playlist?list=PL123', startId: 'vid' });
+  assert.equal(playlistOf(new URL('https://www.youtube.com/watch?v=vid&list=RDvid')), null); // mix
+  assert.equal(playlistOf(new URL('https://www.youtube.com/playlist?list=WL')), null); // watch later
+  assert.equal(playlistOf(new URL('https://www.youtube.com/watch?v=vid')), null);
+  assert.ok(playlistOf(new URL('https://soundcloud.com/artist/sets/name')));
+  assert.ok(playlistOf(new URL('https://artist.bandcamp.com/album/name')));
+  assert.equal(playlistOf(new URL('https://artist.bandcamp.com/track/name')), null);
+});
+
+test('cookieHeader keeps name=value pairs and drops cookie attributes', () => {
+  assert.equal(cookieHeader('a=1; Path=/; Domain=.x.com; b=2; Secure; HttpOnly'), 'a=1; b=2');
+  assert.equal(cookieHeader(null), '');
+});
+
+test('decodeText handles UTF-8, UTF-16 and old Windows-1252 files', () => {
+  assert.equal(decodeText(Buffer.from('héllo', 'utf8')), 'héllo');
+  assert.equal(decodeText(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('hi', 'utf16le')])), 'hi');
+  assert.equal(decodeText(Buffer.from([0x63, 0x61, 0x66, 0xe9])), 'café'); // 0xE9 = é in Windows-1252
+});
+
+test('expectedHash finds a file in a checksum list', () => {
+  const h = 'a'.repeat(64);
+  assert.equal(expectedHash(`${'b'.repeat(64)}  other.exe\n${h}  yt-dlp.exe\n`, 'yt-dlp.exe'), h);
+  assert.equal(expectedHash(`${h} *yt-dlp.exe`, 'yt-dlp.exe'), h);
+  assert.equal(expectedHash(`${h}  yt-dlp.exe`, 'missing.exe'), null);
+});
+
+test('newer compares version numbers', () => {
+  assert.ok(newer('v0.15.3', '0.15.2'));
+  assert.ok(newer('1.0.0', '0.99.99'));
+  assert.ok(!newer('0.15.2', '0.15.2'));
+  assert.ok(!newer('0.9.0', '0.10.0'));
+});

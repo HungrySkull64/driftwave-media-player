@@ -82,28 +82,39 @@ Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src
 ```
 npm install
 npm start            # run the app
-npm run check        # syntax + script load-order check (CI runs it before every build)
+npm run check        # syntax + script load-order check
+npm run lint         # ESLint
+npm test             # unit tests (Node's built-in test runner)
 npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Media Player.exe
 ```
 
 ### Where things live
 | File | What it does |
 | --- | --- |
-| `src/main.js` | The app process: window, files from Explorer, links (yt-dlp), FFmpeg, subtitles, saving, updates, mini player |
+| `src/main.js` | Starts the app and connects the window's requests to the modules below |
+| `src/main/window.js` | The window, its size and place, mini player, files opened from Explorer |
+| `src/main/links.js` | Links: YouTube, Twitch, Bandcamp… via yt-dlp, playlists, captions, the local stream relay |
+| `src/main/media.js` | Local files: tags, folders, FFmpeg probing and live sound, subtitles |
+| `src/main/saving.js` | Saving links, snapshots |
+| `src/main/updates.js` | Checking for and installing app updates (checksum-verified) |
+| `src/main/tools.js` | yt-dlp, Deno and FFmpeg: download, update, run |
+| `src/main/config.js` | The settings file and checksum-verified downloads |
+| `src/main/util.js` | Small pure helpers (unit-tested) |
 | `src/preload.js` | The small, safe bridge between the window and the app process |
 | `src/index.html`, `src/styles.css` | The window's layout and look |
 | `src/app/core.js` | Shared state, the two players (decks), the audio chain (EQ, levelling) |
 | `src/app/media.js` | Stream quality note, language picker, live FFmpeg sound, companion video, gapless and crossfade |
 | `src/app/queue.js` | Up next, tags, play / pause / next, now-playing card, player events and error recovery |
 | `src/app/controls.js` | Buttons, ⚙ settings, resume, keyboard shortcuts |
-| `src/app/subtitles.js` | Finding, reading and showing subtitles |
+| `src/app/subparse.js` | Reading SRT / WebVTT subtitle text (unit-tested) |
+| `src/app/subtitles.js` | Finding, choosing and showing subtitles |
 | `src/app/features.js` | Sleep timer, snapshots, mini player, playlist links, chapters, shortcut sheet |
 | `src/app/input.js` | Media keys and drag and drop |
 | `src/app/visuals.js` | Visualizer switching, rotation, fullscreen, Milkdrop frame, the draw loop |
 | `src/app/extras.js` | Update checks, Open a link (Ctrl+L), saving links |
 | `src/visualizers.js` | The visualizers themselves |
 
-The files in `src/app/` are plain scripts loaded in order by `index.html` and share one scope, so a file may only use, *while loading*, things defined in itself or an earlier file. `npm run check` catches mistakes.
+The files in `src/app/` are plain scripts loaded in order by `index.html` and share one scope, so a file may only use, *while loading*, things defined in itself or an earlier file. `npm run check` catches mistakes. CI runs the check, lint and tests before every build.
 
 ## Roadmap
 Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.

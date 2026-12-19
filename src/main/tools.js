@@ -1,0 +1,162 @@
+'use strict';
+// Helper programs: yt-dlp, Deno, FFmpeg — finding, downloading, updating and running them.
+const fs = require('fs');
+const path = require('path');
+const { app, net } = require('electron');
+const { execFile } = require('child_process');
+const { fetchVerified, loadConfig, saveConfig, sha256 } = require('./config');
+const { isYouTube } = require('./util');
+
+/** Sites change often: quietly update yt-dlp every 5 days (if it's installed). */
+async function keepYtDlpFresh() {
+  try {
+    const file = ytDlpPath();
+    if (!fs.existsSync(file)) return;
+    const last = loadConfig().ytDlpChecked || 0;
+    if (Date.now() - last < 5 * 24 * 3600 * 1000) return;
+    await run(file, ['-U'], 120000);
+    saveConfig({ ytDlpChecked: Date.now() });
+  } catch { /* offline or busy: try again next time */ }
+}
+async function updateYtDlpNow() {
+  try {
+    const file = await ensureYtDlp();
+    await run(file, ['-U'], 120000);
+    saveConfig({ ytDlpChecked: Date.now() });
+    return { ok: true, ytVersion: (await run(file, ['--version'], 20000)).trim() };
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+}
+function ytDlpPath() {
+  return path.join(app.getPath('userData'), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+}
+
+async function ensureYtDlp() {
+  const file = ytDlpPath();
+  if (fs.existsSync(file)) return file;
+  const asset = process.platform === 'win32' ? 'yt-dlp.exe' : process.platform === 'darwin' ? 'yt-dlp_macos' : 'yt-dlp_linux';
+  const base = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
+  const buf = await fetchVerified(base + asset, base + 'SHA2-256SUMS', asset);
+  const tmp = file + '.part';
+  fs.writeFileSync(tmp, buf);
+  if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755);
+  fs.renameSync(tmp, file);
+  return file;
+}
+
+/**
+ * YouTube now needs a JavaScript runtime to unlock its streams. We use Deno,
+ * which yt-dlp recommends because it runs that code in a sandbox (no access
+ * to your files or network). It's downloaded (and checksum-verified) the first
+ * time a YouTube link is used. If that ever fails, we fall back to the app's
+ * own built-in Node.js (Electron can run as plain Node).
+ */
+const NODE_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
+const denoPath = () => path.join(app.getPath('userData'), 'deno', process.platform === 'win32' ? 'deno.exe' : 'deno');
+let denoJob = null;
+function ensureDeno() {
+  const exe = denoPath();
+  if (fs.existsSync(exe)) return Promise.resolve(exe);
+  denoJob ??= (async () => {
+    const target = process.platform === 'win32' ? 'x86_64-pc-windows-msvc'
+      : process.platform === 'darwin' ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+        : 'x86_64-unknown-linux-gnu';
+    const name = `deno-${target}.zip`;
+    const base = 'https://github.com/denoland/deno/releases/latest/download/';
+    const [res, sums] = await Promise.all([net.fetch(base + name), net.fetch(base + name + '.sha256sum')]);
+    if (!res.ok || !sums.ok) throw new Error(`Couldn't download Deno (HTTP ${res.ok ? sums.status : res.status})`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const want = ((await sums.text()).match(/[a-f0-9]{64}/i) || [])[0];
+    if (!want || sha256(buf) !== want.toLowerCase()) throw new Error('Deno failed its safety check (checksum mismatch)');
+    const dir = path.dirname(exe);
+    fs.mkdirSync(dir, { recursive: true });
+    const zip = path.join(dir, name);
+    fs.writeFileSync(zip, buf);
+    if (process.platform === 'win32') await run('tar', ['-xf', zip, '-C', dir], 120000);
+    else await run('unzip', ['-o', zip, '-d', dir], 120000);
+    fs.rmSync(zip, { force: true });
+    if (!fs.existsSync(exe)) throw new Error('Deno download looked wrong');
+    if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
+    return exe;
+  })().finally(() => { denoJob = null; });
+  return denoJob;
+}
+/** Which JavaScript runtime to lend yt-dlp for this link. */
+// Set when Deno couldn't unlock YouTube's full-quality streams this session.
+let denoFailed = false;
+function markDenoFailed() { denoFailed = true; }
+// Bandcamp (and any site that answers with a "client challenge" page) lets
+// yt-dlp in when it presents itself like Firefox. Chrome's look gets blocked.
+const impersonateHosts = new Set();
+function impersonateFor(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    return /(^|\.)bandcamp\.com$/.test(h) || impersonateHosts.has(h) ? ['--impersonate', 'firefox'] : [];
+  } catch { return []; }
+}
+async function jsRuntimeFor(url) {
+  let yt = false;
+  try { yt = isYouTube(new URL(url)); } catch { /* not a URL */ }
+  if (!yt) return [...NODE_RUNTIME, ...impersonateFor(url)]; // other sites don't need Deno
+  if (denoFailed) return NODE_RUNTIME;
+  try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
+}
+function ytEnv(bin) {
+  return /yt-dlp/i.test(path.basename(bin))
+    ? { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
+    : process.env;
+}
+
+function run(bin, args, timeout = 60000) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
+      if (err) {
+        const line = (stderr || err.message).trim().split('\n').pop();
+        const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0];
+        reject(new Error(msg.length > 180 ? msg.slice(0, 177) + '…' : msg));
+      }
+      else resolve(stdout);
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Download a link
+// Only offered while a link is playing. Users are responsible for respecting
+// each site's terms and copyright (see DISCLAIMER.md).
+
+/** FFmpeg is only needed to join separate video + audio streams (e.g. YouTube). */
+async function ensureFfmpeg(onStatus) {
+  // The installer ships FFmpeg, so normally there's nothing to download.
+  const bundled = path.join(process.resourcesPath || '', 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (app.isPackaged && fs.existsSync(bundled)) return bundled;
+  const dir = path.join(app.getPath('userData'), 'ffmpeg');
+  const exe = path.join(dir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  if (fs.existsSync(exe)) return exe;
+  if (process.platform !== 'win32') return null; // use the system ffmpeg elsewhere
+  onStatus('Getting FFmpeg (one-time download, about 140 MB)…');
+  const url = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip';
+  const buf = await fetchVerified(url, 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256', 'ffmpeg-master-latest-win64-gpl.zip');
+  fs.mkdirSync(dir, { recursive: true });
+  const zip = path.join(dir, 'ffmpeg.zip');
+  fs.writeFileSync(zip, buf);
+  // Windows 10+ ships tar, which can unpack zip files.
+  const tmp = path.join(dir, 'unpack');
+  fs.mkdirSync(tmp, { recursive: true });
+  await run('tar', ['-xf', zip, '-C', tmp], 180000);
+  const find = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { const r = find(f); if (r) return r; } else if (e.name.toLowerCase() === 'ffmpeg.exe') return f;
+    }
+    return null;
+  };
+  const found = find(tmp);
+  if (!found) throw new Error('FFmpeg download looked wrong');
+  fs.copyFileSync(found, exe);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(zip, { force: true });
+  return exe;
+}
+
+module.exports = { NODE_RUNTIME, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, updateYtDlpNow, ytDlpPath, ytEnv };

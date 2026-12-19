@@ -1,0 +1,34 @@
+'use strict';
+// Settings file (config.json) and checksum-verified downloads.
+const path = require('path');
+const { app, net } = require('electron');
+const fs = require('fs');
+const { expectedHash } = require('./util');
+
+/** SHA-256 of a buffer, as hex. */
+const sha256 = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
+/** Download a release file and check it against the project's published checksums. */
+async function fetchVerified(url, sumsUrl, name) {
+  const [res, sums] = await Promise.all([net.fetch(url), net.fetch(sumsUrl)]);
+  if (!res.ok) throw new Error(`Couldn't download ${name} (HTTP ${res.status})`);
+  if (!sums.ok) throw new Error(`Couldn't download ${name}'s checksums (HTTP ${sums.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const want = expectedHash(await sums.text(), name);
+  if (!want) throw new Error(`No published checksum for ${name}`);
+  if (sha256(buf) !== want) throw new Error(`${name} failed its safety check (checksum mismatch), not installed`);
+  return buf;
+}
+
+// ---------------------------------------------------------------- Settings file
+const configFile = () => path.join(app.getPath('userData'), 'config.json');
+function loadConfig() {
+  try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch { return {}; }
+}
+function saveConfig(patch) {
+  fs.writeFileSync(configFile(), JSON.stringify({ ...loadConfig(), ...patch }, null, 2));
+}
+function getDownloadDir() {
+  return loadConfig().downloadDir || path.join(app.getPath('music'), 'Driftwave');
+}
+
+module.exports = { fetchVerified, getDownloadDir, loadConfig, saveConfig, sha256 };
