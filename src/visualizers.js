@@ -163,13 +163,13 @@ const spectrum = {
   draw(g, W, H, a) {
     g.clearRect(0, 0, W, H);
     this.pal.update(a);
-    const n = 64;
-    const gap = W * 0.9 / n, x0 = W * 0.05;
-    const base = H * 0.78, maxH = H * 0.46;
-    const w = gap * 0.62, r = Math.min(w / 2, H * 0.01);
+    const n = 96;
+    const gap = W / n, x0 = 0;
+    const base = H * 0.8, maxH = H * 0.62;
+    const w = gap * 0.7, r = Math.min(w / 2, H * 0.01);
     // a soft floor line the bars stand on
     const fl = g.createLinearGradient(x0, 0, x0 + gap * n, 0);
-    fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(0.5, this.pal.css(0.5, 0.35)); fl.addColorStop(1, 'rgba(0,0,0,0)');
+    fl.addColorStop(0, this.pal.css(0, 0.2)); fl.addColorStop(0.5, this.pal.css(0.4, 0.35)); fl.addColorStop(1, this.pal.css(0.8, 0.2));
     g.fillStyle = fl; g.fillRect(x0, base + 1, gap * n, Math.max(1, H * 0.002));
     for (let i = 0; i < n; i++) {
       // rise fast, fall gently, so the bars glide instead of flicker
@@ -439,9 +439,9 @@ const vortex = {
     // the heart: a spinning flower of light that blooms with the treble and
     // throbs on the kick, so the middle is never an empty hole
     const petals = 5 + (Math.floor(ph * 0.1) % 3) * 2;
-    const core = R * (0.55 + a.nb * 0.3 + a.pulse * 0.35);
+    const core = R * (0.32 + a.nb * 0.18 + a.pulse * 0.22);
     for (let layer = 0; layer < 2; layer++) {
-      g.fillStyle = pal.css(0.5 + layer * 0.25, 0.55 + a.level * 0.3, layer ? 0.1 : -0.1);
+      g.fillStyle = pal.css(0.5 + layer * 0.25, 0.25 + a.level * 0.2, layer ? 0.1 : -0.1);
       g.beginPath();
       for (let i = 0; i <= 90; i++) {
         const th = (i / 90) * TAU;
@@ -862,10 +862,10 @@ const warp = {
 // that lights up the smoke around them.
 const tesla = {
   name: 'Tesla',
-  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null, dust: null,
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null,
   roll: 0, rollV: 0, punch: 0, twirl: 1, pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
   reset() {
-    this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null; this.dust = null;
+    this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null;
     this.roll = 0; this.rollV = 0; this.punch = 0; this.twirl = 1; this.pal.reset();
   },
   bolt(g, x1, y1, x2, y2, rough, depth) {
@@ -930,22 +930,7 @@ const tesla = {
     }
     c.fillStyle = 'rgba(2,1,8,0.04)'; // slow fade: trails linger
     c.fillRect(0, 0, bw, bh);
-    // dust rushing past the camera, tinted by the orbs, smeared into smoke
-    if (!this.dust) this.dust = Array.from({ length: 60 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random()]);
-    const speed = a.dt * (0.25 + a.nb * 0.5 + a.pulse * 0.8);
     c.lineCap = 'round';
-    for (const d of this.dust) {
-      const z0 = d[2];
-      d[2] -= speed;
-      if (d[2] <= 0.05) { d[0] = Math.random() * 2 - 1; d[1] = Math.random() * 2 - 1; d[2] = 1; continue; }
-      const p0 = 0.12 / z0, p1 = 0.12 / d[2];
-      c.strokeStyle = pal.css(tone[d[0] > 0 ? 1 : 0] + d[1] * 0.1, Math.min(0.7, (1 - d[2]) * 0.8));
-      c.lineWidth = 0.6 + (1 - d[2]) * 1.6;
-      c.beginPath();
-      c.moveTo(cx + d[0] * bw * p0, cy + d[1] * bh * p0);
-      c.lineTo(cx + d[0] * bw * p1, cy + d[1] * bh * p1);
-      c.stroke();
-    }
     // each orb paints a thick streak from where it was to where it is
     for (let k = 0; k < 2; k++) {
       const p0 = this.prev ? this.prev[k] : o[k];
