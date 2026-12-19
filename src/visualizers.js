@@ -1477,7 +1477,7 @@ const DW_D = (() => {
 })();
 const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => [((192 + i * 22) - 268) / 272, h / 272]);
 
-const driftwave = {
+const driftwaveVis = {
   name: 'Driftwave',
   buf: null, tmp: null, bw: 0, bh: 0, ph: 0, yaw: 0, spin: 0, mode: 0, modeT: 0, fly: 0, ghost: 0, lv: null,
   pal: makePalette({ vivid: 1, flow: 0.06, hold: [7, 12] }),
@@ -1616,7 +1616,7 @@ const driftwave = {
 };
 
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, melt, liquid, milkdrop, driftwave];
+  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, melt, liquid, milkdrop, driftwaveVis];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.

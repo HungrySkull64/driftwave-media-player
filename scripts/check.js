@@ -5,6 +5,9 @@
  *  2. the window's scripts (loaded one after another by index.html, sharing one
  *     global scope) never use, while loading, something a LATER file defines.
  *     That mistake only shows up as a blank or half-working window at runtime.
+ *  3. no two window scripts declare the same top-level name, and none reuses a
+ *     name the preload puts on window (e.g. `driftwave`): either one stops the
+ *     whole script from loading, and the player freezes or goes blank.
  */
 'use strict';
 const acorn = require('acorn');
@@ -29,10 +32,17 @@ for (const f of walk(SRC)) {
 const html = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
 const files = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]).filter((f) => !f.startsWith('vendor/'));
 const decls = new Map();
+const exposed = [...fs.readFileSync(path.join(SRC, 'preload.js'), 'utf8').matchAll(/exposeInMainWorld\(\s*['"](\w+)['"]/g)].map((m) => m[1]);
+const declare = (name, info) => {
+  const prev = decls.get(name);
+  if (prev) fail(`${files[info.file]} declares ${name}, already declared in ${files[prev.file]}`);
+  if (exposed.includes(name)) fail(`${files[info.file]} declares ${name}, which the preload already puts on window (rename it)`);
+  decls.set(name, info);
+};
 const asts = files.map((f, i) => {
   const ast = acorn.parse(fs.readFileSync(path.join(SRC, f), 'utf8'), { ecmaVersion: 'latest', sourceType: 'script', locations: true });
   for (const st of ast.body) {
-    if (st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') decls.set(st.id.name, { file: i, kind: 'function', node: st });
+    if (st.type === 'FunctionDeclaration' || st.type === 'ClassDeclaration') declare(st.id.name, { file: i, kind: 'function', node: st });
     else if (st.type === 'VariableDeclaration') {
       for (const d of st.declarations) {
         const names = [];
@@ -45,7 +55,7 @@ const asts = files.map((f, i) => {
           else if (p.type === 'RestElement') grab(p.argument);
         };
         grab(d.id);
-        for (const n of names) decls.set(n, { file: i, kind: st.kind, node: d });
+        for (const n of names) declare(n, { file: i, kind: st.kind, node: d });
       }
     }
   }
