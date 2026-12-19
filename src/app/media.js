@@ -413,20 +413,30 @@ function advance(secs) {
   onTrackChanged();
 }
 
-// Watch for the end of the song. Checked often (and also while minimized).
+// Watch for the end of the song (also while minimized). Near the end it checks
+// every 20 ms so the next song starts on time; the rest of the song it sleeps
+// longer, which keeps the player idle and light.
+/** Seconds until the next check. */
 function checkTransition() {
-  if (current < 0 || fadeTimer || audio.paused || seeking || sleepMode === 'song' || repeat === 'one') return;
+  if (current < 0 || fadeTimer || audio.paused || seeking || sleepMode === 'song' || repeat === 'one') return 0.25;
   const t = tracks[current];
+  if (!blendable(t)) return 0.5;
   const nextT = tracks[nextIndex()];
-  if (!blendable(t) || !blendable(nextT)) return;
+  if (!blendable(nextT)) return 0.25;
   const d = audio.duration;
-  if (!isFinite(d) || d < 1) return;
+  if (!isFinite(d) || d < 1) return 0.25;
   // At faster speeds the song runs out sooner: measure the time left in real seconds.
   const left = (d - audio.currentTime) / (audio.playbackRate || 1);
   const fade = Math.min(crossfade, d / 3);
-  if (fade > 0 ? left <= fade : left <= 0.04) advance(fade);
+  if (fade > 0 ? left <= fade : left <= 0.04) { advance(fade); return 0.02; }
+  // Wake up a little before the moment, then watch closely.
+  return Math.max(0.02, Math.min(0.25, (left - fade - 0.3) / 2));
 }
-setInterval(checkTransition, 20);
+function watchEnd() {
+  let wait = 0.25;
+  try { wait = checkTransition(); } finally { setTimeout(watchEnd, wait * 1000); }
+}
+setTimeout(watchEnd, 250);
 
 // ---------- Helpers ----------
 function fmt(sec) {

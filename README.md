@@ -11,9 +11,9 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, with auto-switch and your own rotation.
 - **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
-- **Gapless playback and crossfade**, 10-band **EQ presets** and **playback speed** from 0.25× to 2×.
+- **Gapless playback and crossfade**, a 10-band **EQ** (presets or your own) and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
-- **Drop a whole folder** to play everything in it. Shuffle and repeat, and drag songs in Up next to reorder them.
+- **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
 - **Mini player** that stays on top, **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
@@ -45,12 +45,14 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | Ctrl+Shift+O | Play a folder |
 | Ctrl+L | Open a link (experimental) |
 | V / Shift+V | Next / previous visualizer |
-| F or F11 | Fullscreen (or double-click the visuals) |
+| F or F11 | Fullscreen (or double-click the video or visuals) |
 | C | Subtitles on / off |
 | [ / ] | Previous / next chapter |
 | ? | Show all shortcuts |
-| S | Snapshot (saved to Pictures\Driftwave) |
+| S | Snapshot (saved to Pictures\Driftwave; right-click 📷 to open the folder) |
 | P | Mini player (small, stays on top) |
+
+Click the video or the visuals to pause or play (turn this off in ⚙ › Click to pause).
 
 Keyboard and headset media keys work, and Driftwave shows up in the Windows media overlay with title, artist and cover art.
 
@@ -58,7 +60,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 
 **Settings (⚙):**
 - **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.
-- **EQ:** Flat, Bass, Vocal, Treble or Punch.
+- **EQ:** Flat, Bass, Vocal, Treble or Punch, or **Custom ›**, which turns the panel into ten big sliders (±12 dB) of your own; ← goes back.
 - **Level volume:** evens out loud and quiet songs and videos (on by default).
 - **Sleep:** fade out and stop after this song, or after 15 minutes, 30 minutes or an hour.
 - **Timebar and volume:** scroll the mouse wheel over the timebar to skip 5 seconds, or over the volume slider to change it.

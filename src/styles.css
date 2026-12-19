@@ -18,6 +18,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   grid-template-areas: "stage queue" "bar bar"; }
 
 #stage { grid-area: stage; position: relative; min-height: 0; }
+/* Mini player in / out: the player fades while the window glides. */
+#app { transition: opacity .09s ease-out; }
+body.morph #app { opacity: 0; transition-duration: .07s; }
 #viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -61,6 +64,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .icon.big { width: 42px; height: 42px; font-size: 17px; background: var(--text); color: var(--bg); }
 .icon.big:hover { background: #fff; color: var(--bg); }
 .icon.active { color: var(--accent2); }
+/* Shuffle and repeat beside ⏮ ⏭: dim when off, teal with a dot when on. */
+.icon.mode { position: relative; width: 30px; height: 30px; }
+.icon.mode svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.icon.mode.on { color: var(--accent2); }
+.icon.mode.on::after { content: ''; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: var(--accent2); }
+.icon.mode .one-badge { display: none; position: absolute; top: 3px; right: 2px; font-size: 9px; font-weight: 700; line-height: 1; }
+.icon.mode.one .one-badge { display: block; }
 
 .seek { display: flex; align-items: center; gap: 10px; width: 100%; font-size: 11px;
   color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -148,6 +159,22 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 .seg button { font-size: 12px; padding: 4px 8px; border-radius: 6px; color: var(--muted); }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--accent); color: #fff; }
+
+/* Custom EQ: takes over the ⚙ panel, ← goes back. */
+.eq-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.eq-back { width: 40px; height: 40px; border-radius: 10px; font-size: 22px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); display: grid; place-items: center; }
+.eq-back:hover { border-color: var(--accent); color: var(--accent); }
+.eq-title { flex: 1; font-size: 15px; font-weight: 600; }
+.eq-bands { display: flex; justify-content: space-between; padding: 6px 2px 0; }
+.eq-band { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 34px; }
+.eq-band .db { font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; height: 14px; }
+.eq-band .hz { font-size: 11px; color: var(--muted); }
+.eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 8px; height: 170px; border-radius: 4px;
+  background: linear-gradient(to top, var(--line) var(--lo), var(--accent) var(--lo), var(--accent2) var(--hi), var(--line) var(--hi)); }
+.eq-band input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; opacity: 1; background: var(--text);
+  border: 3px solid var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.eq-band input[type=range]:hover::-webkit-slider-thumb { border-color: var(--accent2); }
 
 #linkBtn { font-size: 13px; filter: grayscale(1) brightness(1.6); }
 #linkBtn:hover { filter: none; }

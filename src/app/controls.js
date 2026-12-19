@@ -192,10 +192,71 @@ renderSeg(clickPauseEl, clickPause ? 'on' : 'off');
 els.eq.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.v === 'custom') {
+    // First time: start from the preset you were on, so it's a tweak, not a blank slate.
+    if (EQ_PRESETS.custom.every((v) => v === 0) && eqPreset !== 'custom') {
+      EQ_PRESETS[eqPreset].forEach((v, i) => { EQ_PRESETS.custom[i] = v; });
+      localStorage.setItem('eqCustom', JSON.stringify(EQ_PRESETS.custom));
+    }
+    applyEq('custom');
+    renderSeg(els.eq, eqPreset);
+    return showEqView(true);
+  }
   applyEq(b.dataset.v);
   renderSeg(els.eq, eqPreset);
 });
 renderSeg(els.eq, eqPreset);
+
+// ---------- Custom EQ view ----------
+// "Custom ›" turns the whole ⚙ panel into ten big sliders; ← goes back.
+const eqView = $('eqView'), setMain = $('setMain'), eqBands = $('eqBands');
+const hzText = (f) => (f >= 1000 ? `${f / 1000}k` : String(f));
+const dbText = (v) => (v > 0 ? `+${v}` : String(v));
+function paintBand(input, label) {
+  const v = +input.value;
+  const p = ((v + 12) / 24) * 100;
+  input.style.setProperty('--lo', `${Math.min(50, p)}%`);
+  input.style.setProperty('--hi', `${Math.max(50, p)}%`);
+  label.textContent = dbText(v);
+}
+const bandInputs = EQ_FREQS.map((f, i) => {
+  const wrap = document.createElement('div');
+  wrap.className = 'eq-band';
+  const db = document.createElement('span');
+  db.className = 'db';
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = '-12'; input.max = '12'; input.step = '0.5';
+  input.title = `${hzText(f)}Hz: drag up to boost, down to cut. Double-click for 0`;
+  input.setAttribute('aria-label', `${hzText(f)} hertz`);
+  const hz = document.createElement('span');
+  hz.className = 'hz';
+  hz.textContent = hzText(f);
+  input.addEventListener('input', () => {
+    paintBand(input, db);
+    setCustomBand(i, +input.value);
+    renderSeg(els.eq, eqPreset);
+  });
+  input.addEventListener('dblclick', () => { input.value = '0'; input.dispatchEvent(new Event('input')); });
+  wrap.append(db, input, hz);
+  eqBands.append(wrap);
+  return { input, db };
+});
+function showEqView(on) {
+  if (on) bandInputs.forEach((b, i) => { b.input.value = String(EQ_PRESETS.custom[i]); paintBand(b.input, b.db); });
+  eqView.classList.toggle('hidden', !on);
+  setMain.classList.toggle('hidden', on);
+  els.settings.scrollTop = 0;
+}
+$('eqBack').addEventListener('click', () => showEqView(false));
+$('eqReset').addEventListener('click', () => {
+  bandInputs.forEach((b, i) => { b.input.value = '0'; paintBand(b.input, b.db); setCustomBand(i, 0); });
+});
+function closeSettings() {
+  els.settings.classList.add('hidden');
+  els.settingsBtn.classList.remove('active');
+  showEqView(false);
+}
 
 els.autoVis.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -205,20 +266,20 @@ els.autoVis.addEventListener('click', (e) => {
 
 els.settingsBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  els.settings.classList.toggle('hidden');
-  els.settingsBtn.classList.toggle('active', !els.settings.classList.contains('hidden'));
+  if (els.settings.classList.contains('hidden')) {
+    els.settings.classList.remove('hidden');
+    els.settingsBtn.classList.add('active');
+  } else closeSettings();
 });
 document.addEventListener('click', (e) => {
-  if (!els.settings.classList.contains('hidden') && !els.settings.contains(e.target)) {
-    els.settings.classList.add('hidden');
-    els.settingsBtn.classList.remove('active');
-  }
+  if (!els.settings.classList.contains('hidden') && !els.settings.contains(e.target)) closeSettings();
 });
 
 // ---------- Keyboard ----------
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key;
+  if (k.startsWith('Arrow') && e.target.closest?.('.eq-band')) return; // arrows move the EQ band
   if (k === ' ') { e.preventDefault(); togglePlay(); }
   else if (k === 'ArrowRight' && e.ctrlKey) { e.preventDefault(); next(); }
   else if (k === 'ArrowLeft' && e.ctrlKey) { e.preventDefault(); prev(); }
@@ -241,6 +302,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === '?') toggleKeys();
   else if (k === '[' || k === ']') jumpChapter(k === ']' ? 1 : -1);
   else if (k === 'Escape' && !$('keys').classList.contains('hidden')) toggleKeys(false);
-  else if (k === 'Escape' && !els.settings.classList.contains('hidden')) els.settings.classList.add('hidden');
+  else if (k === 'Escape' && !eqView.classList.contains('hidden')) showEqView(false);
+  else if (k === 'Escape' && !els.settings.classList.contains('hidden')) closeSettings();
 });
 

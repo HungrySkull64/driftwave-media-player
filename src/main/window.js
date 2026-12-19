@@ -55,11 +55,12 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   // Security: the window only ever shows the app's own page. Links never open
-  // inside it, and it asks the system for no permissions (camera, location…).
+  // inside it, and it asks for no permissions (camera, location…) except fullscreen.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
-  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // Fullscreen is the one permission the player needs (double-click, F, ⛶).
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen'));
+  session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === 'fullscreen');
   if (fits && saved.max) win.maximize();
   win.loadFile(path.join(SRC, 'index.html'));
   win.on('close', () => {
@@ -85,29 +86,55 @@ function onScreen(b) {
   const wa = screen.getDisplayMatching(b).workArea;
   return b.x + 60 < wa.x + wa.width && b.x + b.width - 60 > wa.x && b.y >= wa.y - 10 && b.y + 40 < wa.y + wa.height;
 }
-function setMini(on) {
+// The window glides between sizes instead of jumping (Windows has no built-in
+// animation for this). A new glide cancels the one still running.
+let glide = null;
+function glideTo(to, ms = 200) {
+  if (glide) glide.stop();
+  return new Promise((resolve) => {
+    if (!win) return resolve();
+    const from = win.getBounds();
+    const t0 = Date.now();
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const lerp = (a, b, e) => Math.round(a + (b - a) * e);
+    const timer = setInterval(() => {
+      const k = Math.min(1, (Date.now() - t0) / ms), e = ease(k);
+      if (win) win.setBounds({ x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), width: lerp(from.width, to.width, e), height: lerp(from.height, to.height, e) });
+      if (k >= 1 || !win) me.stop();
+    }, 15);
+    const me = { stop() { clearInterval(timer); if (glide === me) glide = null; resolve(); } };
+    glide = me;
+  });
+}
+async function setMini(on) {
   if (!win || on === mini) return mini;
   mini = on;
   if (on) {
+    const start = win.getBounds();
     normalBounds = { bounds: win.getNormalBounds(), max: win.isMaximized() };
-    if (win.isMaximized()) win.unmaximize();
+    if (win.isMaximized()) { win.unmaximize(); win.setBounds(start); }
     win.setMinimumSize(260, 170);
     let b = loadConfig().miniBounds;
     if (!onScreen(b)) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
       b = { width: 420, height: 270, x: wa.x + wa.width - 420 - 24, y: wa.y + wa.height - 270 - 24 };
     }
-    win.setBounds(b);
-    win.setAlwaysOnTop(true, 'floating');
+    await glideTo(b);
+    if (win && mini) win.setAlwaysOnTop(true, 'floating');
   } else {
     try { saveConfig({ miniBounds: win.getBounds() }); } catch { /* ignore */ }
     win.setAlwaysOnTop(false);
-    win.setMinimumSize(520, 380);
-    if (normalBounds) {
-      win.setBounds(normalBounds.bounds);
-      if (normalBounds.max) win.maximize();
-    }
+    const nb = normalBounds;
     normalBounds = null;
+    if (nb) {
+      // Glide to the full size (or the whole screen, if it was maximized).
+      const to = nb.max ? screen.getDisplayMatching(nb.bounds).workArea : nb.bounds;
+      await glideTo(to);
+      if (win && !mini) {
+        win.setMinimumSize(520, 380);
+        if (nb.max) { win.setBounds(nb.bounds); win.maximize(); }
+      }
+    } else if (win) win.setMinimumSize(520, 380);
   }
   return mini;
 }

@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Snapshots: save a PNG, or capture part of the window (for Milkdrop / protected video). */
   saveSnapshot: (png, title) => ipcRenderer.invoke('save-snapshot', png, title),
   captureSnapshot: (rect, title) => ipcRenderer.invoke('capture-snapshot', rect, title),
+  /** Open the snapshots folder with the latest one selected. */
+  showSnapshots: () => ipcRenderer.invoke('show-snapshots'),
   /** Mini player: small, always on top. */
   setMini: (on) => ipcRenderer.invoke('set-mini', on),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),

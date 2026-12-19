@@ -147,13 +147,13 @@ function moveTrack(from, to) {
 }
 
 // ---------- Playback ----------
-function playIndex(i, autoplay = true) {
+function playIndex(i, autoplay = true, goingBack = false) {
   if (i < 0 || i >= tracks.length) return;
   const t = tracks[i];
   // Playlist entries (and links resolved hours ago, whose streams have expired)
   // are looked up first.
   if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && Date.now() - t.resolvedAt > LINK_TTL) t.pending = true;
-  if (t.pending) return playPending(i, autoplay);
+  if (t.pending) return playPending(i, autoplay, goingBack);
   ensureAudioGraph();
   cancelFade();
   applyResume(t);
@@ -170,12 +170,17 @@ function playIndex(i, autoplay = true) {
   setGain(other(), 0);
   current = i;
   if (autoplay) play();
-  onTrackChanged();
+  onTrackChanged(goingBack);
 }
 
-function onTrackChanged() {
+function onTrackChanged(goingBack = false) {
   updateDownloadButton();
   const t = tracks[current];
+  if (lastPlayed && lastPlayed !== t && !goingBack) {
+    playedBefore.push(lastPlayed);
+    if (playedBefore.length > 100) playedBefore.shift();
+  }
+  lastPlayed = t || null;
   snapBtn.classList.toggle('hidden', !t);
   subsCues = null;
   showSubText('');
@@ -228,7 +233,15 @@ function next() {
 
 function prev() {
   // Like most players: restart the song if we're more than 3s in.
-  if (audio.currentTime > 3 || current <= 0) audio.currentTime = 0;
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  // In shuffle, go back to the song that actually played before this one.
+  if (shuffle) {
+    while (playedBefore.length) {
+      const i = tracks.indexOf(playedBefore.pop());
+      if (i >= 0 && i !== current) return playIndex(i, true, true);
+    }
+  }
+  if (current <= 0) audio.currentTime = 0;
   else playIndex(current - 1);
 }
 

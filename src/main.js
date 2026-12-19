@@ -14,7 +14,7 @@ const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setMini } = require('./main/window');
 const { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readSubs, readTags, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
-const { downloadLink, saveSnapshot, showSaved } = require('./main/saving');
+const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
 const { getDownloadDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
@@ -67,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
       return saveSnapshot(img.toPNG(), title);
     } catch (err) { return { ok: false, error: err.message || String(err) }; }
   });
+  ipcMain.handle('show-snapshots', () => showSnapshots());
   ipcMain.handle('set-mini', (_e, on) => setMini(!!on));
   ipcMain.handle('pick-folder', async () => {
     const r = await dialog.showOpenDialog(getWin(), { title: 'Play a folder', properties: ['openDirectory'] });

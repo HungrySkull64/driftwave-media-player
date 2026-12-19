@@ -40,11 +40,14 @@ let lastVolume = 0.8;
 let isVideo = false;
 let crossfade = Math.max(0, +(localStorage.getItem('crossfade') ?? 0)) || 0;
 
-// Shuffle and repeat (buttons in Up next). Repeat: 'off' | 'all' | 'one'.
+// Shuffle and repeat (buttons beside ⏮ ⏭). Repeat: 'off' | 'all' | 'one'.
+// Shuffle never runs out: each round plays every song once in a new random order.
 let shuffle = localStorage.getItem('shuffle') === 'on';
 let repeat = ['off', 'all', 'one'].includes(localStorage.getItem('repeat')) ? localStorage.getItem('repeat') : 'off';
 let shuffleCache = { idx: -1, track: null }; // the random pick for "next", kept until it plays
 const shufflePlayed = new Set();              // songs already played in this shuffle pass
+const playedBefore = [];                      // songs played before this one, so ⏮ can go back in shuffle
+let lastPlayed = null;                        // the song onTrackChanged saw last
 let dragFrom = -1;                            // queue item being dragged (-1 = none)
 let wheelAcc = 0;                             // trackpads send many small scroll steps
 
@@ -58,7 +61,9 @@ function nextIndex(atEnd = false) {
     if (c.track && tracks[c.idx] === c.track && c.idx !== current) return c.idx;
     shufflePlayed.add(tracks[current]);
     let pool = tracks.map((_, i) => i).filter((i) => i !== current && !shufflePlayed.has(tracks[i]));
-    if (!pool.length && repeat === 'all') {
+    if (!pool.length) {
+      // Everything has played once: start a fresh random round (never the
+      // same order twice, and never the song that just played).
       shufflePlayed.clear();
       shufflePlayed.add(tracks[current]);
       pool = tracks.map((_, i) => i).filter((i) => i !== current);
@@ -90,8 +95,9 @@ function renderQueueTools() {
   const sb = $('shuffleBtn'), rb = $('repeatBtn');
   if (!sb || !rb) return;
   sb.classList.toggle('on', shuffle);
+  sb.title = shuffle ? 'Shuffle is on: a new random order every round (click to turn off)' : 'Shuffle';
   rb.classList.toggle('on', repeat !== 'off');
-  rb.textContent = repeat === 'one' ? '🔂' : '🔁';
+  rb.classList.toggle('one', repeat === 'one');
   rb.title = `Repeat: ${repeat === 'off' ? 'off' : repeat === 'all' ? 'all' : 'this song'} (click to change)`;
 }
 
@@ -132,6 +138,14 @@ const EQ_PRESETS = {
   treble: [0, 0, 0, 0, 0, 1, 3, 5, 6, 7],
   smile:  [5, 4, 2, 0, -2, -2, 0, 2, 4, 5],
 };
+// Custom: your own settings, made in ⚙ › EQ › Custom (±12 dB per band).
+EQ_PRESETS.custom = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem('eqCustom'));
+    if (Array.isArray(v) && v.length === 10 && v.every(Number.isFinite)) return v.map((x) => Math.max(-12, Math.min(12, x)));
+  } catch { /* ignore */ }
+  return EQ_PRESETS.flat.slice();
+})();
 let eqPreset = EQ_PRESETS[localStorage.getItem('eq')] ? localStorage.getItem('eq') : 'flat';
 function applyEq(name) {
   eqPreset = name;
@@ -143,6 +157,11 @@ function applyEq(name) {
   // Turn the input down by most of the biggest boost so loud songs don't clip.
   const boost = Math.max(0, ...gains);
   preamp.gain.setTargetAtTime(Math.pow(10, (-boost * 0.7) / 20), t, 0.05);
+}
+function setCustomBand(i, db) {
+  EQ_PRESETS.custom[i] = Math.max(-12, Math.min(12, db));
+  localStorage.setItem('eqCustom', JSON.stringify(EQ_PRESETS.custom));
+  applyEq('custom');
 }
 let analyser = null;
 let meter = null, meterBuf = null, levelGain = null, limiter = null;

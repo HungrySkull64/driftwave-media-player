@@ -38,8 +38,6 @@
       <header>
         <span>Up next</span>
         <span class="qtools">
-          <button id="shuffleBtn" class="link" title="Shuffle">Shuffle</button>
-          <button id="repeatBtn" class="link" title="Repeat">🔁</button>
           <button id="clearQueue" class="link" title="Clear list">Clear</button>
         </span>
       </header>
@@ -57,9 +55,11 @@
 
       <div id="transport">
         <div class="controls">
+          <button id="shuffleBtn" class="icon mode" title="Shuffle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.8l2.4 4.4c1.1 1.8 2.3 2.8 4.3 2.8H21M3 17h3.5c1.4 0 2.4-.5 3.3-1.4M14.2 8.4c.9-.9 1.9-1.4 3.3-1.4H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
           <button id="prev" class="icon" title="Previous (Ctrl+←)">⏮</button>
           <button id="play" class="icon big" title="Play / Pause (Space)">▶</button>
           <button id="next" class="icon" title="Next (Ctrl+→)">⏭</button>
+          <button id="repeatBtn" class="icon mode" title="Repeat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3"/></svg><span class="one-badge">1</span></button>
         </div>
         <div class="seek">
           <span id="cur">0:00</span>
@@ -72,7 +72,7 @@
         <button id="open" class="icon" title="Open files (Ctrl+O)">＋</button>
         <button id="linkBtn" class="icon" title="Open a link (Ctrl+L)">🔗</button>
         <button id="dlBtn" class="icon hidden" title="Save this link"><span class="arrow">⬇</span></button>
-        <button id="snapBtn" class="icon hidden" title="Snapshot (S): saves the picture to Pictures\Driftwave">📷</button>
+        <button id="snapBtn" class="icon hidden" title="Snapshot (S): saves the picture to Pictures\Driftwave. Right-click to open the folder">📷</button>
         <button id="visBtn" class="icon" title="Next visualizer (V, Shift+V for previous)">✦</button>
         <button id="fsBtn" class="icon" title="Fullscreen (F or double-click the visuals)">⛶</button>
         <button id="miniBtn" class="icon" title="Mini player, stays on top (P)">⧉</button>
@@ -84,6 +84,16 @@
     </footer>
 
     <div id="settings" class="hidden">
+      <div id="eqView" class="hidden">
+        <div class="eq-head">
+          <button id="eqBack" class="eq-back" title="Back (Esc)">←</button>
+          <span class="eq-title">Custom EQ</span>
+          <button id="eqReset" class="upd-btn" title="Put every band back to 0">Reset</button>
+        </div>
+        <div id="eqBands" class="eq-bands"></div>
+        <div class="hint">Drag a band up to boost it, down to cut it. Double-click a band to put it back to 0. Changes play right away and are saved.</div>
+      </div>
+      <div id="setMain">
       <div class="section">Sound</div>
       <div class="row">
         <span class="label">Crossfade</span>
@@ -103,6 +113,7 @@
           <button data-v="vocal">Vocal</button>
           <button data-v="treble">Treble</button>
           <button data-v="smile">Punch</button>
+          <button data-v="custom" title="Set each band yourself">Custom ›</button>
         </div>
       </div>
       <div class="row">
@@ -141,7 +152,7 @@
       </div>
       <div class="row">
         <span class="label">Click to pause</span>
-        <div id="clickPause" class="seg" title="Single-click a video to pause or play it. Double-click is always fullscreen.">
+        <div id="clickPause" class="seg" title="Single-click the video or the visuals to pause or play. Double-click is always fullscreen.">
           <button data-v="on">On</button>
           <button data-v="off">Off</button>
         </div>
@@ -180,6 +191,7 @@
         <button id="ytUpd" class="upd-btn" title="Updates on its own every 5 days">Update now</button>
       </div>
       <div id="updStatus" class="upd-status"></div>
+      </div>
     </div>
 
     <div id="dlMenu" class="hidden">
@@ -221,7 +233,7 @@
           <kbd>Ctrl+O</kbd><span>Open files (Ctrl+Shift+O for a folder)</span>
           <kbd>Ctrl+L</kbd><span>Open a link</span>
         </div>
-        <div class="hint">Scroll over the timebar to skip 5 seconds, or over the volume to change it. Press ? or Esc to close.</div>
+        <div class="hint">Click the video or visuals to pause, double-click for fullscreen. Scroll over the timebar to skip 5 seconds, or over the volume to change it. Right-click 📷 to open your snapshots. Press ? or Esc to close.</div>
       </div>
     </div>
 

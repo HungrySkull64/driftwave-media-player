@@ -78,28 +78,44 @@ async function takeSnapshot() {
       document.body.classList.remove('snapping');
     }
     flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-    showToast(r?.ok ? 'Snapshot saved to Pictures › Driftwave' : `Couldn't save the snapshot${r?.error ? `: ${r.error}` : ''}`, 2200);
+    showToast(r?.ok ? 'Snapshot saved to Pictures › Driftwave (right-click 📷 to open)' : `Couldn't save the snapshot${r?.error ? `: ${r.error}` : ''}`, 2200);
   } finally {
     document.body.classList.remove('snapping');
     snapping = false;
   }
 }
 snapBtn.addEventListener('click', takeSnapshot);
+// Right-click: open the folder, with the latest snapshot selected.
+snapBtn.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  window.driftwave?.showSnapshots?.();
+});
 
 // ---------- Mini player (P) ----------
 // A small window that stays on top; the controls appear when you move the mouse.
 const miniBtn = $('miniBtn');
 let miniOn = false;
+let miniBusy = false;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function toggleMini() {
-  if (!window.driftwave?.setMini) return;
-  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-  miniOn = await window.driftwave.setMini(!miniOn);
-  document.body.classList.toggle('mini', miniOn);
-  miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
-  els.settings.classList.add('hidden');
-  els.settingsBtn.classList.remove('active');
-  wake();
-  setTimeout(resizeCanvas, 60);
+  if (!window.driftwave?.setMini || miniBusy) return;
+  miniBusy = true;
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    closeSettings();
+    // Fade out, let the window glide to its new size, fade back in.
+    document.body.classList.add('morph');
+    await wait(90);
+    miniOn = await window.driftwave.setMini(!miniOn);
+    document.body.classList.toggle('mini', miniOn);
+    miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
+    document.body.classList.remove('morph');
+    resizeCanvas();
+    wake();
+  } finally {
+    document.body.classList.remove('morph');
+    miniBusy = false;
+  }
 }
 miniBtn.addEventListener('click', toggleMini);
 
@@ -129,7 +145,7 @@ function resolveLater(t) {
   return t.resolving;
 }
 /** Play a playlist entry: look it up first, then start it. */
-function playPending(i, autoplay) {
+function playPending(i, autoplay, goingBack = false) {
   const t = tracks[i];
   ensureAudioGraph();
   cancelFade();
@@ -144,7 +160,7 @@ function playPending(i, autoplay) {
   els.subtitle.textContent = 'Finding the stream…';
   resolveLater(t).then((ok) => {
     if (tracks[current] !== t) return;
-    if (ok) return playIndex(current, autoplay);
+    if (ok) return playIndex(current, autoplay, goingBack);
     els.subtitle.textContent = `Can't play this one (${t.failed}), skipping…`;
     setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2000);
   });
@@ -152,7 +168,7 @@ function playPending(i, autoplay) {
 /** While one plays, quietly look up the next playlist entry. */
 function prefetchNext() {
   const n = tracks[nextIndex()];
-  if (n?.pending && !n.resolving) setTimeout(() => { if (tracks[current + 1] === n && n.pending) resolveLater(n); }, 4000);
+  if (n?.pending && !n.resolving) setTimeout(() => { if (tracks[nextIndex()] === n && n.pending) resolveLater(n); }, 4000);
 }
 
 // ---------- Chapters ([ and ]) ----------

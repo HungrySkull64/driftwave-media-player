@@ -8,12 +8,15 @@ const { getDownloadDir } = require('./config');
 const { ensureFfmpeg, ensureYtDlp, jsRuntimeFor, ytEnv } = require('./tools');
 
 // ---------------------------------------------------------------- Snapshots
+const snapDir = () => path.join(app.getPath('pictures'), 'Driftwave');
+let lastSnap = null; // the last snapshot saved this session (never a path from the page)
+
 /** Save a PNG to Pictures\Driftwave, named after what's playing. */
 function saveSnapshot(png, title) {
   try {
     const buf = Buffer.from(png instanceof ArrayBuffer ? new Uint8Array(png) : png);
     if (buf.length < 8 || buf.length > 200e6 || buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a picture');
-    const dir = path.join(app.getPath('pictures'), 'Driftwave');
+    const dir = snapDir();
     fs.mkdirSync(dir, { recursive: true });
     // Characters Windows doesn't allow in file names (including control characters).
     // eslint-disable-next-line no-control-regex
@@ -24,6 +27,7 @@ function saveSnapshot(png, title) {
     let file = path.join(dir, `${name} ${stamp}.png`);
     for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${name} ${stamp} (${i}).png`);
     fs.writeFileSync(file, buf);
+    lastSnap = file;
     return { ok: true, file };
   } catch (e) {
     return { ok: false, error: e.message || String(e) };
@@ -35,6 +39,21 @@ function saveSnapshot(png, title) {
  * characters in titles can get mangled), show the newest file in the download
  * folder, or just open the folder.
  */
+/** Open Pictures\Driftwave in Explorer, with the latest snapshot selected. */
+function showSnapshots() {
+  if (lastSnap && fs.existsSync(lastSnap)) return shell.showItemInFolder(lastSnap);
+  const dir = snapDir();
+  try {
+    const newest = fs.readdirSync(dir)
+      .filter((n) => /\.png$/i.test(n))
+      .map((n) => path.join(dir, n))
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (newest) return shell.showItemInFolder(newest);
+  } catch { /* no folder yet */ }
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
+}
+
 async function showSaved(file) {
   if (typeof file === 'string' && file && fs.existsSync(file)) return shell.showItemInFolder(path.normalize(file));
   const dir = getDownloadDir();
@@ -119,4 +138,4 @@ async function downloadLink(sender, pageUrl, mode) {
   }
 }
 
-module.exports = { downloadLink, saveSnapshot, showSaved, ytDownload };
+module.exports = { downloadLink, saveSnapshot, showSaved, showSnapshots, ytDownload };

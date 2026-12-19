@@ -13,7 +13,8 @@ function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const r = els.canvas.getBoundingClientRect();
   // Hidden (e.g. while a video plays): keep the old size instead of shrinking to 1×1.
-  if (r.width < 2 || r.height < 2) return;
+  // While the window glides in or out of mini mode, wait until it lands.
+  if (r.width < 2 || r.height < 2 || document.body.classList.contains('morph')) return;
   const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
   if (w === els.canvas.width && h === els.canvas.height) return;
   els.canvas.width = Math.max(1, Math.round(r.width * dpr));
@@ -113,8 +114,10 @@ function setAutoVis(v) {
 }
 els.visBtn.addEventListener('click', nextVis);
 
-// Double-click the visuals for fullscreen. (Modes switch with V / Shift+V or the ✦ button.)
-els.canvas.addEventListener('dblclick', toggleFullscreen);
+// Click the visuals to pause/play (like a video, if Click to pause is on) and
+// double-click for fullscreen. Modes switch with V / Shift+V or the ✦ button.
+els.canvas.addEventListener('click', () => { if (current !== -1) videoClick(); });
+els.canvas.addEventListener('dblclick', videoDblClick);
 
 // ---------- Fullscreen ----------
 let idleTimer = null;
@@ -169,15 +172,24 @@ function milkdropSend(msg) {
 
 // ---------- Render loop ----------
 let lastT = performance.now();
+let wasIdle = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = (now - lastT) / 1000;
   lastT = now;
   const W = els.canvas.width, H = els.canvas.height;
+  // Minimized or covered: nothing to see, so draw nothing (the music carries on).
+  if (document.hidden) return;
   renderSubs();
   const idle = !analyser || current === -1 || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
-  if (idle) { g.clearRect(0, 0, W, H); return; }
+  if (idle) {
+    // Clear once, then rest until there's something to draw.
+    if (!wasIdle) g.clearRect(0, 0, W, H);
+    wasIdle = true;
+    return;
+  }
+  wasIdle = false;
   const a = snapshot(analyser, now / 1000, dt);
   if (VIS[visIndex].external) milkdropSend({ wave: a.wave, w: W, h: H });
   // Start every frame from a clean drawing state, and never let one bad frame
