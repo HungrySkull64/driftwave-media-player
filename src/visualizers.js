@@ -1460,8 +1460,163 @@ const milkdrop = {
   draw(g, W, H) { g.clearRect(0, 0, W, H); },
 };
 
+// --------------------------------------------------------------- Driftwave
+// The Wave D logo, alive: it tumbles through 3D space as a stack of glowing
+// layers, its waveform bars play the music, and copies of it fly at you out
+// of a warping, melting tunnel of colour. Every so often reality slips: the
+// world mirrors into a kaleidoscope, splits into colour ghosts, or ripples.
+const DW_D = (() => {
+  // the D outline from logo.svg (viewBox 512), centred and scaled to ±0.5
+  const pts = [], cx = 268, cy = 256, k = 1 / 272;
+  const add = (x, y) => pts.push([(x - cx) * k, (y - cy) * k]);
+  for (let i = 0; i < 8; i++) add(150 + (100 * i) / 8, 120);
+  for (let i = 0; i <= 28; i++) { const t = -Math.PI / 2 + (Math.PI * i) / 28; add(250 + Math.cos(t) * 136, 256 + Math.sin(t) * 136); }
+  for (let i = 1; i <= 8; i++) add(250 - (100 * i) / 8, 392);
+  for (let i = 1; i < 16; i++) add(150, 392 - (272 * i) / 16);
+  return pts;
+})();
+const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => [((192 + i * 22) - 268) / 272, h / 272]);
+
+const driftwave = {
+  name: 'Driftwave',
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, yaw: 0, spin: 0, mode: 0, modeT: 0, fly: 0, ghost: 0, lv: null,
+  pal: makePalette({ vivid: 1, flow: 0.06, hold: [7, 12] }),
+  reset() {
+    this.buf = null; this.ph = Math.random() * 100; this.yaw = 0; this.spin = 0; this.fly = 0; this.ghost = 0;
+    this.mode = 0; this.modeT = 10 + Math.random() * 6; this.lv = null; this.pal.reset();
+  },
+  // project a logo-space point (x, y, z) after turning it, with perspective
+  proj(x, y, z, rot, cx, cy, S) {
+    const [cyw, syw, cp, sp, cr, sr] = rot;
+    let X = x * cyw + z * syw, Z = -x * syw + z * cyw;
+    const Y = y * cp - Z * sp; Z = y * sp + Z * cp;
+    const X2 = X * cr - Y * sr, Y2 = X * sr + Y * cr;
+    const f = 2.2 / (2.2 + Z);
+    return [cx + X2 * S * f, cy + Y2 * S * f, f];
+  },
+  logo(g, a, cx, cy, S, rot, depth, alpha, fOff, bars) {
+    const pal = this.pal, layers = 9;
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (let L = layers - 1; L >= 0; L--) {
+      const z = ((L / (layers - 1)) - 0.5) * depth;
+      const front = L === 0;
+      g.strokeStyle = pal.css(fOff + L / layers * 0.5, alpha * (front ? 0.9 : 0.26), front ? 0.05 + a.pulse * 0.25 : -0.15);
+      g.lineWidth = Math.max(1, S * (front ? 0.05 : 0.025));
+      g.beginPath();
+      DW_D.forEach(([x, y], i) => {
+        const [px, py] = this.proj(x, y, z, rot, cx, cy, S);
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      });
+      g.closePath();
+      g.stroke();
+    }
+    if (!bars) return;
+    // the waveform bars, played by the music
+    const z = -depth / 2;
+    DW_BARS.forEach(([x, h0], i) => {
+      const v = this.lv[i];
+      const h = h0 * (0.35 + v * 1.4 + a.pulse * 0.25);
+      const [x1, y1] = this.proj(x, -h / 2, z, rot, cx, cy, S);
+      const [x2, y2] = this.proj(x, h / 2, z, rot, cx, cy, S);
+      g.strokeStyle = pal.css(fOff + i / 8 * 0.4, alpha * 0.9, 0.05 + v * 0.35);
+      g.lineWidth = Math.max(1, S * 0.045);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    });
+  },
+  draw(g, W, H, a) {
+    const bw = 480, bh = Math.max(1, Math.round(bw * H / W));
+    if (!this.buf || this.bw !== bw || this.bh !== bh) {
+      this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
+      this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
+      this.bw = bw; this.bh = bh;
+    }
+    const pal = this.pal;
+    pal.update(a);
+    if (!this.lv) this.lv = new Float32Array(8);
+    for (let i = 0; i < 8; i++) {
+      const v = band(a.freq, i + 1, 9, 0.6);
+      this.lv[i] = v > this.lv[i] ? lerp(this.lv[i], v, 0.6) : lerp(this.lv[i], v, 0.15);
+    }
+    this.ph += a.dt * (0.6 + a.nm * 0.8 + a.pulse * 1.2);
+    const ph = this.ph;
+    // reality slips into a new state every 8-14 s (sooner when the music hits)
+    this.modeT -= a.dt * (1 + a.pulse);
+    if (this.modeT <= 0) { this.mode = (this.mode + 1 + Math.floor(Math.random() * 3)) % 4; this.modeT = 8 + Math.random() * 6; }
+    // ---- the world: a warping feedback tunnel (low-res, smeared on purpose)
+    const c = this.buf.getContext('2d'), tc = this.tmp.getContext('2d');
+    tc.globalCompositeOperation = 'copy';
+    tc.drawImage(this.buf, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#000'; c.fillRect(0, 0, bw, bh);
+    const fx = bw / 2 + Math.sin(ph * 0.31) * bw * 0.08, fy = bh / 2 + Math.cos(ph * 0.27) * bh * 0.08;
+    const z = 1.03 + a.nb * 0.05 + a.pulse * 0.06;
+    const amp = 1 + a.nb * 4 + a.pulse * 5;
+    // breathe in and out of reality: the zoom sometimes reverses for a moment
+    const zz = Math.sin(ph * 0.13) > 0.85 ? 2 - z : z;
+    c.save();
+    c.translate(fx, fy);
+    c.rotate((0.02 + a.nm * 0.05) * Math.sin(ph * 0.17));
+    c.scale(zz, zz);
+    c.drawImage(this.tmp, -fx, -fy);
+    c.restore();
+    // then every strip slides sideways on a wave: the world melts and ripples
+    tc.drawImage(this.buf, 0, 0);
+    for (let y = 0; y < bh; y += 4) {
+      const dx = Math.sin(y * 0.04 + ph * 2.2) * amp;
+      c.drawImage(this.tmp, 0, y, bw, 4, dx, y, bw, 4);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.05)'; c.fillRect(0, 0, bw, bh);
+    // copies of the logo flying out of the tunnel at you
+    this.fly += a.dt * (0.25 + a.nb * 0.5 + a.pulse * 0.9);
+    const mb = Math.min(bw, bh);
+    for (let k = 0; k < 5; k++) {
+      const d = (k / 5 + this.fly) % 1;                     // 0 far .. 1 close
+      const S = mb * (0.05 + d * d * 1.6);
+      const rot = [Math.cos(ph * 0.5 + k), Math.sin(ph * 0.5 + k), 1, 0, Math.cos(k * 1.3 + ph * 0.2), Math.sin(k * 1.3 + ph * 0.2)];
+      this.logo(c, a, fx, fy, S, rot, 0.15, 0.2 + d * 0.5 * (1 - d), k / 5, false);
+    }
+    // a splash of colour on each kick
+    if (a.kick) {
+      const r = mb * (0.2 + a.nb * 0.3);
+      const gr = c.createRadialGradient(fx, fy, 0, fx, fy, r);
+      gr.addColorStop(0, pal.css(Math.random(), 0.5, 0.2)); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gr; c.fillRect(fx - r, fy - r, r * 2, r * 2);
+    }
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.buf, 0, 0, W, H);
+    // ---- the hero: the logo, sharp, tumbling in 3D at full resolution
+    this.spin += a.dt * (0.4 + a.nm * 0.8) + (a.kick ? 0.12 + a.nb * 0.2 : 0);
+    this.yaw = lerp(this.yaw, Math.sin(this.spin * 0.7) * 1.1 + Math.sin(ph * 0.23) * 0.4, 0.08);
+    const pitch = Math.sin(ph * 0.29) * 0.5, roll = Math.sin(ph * 0.19) * 0.25 + (this.mode === 3 ? Math.sin(ph) * 0.4 : 0);
+    const rot = [Math.cos(this.yaw), Math.sin(this.yaw), Math.cos(pitch), Math.sin(pitch), Math.cos(roll), Math.sin(roll)];
+    const m = Math.min(W, H);
+    const S = m * (0.55 + a.nb * 0.12 + a.pulse * 0.15);
+    const cx = W / 2 + Math.sin(ph * 0.21) * W * 0.06, cy = H / 2 + Math.cos(ph * 0.17) * H * 0.05;
+    const depth = 0.25 + a.nb * 0.35 + a.pulse * 0.3;
+    g.globalCompositeOperation = 'lighter';
+    // colour ghosts: the logo splits into offset copies, wider on the beat
+    this.ghost = Math.max(this.ghost * Math.exp(-a.dt * 3), a.kick ? 1 : 0);
+    const split = m * (this.mode === 1 ? 0.03 + this.ghost * 0.05 : this.ghost * 0.025);
+    if (split > 1) {
+      this.logo(g, a, cx - split, cy, S, rot, depth, 0.45, 0.33, true);
+      this.logo(g, a, cx + split, cy, S, rot, depth, 0.45, 0.66, true);
+    }
+    this.logo(g, a, cx, cy, S, rot, depth, 0.9, 0, true);
+    g.globalCompositeOperation = 'source-over';
+    // kaleidoscope state: the left half is mirrored onto the right
+    if (this.mode === 2) {
+      g.save();
+      g.translate(W, 0); g.scale(-1, 1);
+      g.globalAlpha = 0.85;
+      g.drawImage(g.canvas, 0, 0, W / 2, H, 0, 0, W / 2, H);
+      g.restore();
+    }
+  },
+};
+
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, melt, liquid, milkdrop];
+  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, melt, liquid, milkdrop, driftwave];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.
