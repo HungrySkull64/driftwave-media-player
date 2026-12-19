@@ -1,19 +1,21 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
   "repository": "github:blurp64/driftwave-media-player",
   "scripts": {
     "start": "electron .",
+    "check": "node scripts/check.js",
     "ffmpeg": "node scripts/fetch-ffmpeg.js",
     "package:win": "node scripts/fetch-ffmpeg.js && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 blurp64\" --win32metadata.CompanyName=blurp64 --extra-resource=build/ffmpeg",
     "dist:win": "node scripts/fetch-ffmpeg.js && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
+    "acorn": "^8.19.2",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },

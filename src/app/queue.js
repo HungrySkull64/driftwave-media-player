@@ -1,0 +1,426 @@
+// Queue, tags, playback, now-playing card and deck events.
+'use strict';
+// Classic script: shares the global scope with the other files in src/app (loaded in order by index.html).
+// ---------- Tags (title, artist, album, cover) ----------
+async function loadTags(t) {
+  if (t.tags !== undefined || !t.path || !window.driftwave?.readTags) return;
+  t.tags = null;
+  let tags = null;
+  try { tags = await window.driftwave.readTags(t.path); } catch { /* unreadable */ }
+  if (!tags) return;
+  t.tags = tags;
+  if (tags.title) t.name = tags.artist ? `${tags.title}` : tags.title;
+  renderQueue();
+  if (tracks[current] === t) { updateNowPlaying(); updateMediaSession(); showNowCard(); }
+}
+
+// ---------- Queue ----------
+function addTracks(list, playNow) {
+  if (!list.length) return;
+  const startIndex = tracks.length;
+  tracks.push(...list);
+  renderQueue();
+  els.empty.classList.add('hidden');
+  list.forEach(loadTags);
+  if (playNow || current === -1 || (audio.paused && (audio.ended || !audio.src))) playIndex(startIndex);
+  else preloadNext();
+}
+
+function addFiles(fileList) {
+  const files = Array.from(fileList).filter(
+    (f) => f.type.startsWith('audio/') || f.type.startsWith('video/') || MEDIA_EXT.test(f.name)
+  );
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  addTracks(files.map((file) => ({
+    file, filename: file.name, name: prettyName(file.name), url: null,
+    path: window.driftwave?.pathFor(file) || null,
+  })), false);
+}
+
+/**
+ * Files opened from Windows Explorer ("Open with Driftwave", double-click).
+ * Like most players, the newly opened file starts playing right away.
+ * @param {{name: string, url: string, path?: string}[]} items
+ */
+function addOpenedFiles(items) {
+  const ok = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name));
+  addTracks(ok.map((it) => ({
+    file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path || null,
+  })), true);
+}
+
+// Selecting several files in Explorer and pressing Enter opens them one by one
+// in quick succession, so gather arrivals for a moment and play the first.
+let openBatch = [];
+let openTimer = null;
+window.driftwave?.onOpenFiles((items) => {
+  openBatch.push(...items);
+  clearTimeout(openTimer);
+  openTimer = setTimeout(() => {
+    const batch = openBatch.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    openBatch = [];
+    addOpenedFiles(batch);
+  }, 250);
+});
+
+function removeTrack(i) {
+  const [t] = tracks.splice(i, 1);
+  for (const d of decks) if (d.track === t && d !== active) unloadDeck(d);
+  if (t.file && t.url) URL.revokeObjectURL(t.url);
+  if (i === current) {
+    if (tracks.length) {
+      playIndex(Math.min(i, tracks.length - 1), !audio.paused);
+    } else {
+      stopAll();
+    }
+  } else {
+    if (i < current) current--;
+    preloadNext();
+  }
+  renderQueue();
+  updateNowPlaying();
+}
+
+function clearQueue() {
+  for (const t of tracks) if (t.file && t.url) URL.revokeObjectURL(t.url);
+  tracks = [];
+  stopAll();
+  renderQueue();
+}
+
+function stopAll() {
+  clearTimeout(fadeTimer);
+  fadeTimer = null;
+  decks.forEach(unloadDeck);
+  setCompanion(null);
+  setTimeout(updateDownloadButton);
+  if (active.gain) setGain(active, 1);
+  current = -1;
+  setVideoMode(false);
+  snapBtn.classList.add('hidden');
+  subsCues = null;
+  showSubText('');
+  subsRow.classList.add('hidden');
+  updateNowPlaying();
+  updatePlayButton();
+  els.empty.classList.remove('hidden');
+}
+
+function renderQueue() {
+  els.queue.replaceChildren();
+  tracks.forEach((t, i) => {
+    const li = document.createElement('li');
+    if (i === current) li.classList.add('current');
+    const name = document.createElement('span');
+    name.className = 'name';
+    const artist = t.tags?.artist ? ` · ${t.tags.artist}` : '';
+    name.textContent = (i === current ? '▶ ' : '') + t.name + artist;
+    name.title = t.filename;
+    const rm = document.createElement('button');
+    rm.className = 'rm';
+    rm.textContent = '✕';
+    rm.title = 'Remove';
+    rm.addEventListener('click', (e) => { e.stopPropagation(); removeTrack(i); });
+    li.append(name, rm);
+    li.addEventListener('click', () => { if (i !== current) playIndex(i); });
+    // Drag to reorder.
+    li.draggable = true;
+    li.addEventListener('dragstart', (e) => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'track'); li.classList.add('dragging'); });
+    li.addEventListener('dragend', () => { dragFrom = -1; li.classList.remove('dragging'); els.queue.querySelectorAll('li.drop').forEach((x) => x.classList.remove('drop')); });
+    li.addEventListener('dragover', (e) => { if (dragFrom < 0) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; li.classList.add('drop'); });
+    li.addEventListener('dragleave', () => li.classList.remove('drop'));
+    li.addEventListener('drop', (e) => { if (dragFrom < 0) return; e.preventDefault(); li.classList.remove('drop'); moveTrack(dragFrom, i); dragFrom = -1; });
+    els.queue.append(li);
+  });
+  els.next.disabled = current >= 0 && nextIndex() < 0;
+}
+
+/** Drag a song in Up next to a new place. */
+function moveTrack(from, to) {
+  if (from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return;
+  const cur = tracks[current];
+  const [t] = tracks.splice(from, 1);
+  tracks.splice(to, 0, t);
+  if (cur) current = tracks.indexOf(cur);
+  renderQueue();
+  preloadNext();
+}
+
+// ---------- Playback ----------
+function playIndex(i, autoplay = true) {
+  if (i < 0 || i >= tracks.length) return;
+  const t = tracks[i];
+  // Playlist entries (and links resolved hours ago, whose streams have expired)
+  // are looked up first.
+  if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && Date.now() - t.resolvedAt > LINK_TTL) t.pending = true;
+  if (t.pending) return playPending(i, autoplay);
+  ensureAudioGraph();
+  cancelFade();
+  applyResume(t);
+  const o = other();
+  if (o.track === t) {
+    // Already loaded on the idle deck: swap to it.
+    unloadDeck(active);
+    makeActive(o);
+    o.el.currentTime = 0;
+  } else {
+    loadDeck(active, t);
+  }
+  setGain(active, 1);
+  setGain(other(), 0);
+  current = i;
+  if (autoplay) play();
+  onTrackChanged();
+}
+
+function onTrackChanged() {
+  updateDownloadButton();
+  const t = tracks[current];
+  snapBtn.classList.toggle('hidden', !t);
+  subsCues = null;
+  showSubText('');
+  refreshSubsUi();
+  if (t) { if (t.subsList) { if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); } else prepareSubs(t); }
+  levelFast = 15;
+  prefetchNext();
+  if (autoVis === 'song' && current > 0) randomVis();
+  else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
+  setCompanion(tracks[current]);
+  setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
+  updateNowPlaying();
+  updateMediaSession();
+  renderQueue();
+  showNowCard(4000);
+  if (audio.readyState >= 1) els.dur.textContent = durText();
+  preloadNext();
+}
+
+function play() {
+  if (current === -1) {
+    if (tracks.length) return playIndex(0);
+    return els.fileInput.click();
+  }
+  ensureAudioGraph();
+  if (ctx.state === 'suspended') ctx.resume();
+  audio.play().catch((err) => {
+    // A source that won't load is handled (and explained) by the 'error'
+    // handler, which may already be trying another stream.
+    if (audio.error || err.name === 'NotSupportedError') return;
+    if (err.name !== 'AbortError') els.subtitle.textContent = `Can't play this file (${err.message})`;
+  });
+}
+
+function pause() {
+  audio.pause();
+  // Pausing mid-crossfade: finish the switch right away.
+  if (fadeTimer) cancelFade();
+}
+
+function togglePlay() {
+  if (audio.paused) play(); else pause();
+}
+
+function next() {
+  if (current < 0) { if (tracks.length) playIndex(0); return; }
+  const i = nextIndex();
+  if (i >= 0) playIndex(i);
+}
+
+function prev() {
+  // Like most players: restart the song if we're more than 3s in.
+  if (audio.currentTime > 3 || current <= 0) audio.currentTime = 0;
+  else playIndex(current - 1);
+}
+
+const durText = () => (audio.duration === Infinity ? 'LIVE' : fmt(audio.duration));
+
+function updateNowPlaying() {
+  if (current === -1) {
+    els.title.textContent = 'Nothing playing';
+    els.subtitle.textContent = '';
+    els.thumb.classList.remove('show');
+    document.title = 'Driftwave Media Player';
+    els.dur.textContent = '0:00';
+    return;
+  }
+  const t = tracks[current];
+  const ext = (t.filename.split('.').pop() || '').toUpperCase();
+  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : `${ext}${isVideo ? ' video' : ''}`;
+  els.title.textContent = t.name;
+  const artistLine = [t.tags?.artist, t.tags?.album].filter(Boolean).join(' · ');
+  els.subtitle.textContent = artistLine || `${label} · ${current + 1} of ${tracks.length}`;
+  els.subtitle.title = `${label} · ${current + 1} of ${tracks.length}`;
+  if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
+  else els.thumb.classList.remove('show');
+  document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave`;
+}
+
+function updatePlayButton() {
+  els.play.textContent = audio.paused ? '▶' : '⏸';
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = current === -1 ? 'none' : audio.paused ? 'paused' : 'playing';
+}
+
+// ---------- Now playing card ----------
+let cardTimer = null;
+function showNowCard(ms = 2500) {
+  if (current === -1) return;
+  const t = tracks[current];
+  els.nowTitle.textContent = t.name;
+  els.nowArtist.textContent = t.tags?.artist || '';
+  els.nowAlbum.textContent = [t.tags?.album, t.tags?.year].filter(Boolean).join(' · ');
+  if (t.tags?.picture) { els.nowArt.src = t.tags.picture; els.nowArt.classList.add('show'); }
+  else els.nowArt.classList.remove('show');
+  els.nowCard.classList.add('show');
+  clearTimeout(cardTimer);
+  cardTimer = setTimeout(() => els.nowCard.classList.remove('show'), ms);
+}
+els.stage.addEventListener('mousemove', () => { if (!isVideo) showNowCard(); });
+
+// ---------- Deck events (only the active deck drives the UI) ----------
+const isActive = (e) => e.target === audio;
+for (const d of decks) {
+  const el = d.el;
+  el.addEventListener('play', (e) => { if (isActive(e)) { updatePlayButton(); syncCompanion(); } });
+  el.addEventListener('pause', (e) => { if (isActive(e)) { updatePlayButton(); syncCompanion(); } });
+  el.addEventListener('seeked', (e) => isActive(e) && syncCompanion());
+  el.addEventListener('loadedmetadata', (e) => {
+    if (!isActive(e)) return;
+    // Links with a timestamp (e.g. YouTube ...&t=2406s) start there, once.
+    const t = tracks[current];
+    if (t?.start && !t.startDone && isFinite(el.duration) && t.start < el.duration) {
+      t.startDone = true;
+      el.currentTime = t.start;
+      if (t.resumed) showToast(`Resuming at ${fmt(t.start)}`);
+    }
+    els.dur.textContent = durText();
+    setVideoMode(el.videoWidth > 0);
+    updateNowPlaying();
+    refreshLang();
+    // A video whose picture the engine can't decode (plays as sound only): convert it.
+    if (t && !t.stream && !t.soundFix && el.videoWidth === 0 && VIDEO_EXT.test(t.filename || '')) tryConvert(t, el, true);
+  });
+  el.addEventListener('timeupdate', (e) => {
+    if (!isActive(e) || seeking) return;
+    checkSilentVideo(el);
+    els.cur.textContent = fmt(el.currentTime);
+    const tt = tracks[current];
+    if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) tt.retries = 0; }
+    saveResume(el);
+    els.seek.value = isFinite(el.duration) && el.duration ? (el.currentTime / el.duration) * 1000 : 0;
+    setFill(els.seek);
+    if ('mediaSession' in navigator && isFinite(el.duration) && el.duration) {
+      try {
+        navigator.mediaSession.setPositionState({ duration: el.duration, position: Math.min(el.currentTime, el.duration), playbackRate: el.playbackRate });
+      } catch { /* ignore */ }
+    }
+  });
+  el.addEventListener('pause', (e) => { if (isActive(e)) saveResume(el, true); });
+  // A link stuck buffering for 10 s (YouTube sometimes stalls after a skip)
+  // is treated like an error, so it reconnects instead of hanging.
+  let stallTimer = null;
+  el.addEventListener('waiting', (e) => {
+    if (!isActive(e) || !tracks[current]?.stream || tracks[current]?.live) return;
+    clearTimeout(stallTimer);
+    const at = el.currentTime;
+    stallTimer = setTimeout(() => {
+      if (audio === el && !el.paused && Math.abs(el.currentTime - at) < 0.1) el.dispatchEvent(new Event('error'));
+    }, 10000);
+  });
+  el.addEventListener('playing', () => clearTimeout(stallTimer));
+  el.addEventListener('ended', (e) => {
+    if (!isActive(e)) return;
+    forgetResume(tracks[current]);
+    if (sleepMode === 'song') { setSleep('off', true); updatePlayButton(); showToast('Sleep timer: stopped', 3000); return; }
+    const ni = nextIndex(true);
+    if (ni >= 0) playIndex(ni);
+    else updatePlayButton();
+  });
+  el.addEventListener('error', (e) => {
+    if (!isActive(e) || current === -1) return;
+    const t = tracks[current];
+    // Keep your place when switching streams.
+    const here = isFinite(el.currentTime) && el.currentTime > 1 ? el.currentTime : (t?.lastPos || 0);
+    const keepPlace = () => { if (here > 1) { t.start = here; t.startDone = false; t.resumed = false; } };
+    // A link that was already playing fine and then hiccups (often right after
+    // skipping ahead): reload the same full-quality streams at the same spot,
+    // twice at most, before settling for a backup stream.
+    if (t?.stream && !t.live && t.playedOk && (t.retries || 0) < 2 && !t.triedFallback && !t.triedSafe) {
+      t.retries = (t.retries || 0) + 1;
+      keepPlace();
+      els.subtitle.textContent = 'Reconnecting…';
+      if (t.videoUrl) { companion.src = t.videoUrl; }
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
+    // YouTube: if the separate picture/sound streams refuse, try the backup stream once.
+    if (t?.fallbackUrl && !t.triedFallback) {
+      t.triedFallback = true;
+      keepPlace();
+      t.url = t.fallbackUrl;
+      t.videoUrl = null;
+      setCompanion(null);
+      els.subtitle.textContent = 'Trying another stream…';
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
+    // YouTube: then the simple all-in-one stream (lower quality, very reliable).
+    if (t?.safeUrl && !t.triedSafe) {
+      t.triedSafe = true;
+      keepPlace();
+      t.url = t.safeUrl;
+      t.videoUrl = null;
+      t.fallbackUrl = null;
+      setCompanion(null);
+      els.subtitle.textContent = 'Trying another stream…';
+      loadDeck(active, t);
+      active.el.play().catch(() => {});
+      return;
+    }
+    // Local files the engine can't open: convert them live with FFmpeg.
+    if (tryConvert(t, el)) return;
+    // Links that refuse to stream: fetch a copy with yt-dlp and play that.
+    if (t?.stream && t.pageUrl && !t.live && !t.triedCache && /^https?:/i.test(t.pageUrl) && window.driftwave?.cacheLink) {
+      t.triedCache = true;
+      t.caching = true;
+      els.subtitle.textContent = 'Loading a copy…';
+      window.driftwave.cacheLink(t.pageUrl).then((res) => {
+        t.caching = false;
+        if (!res?.ok) {
+          if (tracks[current] === t) {
+            els.subtitle.textContent = `Can't play this link (${res?.error || 'unknown error'}), skipping…`;
+            setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2500);
+          }
+          return;
+        }
+        t.url = res.url;
+        t.videoUrl = null;
+        t.fallbackUrl = null;
+        if (tracks[current] !== t) return;
+        setCompanion(null);
+        loadDeck(active, t);
+        audio.play().catch(() => {});
+      });
+      return;
+    }
+    setVideoMode(false);
+    const name = tracks[current]?.filename || '';
+    els.subtitle.textContent = VIDEO_EXT.test(name)
+      ? "This video format isn't supported yet, skipping…"
+      : "Can't play this file, skipping…";
+    setTimeout(() => { if (current < tracks.length - 1) next(); }, 1200);
+  });
+  el.addEventListener('dblclick', videoDblClick);
+  // Single click on a video plays/pauses it, like most players.
+  el.addEventListener('click', videoClick);
+}
+
+/** Videos fill the stage; audio-only files get the visualizer. */
+function setVideoMode(on) {
+  if (companionFor && companion.videoWidth > 0) on = true;
+  isVideo = on;
+  document.body.classList.toggle('video-mode', on);
+  if (on) els.nowCard.classList.remove('show');
+}
+

@@ -21,6 +21,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Health check (syntax and script load order)
+        run: npm run check
+
       - name: Build installer (includes FFmpeg)
         run: npm run dist:win
 
