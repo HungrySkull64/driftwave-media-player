@@ -1310,54 +1310,6 @@ const ribbons = {
   },
 };
 
-// -------------------------------------------------------------------- Melt
-// Colour drips and melts down the screen, wobbling like heat haze. The music
-// splashes fresh paint in at the top; kicks make big splashes.
-const melt = {
-  name: 'Melt',
-  buf: null, pal: makePalette({ vivid: 1, flow: 0.03 }),
-  reset() { this.buf = null; this.pal.reset(); },
-  draw(g, W, H, a) {
-    this.pal.update(a);
-    if (!this.buf || this.buf.width !== W || this.buf.height !== H) {
-      this.buf = document.createElement('canvas');
-      this.buf.width = W; this.buf.height = H;
-      g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    }
-    const b = this.buf.getContext('2d');
-    b.clearRect(0, 0, W, H);
-    b.drawImage(g.canvas, 0, 0);
-    g.fillStyle = 'rgba(0,0,0,0.06)';
-    g.fillRect(0, 0, W, H);
-    // redraw the last frame in strips: each slides down a little and sways
-    const step = Math.max(3, Math.round(H / 180));
-    const sway = W * (0.003 + a.nb * 0.006 + a.pulse * 0.006);
-    const drop = H * (0.003 + a.nm * 0.004);
-    g.globalAlpha = 0.94;
-    for (let y = 0; y < H; y += step) {
-      const dx = Math.sin(y * 0.012 + a.t * 1.7) * sway + Math.sin(y * 0.031 - a.t * 2.3) * sway * 0.5;
-      g.drawImage(this.buf, 0, y, W, step, dx, y + drop, W, step);
-    }
-    g.globalAlpha = 1;
-    // fresh paint along the top, one blob per part of the spectrum
-    g.globalCompositeOperation = 'lighter';
-    const n = 16, m = Math.min(W, H);
-    for (let i = 0; i < n; i++) {
-      const v = band(a.freq, i, n, 0.6);
-      if (v < 0.08) continue;
-      const x = W * ((i + 0.5) / n) + Math.sin(a.t + i) * W * 0.02;
-      const y = H * (0.12 + 0.05 * Math.sin(a.t * 0.8 + i * 1.7));
-      const r = m * (0.01 + v * 0.05 + a.pulse * 0.04);
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, this.pal.css(i / n * 0.5, 0.35 + v * 0.4));
-      gr.addColorStop(1, 'hsla(0,0%,0%,0)');
-      g.fillStyle = gr;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    g.globalCompositeOperation = 'source-over';
-  },
-};
-
 // ------------------------------------------------------------------ Liquid
 // Ambient, flowing colour. The music is painted as a glowing loop, then the
 // whole picture is fed back through a slowly changing "current": a swirl, a
@@ -1682,7 +1634,7 @@ const driftwaveVis = {
 };
 
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, melt, liquid, milkdrop, driftwaveVis];
+  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, driftwaveVis, milkdrop];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.
