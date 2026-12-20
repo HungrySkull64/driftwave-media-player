@@ -243,7 +243,16 @@ function ensureAudioGraph() {
   }
   analyser.connect(master);
   applyEq(eqPreset);
-  master.connect(ctx.destination);
+  // Above 100% the volume is a boost: a limiter right before the speakers keeps
+  // loud songs from clipping (below 100% it never touches the sound).
+  const boostLimit = ctx.createDynamicsCompressor();
+  boostLimit.threshold.value = -1;
+  boostLimit.knee.value = 0;
+  boostLimit.ratio.value = 20;
+  boostLimit.attack.value = 0.002;
+  boostLimit.release.value = 0.12;
+  master.connect(boostLimit);
+  boostLimit.connect(ctx.destination);
 }
 
 function setGain(d, v, over = 0) {

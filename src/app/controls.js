@@ -56,16 +56,28 @@ function wheelSteps(e) {
   return -n; // scrolling up = forward / louder
 }
 els.seek.addEventListener('wheel', (e) => { e.preventDefault(); const s = wheelSteps(e); if (s) seekBy(5 * s); }, { passive: false });
-els.volume.addEventListener('wheel', (e) => { e.preventDefault(); const s = wheelSteps(e); if (s) setVolume(volume + 0.05 * s); }, { passive: false });
+els.volume.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const s = wheelSteps(e); if (s) setVolume(volume + 0.05 * s, true); }, { passive: false });
 
 // Volume lives on the master output, so crossfades and volume don't fight.
-function setVolume(v) {
-  volume = Math.max(0, Math.min(1, v));
+// Volume goes up to 200% (a boost, with a limiter so it doesn't crackle).
+// `osd` shows the big volume display on the right (scroll and arrow keys).
+let osdTimer = null;
+function setVolume(v, osd = false) {
+  volume = Math.round(Math.max(0, Math.min(2, v)) * 100) / 100;
   if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
   els.volume.value = volume;
   setFill(els.volume);
+  els.volume.title = `Volume ${Math.round(volume * 100)}%`;
   els.mute.textContent = volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊';
   localStorage.setItem('volume', volume);
+  if (!osd) return;
+  const el = $('volOsd');
+  el.querySelector('.vol-fill').style.height = `${(volume / 2) * 100}%`;
+  el.querySelector('.vol-num').textContent = `${Math.round(volume * 100)}%`;
+  el.classList.toggle('boost', volume > 1);
+  el.classList.add('show');
+  clearTimeout(osdTimer);
+  osdTimer = setTimeout(() => el.classList.remove('show'), 1100);
 }
 els.volume.addEventListener('input', () => setVolume(+els.volume.value));
 els.mute.addEventListener('click', toggleMute);
@@ -303,8 +315,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft' && e.ctrlKey) { e.preventDefault(); prev(); }
   else if (k === 'ArrowRight') { e.preventDefault(); seekBy(5); }
   else if (k === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
-  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volume + 0.05); }
-  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volume - 0.05); }
+  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volume + 0.05, true); }
+  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volume - 0.05, true); }
   else if (k === '>' || k === '<') stepSpeed(k === '>' ? 1 : -1);
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();

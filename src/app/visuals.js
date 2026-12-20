@@ -122,7 +122,7 @@ function openVisMenu(e) {
   const refresh = () => {
     $('mVisName').textContent = name();
     const keep = ctxMenu.querySelector('.m-keep');
-    if (keep) keep.firstChild.textContent = visOff.has(name()) ? 'Add to rotation' : 'Leave out of rotation';
+    if (keep) keep.firstChild.textContent = visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual';
   };
   openMenu(els.canvas, [
     { title: 'Visuals', value: { id: 'mVisName', text: name() } },
@@ -135,7 +135,7 @@ function openVisMenu(e) {
     { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },
     'sep',
     { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => els.visBtn.dispatchEvent(new MouseEvent('contextmenu')), 0) },
-    { label: visOff.has(name()) ? 'Add to rotation' : 'Leave out of rotation', cls: 'm-keep', keep: true, action: () => {
+    { label: visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual', cls: 'm-keep', keep: true, tip: 'Skipped visuals are passed over by V, ✦ and auto-switch. You can still pick them.', action: () => {
       const n = name();
       if (visOff.has(n)) visOff.delete(n); else visOff.add(n);
       localStorage.setItem('visOff', JSON.stringify([...visOff]));
@@ -176,15 +176,27 @@ window.driftwave?.onFullscreen?.((on) => {
   els.fsBtn.classList.toggle('active', on);
   els.fsBtn.title = on ? 'Leave fullscreen (F or Esc)' : 'Fullscreen (F or double-click the visuals)';
   wake();
-  setTimeout(resizeCanvas, 50);
+  fitFsBar();
+  setTimeout(() => { resizeCanvas(); fitFsBar(); }, 50);
 });
 // In fullscreen the controls hide until you move the mouse.
+// Keep the bar on screen even if the window came out bigger than the screen.
+function fitFsBar() {
+  const st = document.body.style;
+  const b = isFullscreen ? Math.max(0, Math.round(innerHeight - screen.height)) : 0;
+  const r = isFullscreen ? Math.max(0, Math.round(innerWidth - screen.width)) : 0;
+  st.setProperty('--fs-cut-b', `${b}px`);
+  st.setProperty('--fs-cut-r', `${r}px`);
+  if (b || r) console.warn(`Fullscreen window is ${r}x${b}px bigger than the screen; keeping the bar in view`);
+}
+window.addEventListener('resize', fitFsBar);
 function wake() {
   document.body.classList.add('awake');
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => document.body.classList.remove('awake'), 2500);
 }
 document.addEventListener('mousemove', wake);
+document.addEventListener('pointerdown', wake);
 
 // ---------- Milkdrop ----------
 // Milkdrop presets need eval, which the player's own page never allows, so they

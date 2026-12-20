@@ -82,6 +82,7 @@ function menuItem(it) {
   if (it.hint) { const h = document.createElement('span'); h.className = 'm-hint'; h.textContent = it.hint; h.title = it.hint; b.append(h); }
   if (it.key) { const k = document.createElement('kbd'); k.className = 'm-key'; k.textContent = it.key; b.append(k); }
   if (it.cls) b.classList.add(it.cls);
+  if (it.tip) b.title = it.tip;
   b.addEventListener('click', (e) => { e.stopPropagation(); if (!it.keep) closeMenu(); it.action(); });
   return b;
 }
@@ -180,7 +181,15 @@ snapBtn.addEventListener('contextmenu', async (e) => {
 // around once zoomed, or Ctrl+scroll over it), speed, language, subtitles and
 // the usual picture actions. The zoom stays for the session.
 const FITS = [['contain', 'Fit'], ['cover', 'Fill'], ['fill', 'Stretch']];
-const view = { fit: 'contain', scale: 1, x: 0, y: 0 };
+const fitSeg = $('fitSeg');
+const view = { fit: ['contain', 'cover', 'fill'].includes(localStorage.getItem('vfit')) ? localStorage.getItem('vfit') : 'contain', scale: 1, x: 0, y: 0 };
+function setFit(fit) {
+  view.fit = fit;
+  localStorage.setItem('vfit', fit);
+  renderSeg(fitSeg, fit);
+  applyView();
+}
+fitSeg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setFit(b.dataset.v); });
 function applyView() {
   const st = $('stage').style, r = $('stage').getBoundingClientRect();
   // Keep the picture covering the screen: it can only move as far as it's zoomed.
@@ -209,13 +218,14 @@ function setScale(s, at) {
   applyView();
 }
 window.addEventListener('resize', applyView);
+setFit(view.fit);
 function openVideoMenu(e) {
   if (!isVideo || miniOn) return;
   e.preventDefault();
   const fmtSpeed = (v) => `${v}×`;
   const items = [
     { title: 'Picture', value: { id: 'mZoomVal', text: `${view.scale.toFixed(1).replace(/\.0$/, '')}×` } },
-    { chips: FITS.map(([fit, label]) => ({ label, on: view.fit === fit, action: () => { view.fit = fit; applyView(); } })) },
+    { chips: FITS.map(([fit, label]) => ({ label, on: view.fit === fit, action: () => setFit(fit) })) },
     { slider: { min: 1, max: 4, step: 0.1, value: view.scale, onInput: (v) => setScale(v) } },
     { title: 'Speed', value: { id: 'mSpeedVal', text: fmtSpeed(speed) } },
     { slider: { min: 0, max: SPEEDS.length - 1, step: 1, value: SPEEDS.indexOf(speed), onInput: (i) => {
@@ -236,11 +246,16 @@ function openVideoMenu(e) {
   openMenu($('stage'), items, { x: e.clientX, y: e.clientY });
   ctxMenu.classList.add('compact');
 }
-// Ctrl+scroll over the video zooms toward the mouse.
+// Scroll over the picture for volume, like VLC; Ctrl+scroll over a video zooms
+// toward the mouse.
 $('stage').addEventListener('wheel', (e) => {
-  if (!e.ctrlKey || !isVideo || miniOn) return;
   e.preventDefault();
-  setScale(view.scale * Math.exp(-e.deltaY / 600), { x: e.clientX, y: e.clientY });
+  if (e.ctrlKey) {
+    if (isVideo && !miniOn) setScale(view.scale * Math.exp(-e.deltaY / 600), { x: e.clientX, y: e.clientY });
+    return;
+  }
+  const s = wheelSteps(e);
+  if (s) setVolume(volume + 0.05 * s, true);
 }, { passive: false });
 for (const el of [...document.querySelectorAll('.deck'), companion]) el.addEventListener('contextmenu', openVideoMenu);
 
@@ -283,30 +298,37 @@ miniBtn.addEventListener('click', toggleMini);
 $('miniFullBtn').addEventListener('click', toggleMini);
 // With a video, the mini player can drop the picture and be just the bar (remembered).
 let miniVideo = localStorage.getItem('miniVideo') !== 'off';
-// With music, ✦ beside repeat grows a visualizer above the bar (remembered too).
+// With music, the picture above the bar is the visualizer (hidden at first).
+// One button beside the volume shows or hides the picture for both, and
+// ✦ beside repeat switches to the next visual (greyed out for videos).
 let miniVis = localStorage.getItem('miniVis') === 'on';
 const miniKind = () => ((isVideo ? miniVideo : miniVis) ? 'video' : 'audio');
-const miniVisBtn = $('miniVisBtn');
+const miniVisBtn = $('miniVisBtn'), miniVidBtn = $('miniVidBtn');
+function syncMiniPicBtn() {
+  const shown = isVideo ? miniVideo : miniVis;
+  miniVidBtn.classList.toggle('flip', !shown);
+  miniVidBtn.title = shown ? `Hide the ${isVideo ? 'video' : 'visualizer'} (just the bar)` : `Show the ${isVideo ? 'video' : 'visualizer'}`;
+}
 function showMiniVis(on) {
   miniVis = on;
   localStorage.setItem('miniVis', on ? 'on' : 'off');
   document.body.classList.toggle('mini-vis', on);
-  miniVisBtn.title = on ? 'Hide the visualizer (just the bar)' : 'Show the visualizer';
+  syncMiniPicBtn();
   if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
   requestAnimationFrame(updateMarquee);
 }
-miniVisBtn.addEventListener('click', () => showMiniVis(!miniVis));
-showMiniVis(miniVis);
-const miniVidBtn = $('miniVidBtn');
 function showMiniVideo(on) {
   miniVideo = on;
   localStorage.setItem('miniVideo', on ? 'on' : 'off');
   document.body.classList.toggle('mini-novid', !on);
-  miniVidBtn.title = on ? 'Hide the video (just the bar)' : 'Show the video';
+  syncMiniPicBtn();
   if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
   requestAnimationFrame(updateMarquee);
 }
-miniVidBtn.addEventListener('click', () => showMiniVideo(!miniVideo));
+miniVidBtn.addEventListener('click', () => (isVideo ? showMiniVideo(!miniVideo) : showMiniVis(!miniVis)));
+// ✦: next visual; if the visualizer is hidden, show it first.
+miniVisBtn.addEventListener('click', () => { if (isVideo) return; if (!miniVis) showMiniVis(true); else nextVis(); });
+showMiniVis(miniVis);
 showMiniVideo(miniVideo);
 
 // Drag the mini player by its picture (video or visualizer), or a zoomed video
@@ -350,13 +372,13 @@ $('wMin').addEventListener('click', () => window.driftwave?.winCtl('min'));
 $('wMax').addEventListener('click', () => window.driftwave?.winCtl('max'));
 $('wClose').addEventListener('click', () => window.driftwave?.winCtl('close'));
 window.driftwave?.onMaximized?.((on) => { $('wMax').title = on ? 'Restore' : 'Maximize'; });
-// Scroll anywhere on the mini bar to change the volume.
+// Scroll anywhere on the bar to change the volume (the time bar seeks).
 els.bar = $('bar');
 els.bar.addEventListener('wheel', (e) => {
-  if (!miniOn || e.target === els.seek || e.target === els.volume) return;
+  if (e.target === els.seek || e.target === els.volume) return;
   e.preventDefault();
   const s = wheelSteps(e);
-  if (s) setVolume(volume + 0.05 * s);
+  if (s) setVolume(volume + 0.05 * s, true);
 }, { passive: false });
 
 

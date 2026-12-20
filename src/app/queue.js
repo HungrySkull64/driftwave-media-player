@@ -161,7 +161,7 @@ function renderQueue() {
     li.addEventListener('drop', (e) => { if (dragFrom < 0) return; e.preventDefault(); li.classList.remove('drop'); moveTrack(dragFrom, i); dragFrom = -1; });
     els.queue.append(li);
   });
-  els.next.disabled = current >= 0 && nextIndex() < 0;
+  els.next.disabled = !tracks.length;
 }
 
 /** Drag a song in Up next to a new place. */
@@ -257,7 +257,8 @@ function togglePlay() {
 function next() {
   if (current < 0) { if (tracks.length) playIndex(0); return; }
   const i = nextIndex();
-  if (i >= 0) playIndex(i);
+  // Pressed on the last song: back to the first one.
+  playIndex(i >= 0 ? i : 0);
 }
 
 function prev() {
@@ -488,5 +489,6 @@ function setVideoMode(on) {
   document.body.classList.toggle('video-mode', on);
   if (on !== was && document.body.classList.contains('mini')) window.driftwave?.setMiniKind?.(miniKind());
   if (on) els.nowCard.classList.remove('show');
+  syncMiniPicBtn();
 }
 
