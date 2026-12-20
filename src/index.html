@@ -244,7 +244,12 @@
     </div>
 
     <div id="dlMenu" class="hidden">
-      <button data-mode="video" class="dl-opt">Save video</button>
+      <button id="dlVideo" class="dl-audio" aria-expanded="false">Save video <span class="caret">▾</span></button>
+      <div id="dlVideoOpts" class="dl-sub three hidden">
+        <button data-mode="video" class="dl-opt" title="The highest quality the site has (up to 4K or 8K). MP4, or MKV when MP4 can't hold it">Best</button>
+        <button data-mode="video1080" class="dl-opt" title="Up to 1080p, as MP4. Plays everywhere">1080p</button>
+        <button data-mode="video720" class="dl-opt" title="Up to 720p, as MP4. A smaller file">720p</button>
+      </div>
       <button id="dlAudio" class="dl-audio" aria-expanded="false">Save audio <span class="caret">▾</span></button>
       <div id="dlAudioOpts" class="dl-sub hidden">
         <button data-mode="mp3" class="dl-opt" title="Plays everywhere. Converted with FFmpeg">MP3</button>
@@ -267,8 +272,13 @@
         </div>
         <div id="urlDlOpts" class="url-dl hidden">
           <div class="url-row">
-            <button data-mode="video" class="url-opt">Video</button>
+            <button id="urlVideo" class="url-opt" aria-expanded="false">Video <span class="caret">▾</span></button>
             <button id="urlAudio" class="url-opt" aria-expanded="false">Audio <span class="caret">▾</span></button>
+          </div>
+          <div id="urlVideoOpts" class="url-row three hidden">
+            <button data-mode="video" class="url-opt" title="The highest quality the site has (up to 4K or 8K). MP4, or MKV when MP4 can't hold it">Best <span class="sub">up to 4K</span></button>
+            <button data-mode="video1080" class="url-opt" title="Up to 1080p, as MP4. Plays everywhere">1080p <span class="sub">MP4</span></button>
+            <button data-mode="video720" class="url-opt" title="Up to 720p, as MP4. A smaller file">720p <span class="sub">smaller</span></button>
           </div>
           <div id="urlAudioOpts" class="url-row hidden">
             <button data-mode="mp3" class="url-opt" title="Plays everywhere. Converted with FFmpeg">MP3 <span class="sub">plays everywhere</span></button>

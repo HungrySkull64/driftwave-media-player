@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
   /** Ask the user to pick a folder, then scan it. */
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
-  /** Save the link that's playing ('video' or 'audio'). */
+  /** Save a link: 'video' (best), 'video1080', 'video720', 'mp3' or 'audio' (M4A). */
   download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
   onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),
   downloadDir: () => ipcRenderer.invoke('download-dir'),

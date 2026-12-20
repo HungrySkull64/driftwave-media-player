@@ -242,6 +242,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 .url-dl { display: grid; gap: 6px; justify-items: center; width: min(420px, 90vw); padding: 8px; border-radius: 16px;
   background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .url-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.url-row.three, #dlMenu .dl-sub.three { grid-template-columns: repeat(3, 1fr); }
 .url-opt { padding: 8px 10px; border-radius: 999px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
 .url-opt:hover:not(:disabled), .url-opt[aria-expanded="true"] { border-color: var(--accent); }
 .url-opt:disabled { opacity: .5; cursor: default; }

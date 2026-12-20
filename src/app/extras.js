@@ -59,15 +59,19 @@ async function showUrlDl(on) {
   urlDlOpts.classList.toggle('hidden', !on);
   urlDlBtn.setAttribute('aria-expanded', String(on));
   urlDlBtn.classList.toggle('on', on);
-  showUrlAudio(false);
+  showUrlSub(null);
   if (on) $('urlDir').textContent = `Saves to ${await window.driftwave.downloadDir()}`;
 }
-// "Audio" opens the choice of format: MP3 or M4A.
-function showUrlAudio(on) {
-  $('urlAudioOpts').classList.toggle('hidden', !on);
-  $('urlAudio').setAttribute('aria-expanded', String(on));
+// "Video" opens Best / 1080p / 720p, "Audio" opens MP3 / M4A (one at a time).
+function showUrlSub(which) {
+  for (const k of ['Video', 'Audio']) {
+    $(`url${k}Opts`).classList.toggle('hidden', k !== which);
+    $(`url${k}`).setAttribute('aria-expanded', String(k === which));
+  }
 }
-$('urlAudio').addEventListener('click', () => showUrlAudio($('urlAudioOpts').classList.contains('hidden')));
+for (const k of ['Video', 'Audio']) {
+  $(`url${k}`).addEventListener('click', () => showUrlSub($(`url${k}Opts`).classList.contains('hidden') ? k : null));
+}
 function openUrlBox() {
   els.urlBox.classList.remove('hidden');
   els.urlStatus.textContent = '';
@@ -158,7 +162,7 @@ function updateDownloadButton() {
 dl.btn.addEventListener('click', async (e) => {
   e.stopPropagation();
   dl.menu.classList.toggle('hidden');
-  if (!dl.menu.classList.contains('hidden')) showAudioOpts(false);
+  if (!dl.menu.classList.contains('hidden')) showDlSub(null);
   if (!dl.menu.classList.contains('hidden')) dl.dir.textContent = `Saves to ${await window.driftwave.downloadDir()}`;
 });
 document.addEventListener('click', (e) => {
@@ -172,13 +176,16 @@ $('dlTerms').addEventListener('click', (e) => {
   dl.status.classList.remove('error');
   dl.status.textContent = "Many sites' terms don't allow downloading, and most music and video is copyrighted. Save your own content, public-domain or Creative Commons material, or things you otherwise have permission to keep.";
 });
-// "Save audio" opens a choice of MP3 (first) or M4A.
-const dlAudio = $('dlAudio'), dlAudioOpts = $('dlAudioOpts');
-function showAudioOpts(on) {
-  dlAudioOpts.classList.toggle('hidden', !on);
-  dlAudio.setAttribute('aria-expanded', String(on));
+// "Save video" opens Best / 1080p / 720p, "Save audio" opens MP3 / M4A.
+function showDlSub(which) {
+  for (const k of ['Video', 'Audio']) {
+    $(`dl${k}Opts`).classList.toggle('hidden', k !== which);
+    $(`dl${k}`).setAttribute('aria-expanded', String(k === which));
+  }
 }
-dlAudio.addEventListener('click', () => showAudioOpts(dlAudioOpts.classList.contains('hidden')));
+for (const k of ['Video', 'Audio']) {
+  $(`dl${k}`).addEventListener('click', () => showDlSub($(`dl${k}Opts`).classList.contains('hidden') ? k : null));
+}
 for (const b of dl.menu.querySelectorAll('.dl-opt')) {
   b.addEventListener('click', async () => {
     const t = tracks[current];

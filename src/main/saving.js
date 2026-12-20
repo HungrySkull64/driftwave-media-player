@@ -120,6 +120,15 @@ function ytDownloadOnce(bin, args, onProgress) {
   });
 }
 
+// Video choices: [yt-dlp format, container]. "Best" takes the top picture
+// (4K/8K, often VP9/AV1) and saves MP4 when it can, MKV otherwise. 1080p and
+// 720p prefer H.264 + AAC so the MP4 plays everywhere.
+const VIDEO_FORMATS = {
+  video: ['bv*+ba/b', 'mp4/mkv'],
+  video1080: ['bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b', 'mp4'],
+  video720: ['bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b', 'mp4'],
+};
+
 async function downloadLink(sender, pageUrl, mode) {
   const send = (msg) => { if (!sender.isDestroyed()) sender.send('download-status', msg); };
   try {
@@ -144,16 +153,15 @@ async function downloadLink(sender, pageUrl, mode) {
       file = await ytDownload(bin, [...common, ...extra, '-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', u.href], onProgress);
     } else if (mode === 'audio') {
       file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress);
+    } else if (VIDEO_FORMATS[mode]) {
+      // The best picture and sound are usually separate streams (a ready-made
+      // file with both is often only 360p), so fetch both and join them with FFmpeg.
+      const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
+      const extra = ff ? ['--ffmpeg-location', ff] : [];
+      const [format, container] = VIDEO_FORMATS[mode];
+      file = await ytDownload(bin, [...common, ...extra, '-f', format, '--merge-output-format', container, u.href], onProgress);
     } else {
-      try {
-        // A single file that already has picture and sound: no joining needed.
-        file = await ytDownload(bin, [...common, '-f', 'b[ext=mp4]/b', u.href], onProgress);
-      } catch (err) {
-        if (!/format is not available/i.test(err.message)) throw err;
-        const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
-        const extra = ff ? ['--ffmpeg-location', ff] : [];
-        file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
-      }
+      throw new Error('Unknown download type');
     }
     if (file) savedFiles.add(file);
     send({ state: 'done', file, dir });
