@@ -6,6 +6,8 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 
 <p align="center"><img src="docs/visualizers.png" width="720" alt="The visualizers"></p>
 
+> ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals.
+
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
 - **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, with auto-switch and your own rotation.

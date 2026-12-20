@@ -8,6 +8,8 @@ Driftwave Media Player is a free, open-source media player. It plays files you a
 
 **Copy protection.** Driftwave does not and will not bypass DRM or other copy-protection measures.
 
+**Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals. Stop using the visualizers right away if you feel dizzy or unwell, or notice changes in your vision.
+
 **No warranty.** The software is provided "as is", without warranty of any kind, as stated in the [MIT License](LICENSE). The authors and contributors are not liable for how it is used.
 
 This file is not legal advice.
