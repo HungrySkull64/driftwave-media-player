@@ -1429,6 +1429,8 @@ const milkdrop = {
 // the logo's own violet and teal: the colours the D always comes home to
 const DW_HOME = ['#8b7cff', '#3ee6c8'].map(hexRgb);
 const DW_PATH = new Path2D('M-118 -136 H-18 A136 136 0 0 1 -18 136 H-118 Z');
+// the opening inside the D (the stroke is 30 wide, so its inner edge is 15 in)
+const DW_HOLE = new Path2D('M-103 -121 H-18 A121 121 0 0 1 -18 121 H-103 Z');
 const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => {
   const x = -76 + i * 22;
   // the tallest a bar can be and still stay clear of the D's inner edge
@@ -1642,8 +1644,13 @@ const driftwaveVis = {
       lg.lineWidth = 30;
       lg.stroke(DW_PATH);
     }
-    // the bars sit inside, set back a little, and never touch the D
+    // the bars sit inside, set back a little, and never touch the D: they're
+    // clipped to what you can see through the opening at both the front and
+    // the back of the D, so the D's own walls always cover them
     const barAt = depth * 0.45;
+    lg.save();
+    at(0); lg.clip(DW_HOLE);
+    at(depth); lg.clip(DW_HOLE);
     for (let k = 4; k >= 0; k--) {
       at(barAt + (k / 4) * depth * 0.5);
       lg.lineWidth = 12;
@@ -1654,6 +1661,8 @@ const driftwaveVis = {
         lg.beginPath(); lg.moveTo(b.x, -h); lg.lineTo(b.x, h); lg.stroke();
       });
     }
+    lg.restore();
+    lg.lineJoin = 'round'; lg.lineCap = 'round';
     // the face
     at(0);
     lg.strokeStyle = grad(lg, 0.05 + a.pulse * 0.15);
@@ -1669,12 +1678,16 @@ const driftwaveVis = {
     const sh = lg.createLinearGradient(sw - 60, -150, sw + 60, 150);
     sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, `rgba(255,255,255,${0.35 + a.pulse * 0.3})`); sh.addColorStop(1, 'rgba(255,255,255,0)');
     lg.strokeStyle = sh; lg.lineWidth = 30; lg.stroke(DW_PATH);
+    lg.save();
+    at(0); lg.clip(DW_HOLE);
+    at(depth); lg.clip(DW_HOLE);
     at(barAt);
     lg.lineWidth = 12;
     DW_BARS.forEach((b, i) => {
       const h = Math.min(b.max, b.h * (0.3 + this.lv[i] * 1.0 + a.pulse * 0.15));
       lg.beginPath(); lg.moveTo(b.x, -h); lg.lineTo(b.x, h); lg.stroke();
     });
+    lg.restore();
     lg.setTransform(1, 0, 0, 1, 0, 0);
     // ---- bursts: drawn into a feedback layer that streams outward into space
     const bc = this.burst.getContext('2d'), bt = this.btmp.getContext('2d');
