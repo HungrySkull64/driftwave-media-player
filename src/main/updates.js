@@ -44,7 +44,10 @@ async function installUpdate(sender) {
     const file = path.join(app.getPath('temp'), latestRelease.setup.name);
     fs.writeFileSync(file, data);
     send('Starting the installer…');
-    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+    // The setup wizard runs silently for updates (/S) and starts Driftwave again
+    // when done. Installs under Program Files were made "for all users".
+    const allUsers = /^[a-z]:\\program files/i.test(process.execPath);
+    spawn(file, ['/S', '--force-run', ...(allUsers ? ['/allusers'] : [])], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 800);
     return { ok: true };
   } catch (e) {
