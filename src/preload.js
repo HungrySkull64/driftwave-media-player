@@ -34,6 +34,9 @@ contextBridge.exposeInMainWorld('driftwave', {
   installUpdate: () => ipcRenderer.invoke('install-update'),
   updateYtDlp: () => ipcRenderer.invoke('update-ytdlp'),
   onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, text) => cb(text)),
+  /** Default player: whether Windows' Default apps page can be offered, and opening it. */
+  canSetDefault: () => ipcRenderer.invoke('can-set-default'),
+  openDefaultApps: () => ipcRenderer.invoke('open-default-apps'),
   /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
   soundStart: (id, file, pos, mode, track) => ipcRenderer.send('sound-start', id, file, pos, mode, track),

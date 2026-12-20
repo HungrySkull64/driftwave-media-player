@@ -497,3 +497,16 @@ body.video-mode #nowCard { background: rgba(19, 19, 29, .86); }
 body.video-mode.fullscreen #bar { background: rgba(19, 19, 29, .92); }
 body.video-mode.fullscreen #queuePanel { background: rgba(19, 19, 29, .95); }
 body.video-mode.mini #winCtl { background: rgba(11, 11, 18, .8); }
+
+/* First launch: a one-time offer to make Driftwave the default player. */
+#defCard { position: fixed; left: 50%; top: 56px; z-index: 30; display: flex; align-items: center; gap: 14px;
+  width: min(560px, calc(100vw - 32px)); padding: 14px 16px; border-radius: 14px;
+  background: rgba(19, 19, 29, .96); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  transform: translateX(-50%); animation: defIn .35s ease-out; }
+@keyframes defIn { from { opacity: 0; transform: translate(-50%, -8px); } }
+#defCard .def-icon { width: 40px; height: 40px; flex: none; }
+#defCard .def-text { flex: 1; min-width: 0; }
+#defTitle { font-size: 14px; font-weight: 600; }
+#defCard .def-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+#defCard .def-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+body.mini #defCard { display: none; }

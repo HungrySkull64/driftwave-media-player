@@ -10,6 +10,10 @@ const { newer } = require('./util');
 
 // ---------------------------------------------------------------- Updates
 const REPO = 'HungrySkull64/driftwave-media-player';
+// The installer registers Driftwave with Windows' Default apps under this name
+// (build/installer.nsh). Installs under Program Files were made "for all users".
+const APP_NAME = 'Driftwave Media Player';
+const installedForAllUsers = () => /^[a-z]:\\program files/i.test(process.execPath);
 let latestRelease = null;
 /** Ask GitHub for the newest published release of Driftwave. */
 async function checkAppUpdate() {
@@ -46,7 +50,7 @@ async function installUpdate(sender) {
     send('Starting the installer…');
     // The setup wizard runs silently for updates (/S) and starts Driftwave again
     // when done. Installs under Program Files were made "for all users".
-    const allUsers = /^[a-z]:\\program files/i.test(process.execPath);
+    const allUsers = installedForAllUsers();
     spawn(file, ['/S', '--force-run', ...(allUsers ? ['/allusers'] : [])], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => app.quit(), 800);
     return { ok: true };
@@ -61,4 +65,18 @@ async function updateInfo() {
   return { version: app.getVersion(), ytVersion, ytChecked: cfg.ytDlpChecked || null };
 }
 
-module.exports = { checkAppUpdate, installUpdate, updateInfo };
+// Windows doesn't let apps make themselves the default player; they can only
+// open the Default apps page, on Driftwave's own entry where Windows supports it.
+function canSetDefault() {
+  return process.platform === 'win32' && app.isPackaged;
+}
+async function openDefaultApps() {
+  if (!canSetDefault()) return false;
+  const who = installedForAllUsers() ? 'registeredAppMachine' : 'registeredAppUser';
+  try { await shell.openExternal(`ms-settings:defaultapps?${who}=${encodeURIComponent(APP_NAME)}`); } catch {
+    await shell.openExternal('ms-settings:defaultapps');
+  }
+  return true;
+}
+
+module.exports = { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps };

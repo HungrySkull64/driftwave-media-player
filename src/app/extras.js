@@ -153,6 +153,24 @@ async function streamLink() {
   closeUrlBox();
 }
 
+// ---------- Default player ----------
+// Windows only lets apps open its Default apps page, so that's what both the
+// one-time card (first launch) and ⚙ › Updates › Default player do.
+const defCard = $('defCard');
+function closeDefCard() { defCard.classList.add('hidden'); localStorage.setItem('defaultAsked', '1'); }
+async function openDefaultApps() {
+  closeDefCard();
+  if (!await window.driftwave.openDefaultApps()) showToast("Couldn't open Windows settings", 2000);
+}
+$('defYes').addEventListener('click', openDefaultApps);
+$('defNo').addEventListener('click', closeDefCard);
+$('defBtn').addEventListener('click', openDefaultApps);
+(async () => {
+  if (!await window.driftwave?.canSetDefault?.()) return;
+  $('defRow').classList.remove('hidden');
+  if (!localStorage.getItem('defaultAsked')) setTimeout(() => { if (!miniOn) defCard.classList.remove('hidden'); }, 1200);
+})();
+
 // Restore the auto-switch setting.
 setAutoVis(autoVis);
 

@@ -101,7 +101,18 @@
     </div>
 
     <div id="volTip" aria-hidden="true"></div>
-    <div id="volOsd" aria-hidden="true"><div class="vol-track"><div class="vol-fill"></div><div class="vol-mark"></div></div><span class="vol-num"></span></div>
+    <div id="defCard" class="hidden" role="dialog" aria-labelledby="defTitle">
+    <img src="assets/icon.png" alt="" class="def-icon" />
+    <div class="def-text">
+      <div id="defTitle">Make Driftwave your default player?</div>
+      <div class="def-sub">Windows opens its Default apps page, where you choose Driftwave for music and videos.</div>
+    </div>
+    <div class="def-btns">
+      <button id="defYes" class="upd-btn go">Set as default</button>
+      <button id="defNo" class="upd-btn">Not now</button>
+    </div>
+  </div>
+  <div id="volOsd" aria-hidden="true"><div class="vol-track"><div class="vol-fill"></div><div class="vol-mark"></div></div><span class="vol-num"></span></div>
 
     <div id="infoCard" aria-hidden="true">
       <div class="info-art"><img id="infoArt" alt="" /><img class="info-logo" src="assets/logo.svg" alt="" /></div>
@@ -237,6 +248,10 @@
       <div class="row">
         <span class="label">yt-dlp <span id="ytVer" class="ver"></span></span>
         <button id="ytUpd" class="upd-btn" title="Updates on its own every 5 days">Update now</button>
+      </div>
+      <div id="defRow" class="row hidden">
+        <span class="label">Default player</span>
+        <button id="defBtn" class="upd-btn" title="Opens Windows' Default apps page, where you choose Driftwave">Set as default…</button>
       </div>
       <div id="updStatus" class="upd-status"></div>
       </div>

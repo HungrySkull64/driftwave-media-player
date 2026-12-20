@@ -17,7 +17,7 @@ const { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl } =
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
-const { checkAppUpdate, installUpdate, updateInfo } = require('./main/updates');
+const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
 
@@ -53,6 +53,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('check-update', () => checkAppUpdate());
   ipcMain.handle('install-update', (e) => installUpdate(e.sender));
   ipcMain.handle('update-ytdlp', () => updateYtDlpNow());
+  ipcMain.handle('can-set-default', () => canSetDefault());
+  ipcMain.handle('open-default-apps', () => openDefaultApps());
   ipcMain.handle('cache-link', (e, url) => cacheLink(e.sender, url));
   ipcMain.handle('has-sound', (_e, file) => typeof file === 'string' && fs.existsSync(file) ? hasSoundTrack(file) : false);
   ipcMain.on('sound-start', (e, id, file, pos, mode, track) => soundStart(e.sender, id, file, pos, mode, track));
