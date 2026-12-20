@@ -2,7 +2,7 @@
 
 # Driftwave Media Player
 
-A minimal, open-source media player for Windows. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
+A minimal, free media player for Windows, with its source code open for anyone to read. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
 
 <p align="center"><img src="docs/visualizers.png" width="720" alt="The visualizers"></p>
 
@@ -131,4 +131,8 @@ Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open wit
 Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues).
 
 ## License
-[MIT](LICENSE). See also [DISCLAIMER](DISCLAIMER.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+Copyright (c) 2026 HungrySkull64. Driftwave is released under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+In plain words: you can use Driftwave for free, share it, and change it for yourself or for any other noncommercial purpose, as long as you keep the license and the copyright notice with it. **You may not sell Driftwave, or a copy or changed version of it, or use it for any commercial purpose.** For anything commercial, ask HungrySkull64 first. (This summary is for convenience; the [LICENSE](LICENSE) text is what counts.)
+
+FFmpeg, Electron and the other parts listed in the [third-party notices](THIRD_PARTY_NOTICES.md) keep their own licenses. See also the [DISCLAIMER](DISCLAIMER.md).

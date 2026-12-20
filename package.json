@@ -2,9 +2,9 @@
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
   "version": "1.0.0",
-  "description": "A minimal, open-source music and video player with trippy visualizers",
+  "description": "A minimal, free music and video player with trippy visualizers",
   "main": "src/main.js",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "repository": "github:HungrySkull64/driftwave-media-player",
   "scripts": {
     "start": "electron .",
@@ -27,6 +27,12 @@
     "appId": "io.github.blurp64.driftwave",
     "copyright": "Copyright (c) 2026 HungrySkull64",
     "productName": "Driftwave Media Player",
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "Driftwave-LICENSE.txt"
+      }
+    ],
     "extraResources": [
       {
         "from": "build/ffmpeg",

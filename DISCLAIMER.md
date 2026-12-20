@@ -1,6 +1,6 @@
 # Disclaimer
 
-Driftwave Media Player is a free, open-source media player. It plays files you already have and links you give it.
+Driftwave Media Player is a free media player whose source code is public. It plays files you already have and links you give it.
 
 **Your responsibility.** Driftwave does not host, provide, index or recommend any content. When you stream or save media from a website, you are responsible for making sure you have the right to do so, and for following that website's terms of service and the copyright laws where you live. Only save content you own, content that is in the public domain, or content whose licence (for example Creative Commons) allows it.
 

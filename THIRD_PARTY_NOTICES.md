@@ -1,6 +1,6 @@
 # Third-party notices
 
-Driftwave Media Player is built on, bundles, or downloads the following open-source software. Each is the property of its authors and is used under its own licence.
+Driftwave Media Player itself is licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE). It is built on, bundles, or downloads the following open-source software. Each is the property of its authors and is used under its own licence.
 
 | Component | Used for | Licence |
 | --- | --- | --- |
