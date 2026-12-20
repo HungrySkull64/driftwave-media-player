@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 const HEADER = `DRIFTWAVE MEDIA PLAYER
 LICENSE NOTICE
 
-Copyright (c) 2026 HungrySkull64. All rights not expressly granted are reserved.
+Copyright (c) 2026 HungrySkull Media. All rights not expressly granted are reserved.
 
 1. License. Driftwave Media Player (the "Software") is licensed, not sold,
 under the PolyForm Noncommercial License 1.0.0, reproduced in full below. By

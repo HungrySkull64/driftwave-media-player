@@ -1,6 +1,6 @@
 # Disclaimer
 
-Copyright (c) 2026 HungrySkull64. This disclaimer applies to Driftwave Media Player (the "Software") and supplements its [license](LICENSE), the PolyForm Noncommercial License 1.0.0. If they conflict, the license governs.
+Copyright (c) 2026 HungrySkull Media. This disclaimer applies to Driftwave Media Player (the "Software") and supplements its [license](LICENSE), the PolyForm Noncommercial License 1.0.0. If they conflict, the license governs.
 
 ## 1. Content and user responsibility
 The Software is a media player. It plays files the user already has and links the user provides. It does not host, provide, index, recommend or endorse any content. The user is solely responsible for ensuring that any content they play, stream or save with the Software is used lawfully, including compliance with applicable copyright law and with the terms of service of any third-party website. Users should save only content they own, content in the public domain, or content whose license permits it.
