@@ -2,6 +2,7 @@
 // Driftwave Media Player: the app process. This file starts the app and connects
 // the window's requests to the modules in src/main/:
 //   window.js   the window, its size and place, mini player, files from Explorer
+//   menu.js     right-click menus, in a small window of their own
 //   links.js    links: YouTube/Twitch/Bandcamp via yt-dlp, playlists, captions, stream relay
 //   media.js    local files: tags, folders, FFmpeg probing and live sound, subtitles
 //   saving.js   saving links, snapshots
@@ -18,6 +19,7 @@ const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
+const { setupMenuIpc } = require('./main/menu');
 
 // Lets the player see (and switch) the sound tracks inside MKV/MP4 files.
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
@@ -32,6 +34,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   ipcMain.on('renderer-ready', rendererIsReady);
+  setupMenuIpc(getWin);
 
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
   ipcMain.handle('read-tags', (_e, file) => readTags(file));

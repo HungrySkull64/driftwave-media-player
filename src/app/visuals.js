@@ -104,13 +104,16 @@ function setAutoVis(v) {
 }
 els.visBtn.addEventListener('click', nextVis);
 // Right-click ✦: jump straight to any visual (ones switched off in ⚙ are dimmed).
-els.visBtn.addEventListener('contextmenu', (e) => {
-  e.preventDefault();
-  if (isVideo) return;
+// From the right-click menu on the visuals, it opens where you clicked.
+function openVisPicker(at) {
   openMenu(els.visBtn, [
     { title: 'Visuals' },
     { grid: VIS.map((v, i) => ({ label: v.name, on: i === visIndex, off: visOff.has(v.name), action: () => setVis(i) })) },
-  ]);
+  ], { at });
+}
+els.visBtn.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!isVideo) openVisPicker();
 });
 
 // Right-click the visuals: step through them, jump to one, keep this one in the
@@ -120,9 +123,8 @@ function openVisMenu(e) {
   if (isVideo || miniOn) return;
   const name = () => VIS[visIndex].name;
   const refresh = () => {
-    $('mVisName').textContent = name();
-    const keep = ctxMenu.querySelector('.m-keep');
-    if (keep) keep.firstChild.textContent = visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual';
+    menuSet('mVisName', name());
+    menuSet('mKeep', visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual');
   };
   openMenu(els.canvas, [
     { title: 'Visuals', value: { id: 'mVisName', text: name() } },
@@ -134,8 +136,8 @@ function openVisMenu(e) {
     { title: 'Auto-switch' },
     { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },
     'sep',
-    { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => els.visBtn.dispatchEvent(new MouseEvent('contextmenu')), 0) },
-    { label: visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual', cls: 'm-keep', keep: true, tip: 'Skipped visuals are passed over by V, ✦ and auto-switch. You can still pick them.', action: () => {
+    { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => openVisPicker({ x: e.clientX, y: e.clientY }), 0) },
+    { label: visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual', id: 'mKeep', keep: true, tip: 'Skipped visuals are passed over by V, ✦ and auto-switch. You can still pick them.', action: () => {
       const n = name();
       if (visOff.has(n)) visOff.delete(n); else visOff.add(n);
       localStorage.setItem('visOff', JSON.stringify([...visOff]));
@@ -146,8 +148,7 @@ function openVisMenu(e) {
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
     { label: 'Mini player', key: 'P', action: toggleMini },
     'sep', ...addMenuItems(),
-  ], { x: e.clientX, y: e.clientY });
-  ctxMenu.classList.add('compact');
+  ], { at: { x: e.clientX, y: e.clientY }, compact: true });
 }
 els.canvas.addEventListener('contextmenu', openVisMenu);
 

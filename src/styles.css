@@ -75,20 +75,6 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
   body:not(.mini) #right { grid-area: right; flex-wrap: wrap; }
 }
 
-/* Right-click menus (📷, ✦): open just above the button. */
-#ctxMenu { position: fixed; z-index: 30; min-width: 200px; max-width: 360px; padding: 6px; background: var(--panel);
-  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
-  opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .14s ease, transform .18s cubic-bezier(.2, .9, .25, 1); }
-#ctxMenu.show { opacity: 1; transform: none; pointer-events: auto; }
-#ctxMenu .m-title { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 10px 4px; }
-#ctxMenu .m-item { display: block; width: 100%; text-align: left; font-size: 13px; padding: 7px 10px; border-radius: 8px; color: var(--text); }
-#ctxMenu .m-item:hover, #ctxMenu .m-item:focus-visible { background: #1f1f30; outline: none; }
-#ctxMenu .m-item.on { color: var(--accent2); }
-#ctxMenu .m-item.off { color: var(--muted); }
-#ctxMenu .m-hint { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#ctxMenu .m-sep { height: 1px; background: var(--line); margin: 5px 4px; }
-#ctxMenu .m-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; max-height: min(60vh, 420px); overflow-y: auto; }
-#ctxMenu .m-grid .m-item { padding: 6px 10px; }
 /* Volume display (scroll over the picture, ↑ ↓): a glowing bar on the right. */
 #volOsd { position: fixed; right: 26px; top: 50%; z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 12px 10px 10px; border-radius: 14px; background: rgba(19, 19, 29, .78); backdrop-filter: blur(8px); border: 1px solid var(--line);
@@ -114,18 +100,6 @@ body.mini #volTip { display: block; }
 #cur.lit, #miniTime.lit, body.mini #bar:has(.seek:hover) #miniTime { color: var(--accent2); text-shadow: 0 0 8px rgba(62, 230, 200, .5); }
 /* Volume above 100%: the bar starts again from the left in teal. */
 #volume.boost { background: linear-gradient(to right, var(--accent2) var(--fill, 0%), var(--accent) var(--fill, 0%)); }
-/* Compact menu (right-click on a video): chips, sliders, keys on the right. */
-#ctxMenu.compact { width: 236px; min-width: 0; }
-#ctxMenu .m-title .m-val { float: right; color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-#ctxMenu .m-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
-#ctxMenu .m-chip { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 7px; color: var(--muted); background: #1a1a28; white-space: nowrap; }
-#ctxMenu .m-chip:hover { color: var(--text); }
-#ctxMenu .m-chip.on { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-#ctxMenu .m-actions .m-chip.on { color: var(--muted); background: #1a1a28; }
-#ctxMenu .m-actions .m-chip:active { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-#ctxMenu .m-slider { display: block; width: calc(100% - 20px); margin: 4px 10px 10px; }
-#ctxMenu.compact .m-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; }
-#ctxMenu .m-key { font: 11px inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
 body.zoomed:not(.mini) .deck, body.zoomed:not(.mini) .companion { cursor: grab; }
 body.panning .deck, body.panning .companion { cursor: grabbing !important; }
 
@@ -412,7 +386,7 @@ body.mini:not(.video-mode):not(.mini-vis) #app, body.mini.video-mode.mini-novid 
 body.mini:not(.video-mode):not(.mini-vis) #stage, body.mini.video-mode.mini-novid #stage { visibility: hidden; }
 body.mini #titlebar { display: none; }
 body.mini #queuePanel, body.mini #nowCard, body.mini #settings, body.mini #dlMenu, body.mini #urlBox,
-body.mini #keys, body.mini #infoCard, body.mini #visName, body.mini #ctxMenu { display: none !important; }
+body.mini #keys, body.mini #infoCard, body.mini #visName { display: none !important; }
 /* – ✕ sit quietly in the top-right corner and wake up when the mouse is over the player. */
 body.mini #winCtl { top: 6px; right: 6px; border-radius: 8px; overflow: hidden; opacity: .35; transition: opacity .2s;
   background: rgba(11, 11, 18, .55); backdrop-filter: blur(6px); }

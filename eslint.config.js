@@ -28,13 +28,17 @@ module.exports = [
     },
   },
   {
-    files: ['src/main.js', 'src/main/**/*.js', 'src/preload.js', 'scripts/**/*.js', 'test/**/*.js', 'eslint.config.js'],
+    files: ['src/main.js', 'src/main/**/*.js', 'src/preload.js', 'src/menu/preload.js', 'scripts/**/*.js', 'test/**/*.js', 'eslint.config.js'],
     languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
   {
     files: windowScripts,
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, ...shared, Hls: 'readonly' } },
     rules: { 'no-unused-vars': ['warn', { vars: 'local', args: 'none', caughtErrors: 'none' }], 'no-redeclare': 'off' },
+  },
+  {
+    files: ['src/menu/menu.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
   },
   {
     files: ['src/milkdrop/milkdrop.js'],

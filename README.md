@@ -101,6 +101,7 @@ npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Med
 | --- | --- |
 | `src/main.js` | Starts the app and connects the window's requests to the modules below |
 | `src/main/window.js` | The window, its size and place, mini player, files opened from Explorer |
+| `src/main/menu.js`, `src/menu/` | Right-click menus, shown in a small window of their own so they can reach past the player's edges |
 | `src/main/links.js` | Links: YouTube, Twitch, Bandcamp… via yt-dlp, playlists, captions, the local stream relay |
 | `src/main/media.js` | Local files: tags, folders, FFmpeg probing and live sound, subtitles |
 | `src/main/saving.js` | Saving links, snapshots |

@@ -57,6 +57,12 @@ contextBridge.exposeInMainWorld('driftwave', {
   winCtl: (action) => ipcRenderer.send('win-ctl', action),
   miniDrag: (phase, dx, dy) => ipcRenderer.send('mini-drag', phase, dx, dy),
   onMaximized: (cb) => ipcRenderer.on('maximized', (_e, on) => cb(!!on)),
+  /** Right-click menus: shown in their own small window (src/menu/). */
+  showMenu: (data) => ipcRenderer.send('menu-show', data),
+  hideMenu: () => ipcRenderer.send('menu-hide'),
+  setMenuText: (id, text) => ipcRenderer.send('menu-set', id, text),
+  onMenuPick: (cb) => ipcRenderer.on('menu-pick', (_e, id, value) => cb(id, value)),
+  onMenuClosed: (cb) => ipcRenderer.on('menu-closed', (_e, gen) => cb(gen)),
   /** True fullscreen (covers the taskbar). Leave `on` out to flip it. */
   setFullscreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
   onFullscreen: (cb) => ipcRenderer.on('fullscreen', (_e, on) => cb(!!on)),

@@ -1,0 +1,51 @@
+/* The right-click menu window. Same palette as styles.css. */
+:root {
+  --bg: #0b0b12;
+  --panel: #13131d;
+  --line: #24243a;
+  --text: #e8e8f2;
+  --muted: #8a8aa6;
+  --accent: #8b7cff;
+  --accent2: #3ee6c8;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--panel); color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* The menu sizes itself to its items; the window is then made exactly that size
+   (or as tall as the screen allows, and then it scrolls). */
+#m { position: absolute; left: 0; top: 0; display: inline-block; min-width: 200px; max-width: 360px;
+  max-height: 100vh; overflow-y: auto; padding: 6px; border: 1px solid var(--line); }
+#m.compact { width: 236px; min-width: 0; }
+#m.measuring { max-height: none; }
+#m:not(:empty) { animation: in .12s ease-out; }
+@keyframes in { from { opacity: 0; } }
+#m::-webkit-scrollbar { width: 8px; }
+#m::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+.m-title { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 10px 4px; }
+.m-title .m-val { float: right; color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.m-item { display: block; width: 100%; text-align: left; font-size: 13px; padding: 7px 10px; border-radius: 8px; color: var(--text); }
+.m-item:hover { background: #1f1f30; }
+.m-item.on { color: var(--accent2); }
+.m-item.off { color: var(--muted); }
+.m-hint { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-sep { height: 1px; background: var(--line); margin: 5px 4px; }
+.m-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; max-height: 420px; overflow-y: auto; }
+.m-grid .m-item { padding: 6px 10px; }
+.compact .m-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; }
+.m-key { font: 11px inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: 10px; }
+.m-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
+.m-chip { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 7px; color: var(--muted); background: #1a1a28; white-space: nowrap; }
+.m-chip:hover { color: var(--text); }
+.m-chip.on { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+.m-actions .m-chip.on { color: var(--muted); background: #1a1a28; }
+.m-actions .m-chip:active { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+
+input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: calc(100% - 20px); margin: 4px 10px 10px;
+  height: 4px; border-radius: 2px; outline: none; cursor: pointer;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--text); opacity: 0; transition: opacity .15s; }
+input[type=range]:hover::-webkit-slider-thumb, input[type=range]:active::-webkit-slider-thumb { opacity: 1; }

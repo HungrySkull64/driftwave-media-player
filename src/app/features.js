@@ -38,77 +38,62 @@ sleepSeg.addEventListener('click', (e) => { const b = e.target.closest('button')
 renderSeg(sleepSeg, 'off');
 
 // ---------- Right-click menus ----------
-// A small menu that opens just above a button. Items: { label, hint, on, off, action },
-// { title }, 'sep', or { grid: [items] } for a two-column list.
-const ctxMenu = $('ctxMenu');
-function menuItem(it) {
-  if (it === 'sep') { const d = document.createElement('div'); d.className = 'm-sep'; return d; }
-  if (it.title) {
-    const d = document.createElement('div'); d.className = 'm-title'; d.textContent = it.title;
-    if (it.value) { const v = document.createElement('span'); v.className = 'm-val'; v.id = it.value.id; v.textContent = it.value.text; d.append(v); }
-    return d;
-  }
-  // A row of choices that stays open, so you can see the change.
-  // With `actions`, they're buttons that don't stay lit; a chip with `close` closes the menu.
+// Menus open in a small window of their own (src/menu/), so they can reach past
+// the player's edges. Items:
+//   { label, hint, key, on, off, tip, keep, id, action }  a line to click (`keep`
+//       leaves the menu open; `id` lets menuSet change its label)
+//   { title, value: { id, text } }    a small heading, with a value on the right
+//   { chips: [{ label, on, tip, close, action }], actions }   a row of choices
+//       that stays open (`actions`: buttons that don't stay lit; `close` closes)
+//   { slider: { min, max, step, value, onInput } }
+//   { grid: [items] }                 a two-column list
+//   'sep'                             a line
+// openMenu(anchor, items, { at: {x, y}, compact }): above the anchor button, or
+// at the mouse with `at`. `compact` is the narrow right-click style.
+let menuActs = new Map(), menuGen = 0, menuIsOpen = false;
+function menuData(it) {
+  const act = (fn) => { const id = `a${menuActs.size + 1}`; menuActs.set(id, fn); return id; };
+  if (it === 'sep') return 'sep';
+  if (it.title) return { t: 'title', text: it.title, value: it.value || null };
   if (it.chips) {
-    const d = document.createElement('div'); d.className = 'm-chips';
-    d.classList.toggle('m-actions', !!it.actions);
-    d.append(...it.chips.map((c) => {
-      const b = document.createElement('button');
-      b.className = 'm-chip'; b.textContent = c.label; b.classList.toggle('on', !!c.on);
-      if (c.tip) b.title = c.tip;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        d.querySelectorAll('.m-chip').forEach((x) => x.classList.toggle('on', x === b));
-        if (c.close) closeMenu();
-        c.action();
-      });
-      return b;
-    }));
-    return d;
+    return { t: 'chips', actions: !!it.actions, chips: it.chips.map((c) => ({
+      id: act(c.action), label: c.label, on: !!c.on, tip: c.tip || '', close: !!c.close,
+    })) };
   }
   if (it.slider) {
-    const r = document.createElement('input');
     const o = it.slider;
-    r.type = 'range'; r.className = 'm-slider'; r.min = o.min; r.max = o.max; r.step = o.step; r.value = o.value;
-    setFill(r);
-    r.addEventListener('input', () => { setFill(r); o.onInput(+r.value); });
-    r.addEventListener('click', (e) => e.stopPropagation());
-    return r;
+    return { t: 'slider', id: act(o.onInput), min: o.min, max: o.max, step: o.step, value: o.value };
   }
-  if (it.grid) { const d = document.createElement('div'); d.className = 'm-grid'; d.append(...it.grid.map(menuItem)); return d; }
-  const b = document.createElement('button');
-  b.className = 'm-item';
-  b.setAttribute('role', 'menuitem');
-  b.classList.toggle('on', !!it.on);
-  b.classList.toggle('off', !!it.off);
-  b.textContent = it.label;
-  if (it.hint) { const h = document.createElement('span'); h.className = 'm-hint'; h.textContent = it.hint; h.title = it.hint; b.append(h); }
-  if (it.key) { const k = document.createElement('kbd'); k.className = 'm-key'; k.textContent = it.key; b.append(k); }
-  if (it.cls) b.classList.add(it.cls);
-  if (it.tip) b.title = it.tip;
-  b.addEventListener('click', (e) => { e.stopPropagation(); if (!it.keep) closeMenu(); it.action(); });
-  return b;
+  if (it.grid) return { t: 'grid', items: it.grid.map(menuData) };
+  return {
+    t: 'item', id: act(it.action), sid: it.id || null, label: it.label, on: !!it.on, off: !!it.off,
+    hint: it.hint || '', key: it.key || '', tip: it.tip || '', keep: !!it.keep,
+  };
 }
-// With `at` ({ x, y }), the menu opens at that point instead (right-click on the picture).
-function openMenu(anchor, items, at) {
-  ctxMenu.classList.remove('compact');
-  ctxMenu.replaceChildren(...items.map(menuItem));
+function openMenu(anchor, items, opts = {}) {
+  if (!window.driftwave?.showMenu) return;
+  menuActs = new Map();
+  const data = items.map(menuData);
   const r = anchor.getBoundingClientRect();
-  ctxMenu.style.left = '0px';
-  ctxMenu.style.top = '0px';
-  const w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
-  const left = Math.max(8, Math.min(window.innerWidth - w - 8, at ? at.x : r.left + r.width / 2 - w / 2));
-  const top = at ? Math.max(8, Math.min(window.innerHeight - h - 8, at.y)) : Math.max(8, r.top - h - 8);
-  ctxMenu.style.left = `${left}px`;
-  ctxMenu.style.top = `${top}px`;
-  ctxMenu.classList.add('show');
-  ctxMenu.querySelector('.m-item.on, .m-item')?.focus({ preventScroll: false });
+  menuIsOpen = true;
+  window.driftwave.showMenu({
+    gen: ++menuGen, items: data, compact: !!opts.compact, at: opts.at || null,
+    anchor: { x: r.left, y: r.top, w: r.width, h: r.height },
+  });
 }
-function closeMenu() { ctxMenu.classList.remove('show'); }
-const menuOpen = () => ctxMenu.classList.contains('show');
-document.addEventListener('click', (e) => { if (menuOpen() && !ctxMenu.contains(e.target)) closeMenu(); });
-document.addEventListener('contextmenu', (e) => { if (menuOpen() && !ctxMenu.contains(e.target)) closeMenu(); }, true);
+function closeMenu() {
+  if (!menuIsOpen) return;
+  menuIsOpen = false;
+  window.driftwave.hideMenu();
+}
+const menuOpen = () => menuIsOpen;
+/** Change a value or label in the open menu (zoom, speed, the visual's name…). */
+function menuSet(id, text) { if (menuIsOpen) window.driftwave.setMenuText(id, text); }
+window.driftwave?.onMenuPick?.((id, value) => { const fn = menuActs.get(id); if (fn) fn(value); });
+window.driftwave?.onMenuClosed?.((gen) => { if (gen === menuGen) menuIsOpen = false; });
+// A click or right-click anywhere in the player, Esc, or leaving the window closes it.
+document.addEventListener('click', () => { if (menuOpen()) closeMenu(); });
+document.addEventListener('contextmenu', () => { if (menuOpen()) closeMenu(); }, true);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuOpen()) { e.stopPropagation(); closeMenu(); } }, true);
 window.addEventListener('resize', closeMenu);
 window.addEventListener('blur', closeMenu);
@@ -205,8 +190,7 @@ function applyView() {
   st.setProperty('--vpanx', `${view.x}px`);
   st.setProperty('--vpany', `${view.y}px`);
   document.body.classList.toggle('zoomed', view.scale > 1.001);
-  const v = $('mZoomVal');
-  if (v) v.textContent = `${view.scale.toFixed(1).replace(/\.0$/, '')}×`;
+  menuSet('mZoomVal', `${view.scale.toFixed(1).replace(/\.0$/, '')}×`);
 }
 function setScale(s, at) {
   const r = $('stage').getBoundingClientRect();
@@ -245,7 +229,7 @@ function openVideoMenu(e) {
     { slider: { min: 1, max: 4, step: 0.1, value: view.scale, onInput: (v) => setScale(v) } },
     { title: 'Speed', value: { id: 'mSpeedVal', text: fmtSpeed(speed) } },
     { slider: { min: 0, max: SPEEDS.length - 1, step: 1, value: SPEEDS.indexOf(speed), onInput: (i) => {
-      setSpeed(SPEEDS[i]); $('mSpeedVal').textContent = fmtSpeed(SPEEDS[i]);
+      setSpeed(SPEEDS[i]); menuSet('mSpeedVal', fmtSpeed(SPEEDS[i]));
     } } },
   ];
   if (langSel.options.length > 1) {
@@ -260,8 +244,7 @@ function openVideoMenu(e) {
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
     { label: 'Mini player', key: 'P', action: toggleMini },
     'sep', ...addMenuItems());
-  openMenu($('stage'), items, { x: e.clientX, y: e.clientY });
-  ctxMenu.classList.add('compact');
+  openMenu($('stage'), items, { at: { x: e.clientX, y: e.clientY }, compact: true });
 }
 // Anywhere else on the picture (like the empty screen before anything plays).
 $('stage').addEventListener('contextmenu', (e) => {
@@ -271,8 +254,7 @@ $('stage').addEventListener('contextmenu', (e) => {
     ...addMenuItems(),
     'sep',
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
-  ], { x: e.clientX, y: e.clientY });
-  ctxMenu.classList.add('compact');
+  ], { at: { x: e.clientX, y: e.clientY }, compact: true });
 });
 // Scroll over the picture for volume, like VLC; Ctrl+scroll over a video zooms
 // toward the mouse.
