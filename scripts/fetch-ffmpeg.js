@@ -77,7 +77,7 @@ function find(dir, name) {
     hash ? `FFmpeg source for this exact version: https://github.com/FFmpeg/FFmpeg/tree/${hash}` : 'FFmpeg source: https://github.com/FFmpeg/FFmpeg',
     hash ? `Source archive: https://github.com/FFmpeg/FFmpeg/archive/${hash}.tar.gz` : '',
     'A copy of the FFmpeg source is also attached to each Driftwave release on GitHub:',
-    'https://github.com/blurp64/driftwave-media-player/releases',
+    'https://github.com/LuxDelux64/driftwave-media-player/releases',
     '',
   ].join('\n'));
   if (hash) fs.writeFileSync(path.join(OUT, 'COMMIT'), hash);

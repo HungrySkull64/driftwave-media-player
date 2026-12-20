@@ -9,7 +9,7 @@ const { run, ytDlpPath } = require('./tools');
 const { newer } = require('./util');
 
 // ---------------------------------------------------------------- Updates
-const REPO = 'blurp64/driftwave-media-player';
+const REPO = 'LuxDelux64/driftwave-media-player';
 let latestRelease = null;
 /** Ask GitHub for the newest published release of Driftwave. */
 async function checkAppUpdate() {
