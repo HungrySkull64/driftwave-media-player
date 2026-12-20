@@ -1697,7 +1697,7 @@ const driftwaveVis = {
     const hx = cx / 2, hy2 = cy / 2, z = 1.02 + a.nb * 0.025 + a.pulse * 0.05 + hy * 0.03;
     bc.save();
     bc.translate(hx, hy2); bc.rotate(this.swirl * (0.006 + a.nm * 0.012)); bc.scale(z, z);
-    bc.globalAlpha = 0.86;
+    bc.globalAlpha = 0.8;
     bc.drawImage(this.btmp, -hx, -hy2);
     bc.restore();
     bc.globalAlpha = 1;
@@ -1711,14 +1711,16 @@ const driftwaveVis = {
       const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
       return [px, py, dx, dy, i / E];
     });
+    const sharp = [];
     edge.forEach(([px, py, dx, dy, f], i) => {
       const mir = 1 - Math.abs(((i / E + 0.3) % 1) * 2 - 1);
       const v = band(a.freq, Math.floor(mir * 30), 30, 0.65);
       if (v < 0.12) return;
       const L = m * (0.01 + v * v * 0.12) * (1 + a.pulse * 0.6) * (1 + hy * 0.9);
-      bc.strokeStyle = pal.css(f * 0.6, 0.18 + v * 0.42, 0.2);
+      bc.strokeStyle = pal.css(f * 0.6, 0.1 + v * 0.22, 0.2);
       bc.lineWidth = Math.max(1, m * 0.002 * (1 + v));
       bc.beginPath(); bc.moveTo(px / 2, py / 2); bc.lineTo((px + dx * L) / 2, (py + dy * L) / 2); bc.stroke();
+      sharp.push([px, py, px + dx * L, py + dy * L, f, v]);
     });
     // sparks thrown off on each kick
     if (a.kick) {
@@ -1738,9 +1740,10 @@ const driftwaveVis = {
       const x0 = sp.x, y0 = sp.y;
       sp.x += sp.vx * a.dt; sp.y += sp.vy * a.dt;
       sp.vx *= Math.exp(-a.dt * 1.5); sp.vy *= Math.exp(-a.dt * 1.5);
-      bc.strokeStyle = pal.css(sp.f, sp.life * 0.9, 0.45);
+      bc.strokeStyle = pal.css(sp.f, sp.life * 0.4, 0.45);
       bc.lineWidth = Math.max(1, m * 0.0025 * sp.life);
       bc.beginPath(); bc.moveTo(x0 / 2, y0 / 2); bc.lineTo(sp.x / 2, sp.y / 2); bc.stroke();
+      sharp.push([x0, y0, sp.x, sp.y, sp.f, -sp.life]);
     }
     this.sparks = this.sparks.filter((sp) => sp.life > 0);
     bc.globalCompositeOperation = 'source-over';
@@ -1760,12 +1763,25 @@ const driftwaveVis = {
     ec.globalCompositeOperation = 'source-over';
     ec.globalAlpha = 0.3; ec.drawImage(this.lay, 0, 0, bw, bh); ec.globalAlpha = 1;
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = 0.55; g.drawImage(this.echo, 0, 0, W, H); g.globalAlpha = 1;
+    g.globalAlpha = 0.3; g.drawImage(this.echo, 0, 0, W, H); g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     g.globalCompositeOperation = 'lighter';
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(this.burst, 0, 0, W, H);
+    // the rays of sound and the sparks themselves, drawn sharp at full size
+    // (the soft layer underneath only carries their drifting trails)
+    g.lineCap = 'round';
+    for (const [x0, y0, x1, y1, f, v] of sharp) {
+      if (v >= 0) {
+        g.strokeStyle = pal.css(f * 0.6, 0.35 + v * 0.55, 0.3);
+        g.lineWidth = Math.max(1, m * 0.0018 * (1 + v));
+      } else {
+        g.strokeStyle = pal.css(f, -v * 0.95, 0.55);
+        g.lineWidth = Math.max(1, m * 0.002 * -v);
+      }
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
     // D-shaped shockwaves rolling outward from the edge
     g.lineJoin = 'round';
     for (const wv of this.waves) {
@@ -1773,8 +1789,8 @@ const driftwaveVis = {
       if (wv.life <= 0) continue;
       wv.r += a.dt * (0.9 + wv.life * 1.4);
       g.setTransform(ta * wv.r, tb * wv.r, tc * wv.r, td * wv.r, cx, cy);
-      g.strokeStyle = pal.css(wv.f, wv.life * 0.22, 0.1);
-      g.lineWidth = 30 / wv.r + 20 * wv.life;
+      g.strokeStyle = pal.css(wv.f, wv.life * 0.1, 0.1);
+      g.lineWidth = 12 / wv.r + 6 * wv.life;
       g.stroke(DW_PATH);
       g.strokeStyle = pal.css(wv.f, wv.life * 0.7, 0.5);
       g.lineWidth = Math.max(1.5, 5 * wv.life) / wv.r;
@@ -1786,9 +1802,9 @@ const driftwaveVis = {
     const c1 = this.b1.getContext('2d'), c2 = this.b2.getContext('2d');
     c1.globalCompositeOperation = 'copy'; c1.drawImage(this.lay, 0, 0, this.b1.width, this.b1.height);
     c2.globalCompositeOperation = 'copy'; c2.drawImage(this.b1, 0, 0, this.b2.width, this.b2.height);
-    g.globalAlpha = 0.35 + a.level * 0.2 + a.pulse * 0.3;
+    g.globalAlpha = 0.14 + a.level * 0.08 + a.pulse * 0.14;
     g.drawImage(this.b2, 0, 0, W, H);
-    g.globalAlpha = 0.2 + a.pulse * 0.15;
+    g.globalAlpha = 0.12 + a.pulse * 0.1;
     g.drawImage(this.b1, 0, 0, W, H);
     g.globalAlpha = 1;
     // when it's going hard, the D splits into colour ghosts on every kick
