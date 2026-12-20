@@ -87,7 +87,9 @@ async function download() {
   const bin = fs.readFileSync(exe).toString('latin1');
   const ver = (/N-\d+-g[0-9a-f]{7,40}(?:-\d{8})?/.exec(bin) || [])[0] || '';
   const hash = (/-g([0-9a-f]{7,40})/.exec(ver) || [])[1] || '';
-  const release = hash ? '' : ((/ffmpeg version (?:n)?(\d+\.\d+(?:\.\d+)?)/.exec(bin) || [])[1] || '');
+  // Mac downloads land on a versioned path such as .../1795207104_9.1/ffmpeg.zip.
+  const release = hash ? '' : ((/ffmpeg version (?:n)?(\d+\.\d+(?:\.\d+)?)/.exec(bin) || [])[1]
+    || (/\/\d+_(\d+\.\d+(?:\.\d+)?)\//.exec(url) || [])[1] || '');
   if (!lic) {
     // Mac builds come without a licence file: use FFmpeg's own GPLv3 text.
     const ref = release ? `n${release}` : 'master';

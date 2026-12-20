@@ -4,6 +4,15 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Attach the builds to this existing release (e.g. v1.0.6); leave empty to only build'
+        required: false
+        default: ''
+      platform:
+        description: 'Which builds to attach: all, windows, linux or mac'
+        required: false
+        default: 'all'
 
 permissions:
   contents: write
@@ -53,14 +62,14 @@ jobs:
 
       # FFmpeg is GPL: put its exact source next to the builds we publish.
       - name: Fetch FFmpeg source
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || (inputs.tag != '' && (inputs.platform == 'all' || inputs.platform == matrix.name))
         shell: bash
         run: |
           if [ -f build/ffmpeg/COMMIT ]; then
             short=$(cat build/ffmpeg/COMMIT)
             ref=$(curl -fsSL "https://api.github.com/repos/FFmpeg/FFmpeg/commits/$short" -H "Authorization: Bearer ${{ github.token }}" | python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])" || echo "$short")
             curl -fsSL -o "dist/installer/FFmpeg-source-$ref.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/$ref.tar.gz"
-          else
+          elif [ -f build/ffmpeg/TAG ]; then
             tag=$(cat build/ffmpeg/TAG)
             curl -fsSL -o "dist/installer/FFmpeg-source-$tag.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/$tag.tar.gz"
           fi
@@ -73,9 +82,10 @@ jobs:
           path: ${{ matrix.files }}
 
       - name: Publish to the GitHub release
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || (inputs.tag != '' && (inputs.platform == 'all' || inputs.platform == matrix.name))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.event.release.tag_name }}
           files: |
             ${{ matrix.files }}
             dist/installer/FFmpeg-source-*.tar.gz
