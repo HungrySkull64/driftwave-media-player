@@ -96,6 +96,8 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
 #ctxMenu .m-chip { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 7px; color: var(--muted); background: #1a1a28; white-space: nowrap; }
 #ctxMenu .m-chip:hover { color: var(--text); }
 #ctxMenu .m-chip.on { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
+#ctxMenu .m-actions .m-chip.on { color: var(--muted); background: #1a1a28; }
+#ctxMenu .m-actions .m-chip:active { color: #0b0b12; background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 #ctxMenu .m-slider { display: block; width: calc(100% - 20px); margin: 4px 10px 10px; }
 #ctxMenu.compact .m-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; }
 #ctxMenu .m-key { font: 11px inherit; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }

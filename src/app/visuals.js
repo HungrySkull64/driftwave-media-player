@@ -113,6 +113,45 @@ els.visBtn.addEventListener('contextmenu', (e) => {
   ]);
 });
 
+// Right-click the visuals: step through them, jump to one, keep this one in the
+// rotation or not, auto-switch, plus snapshot, fullscreen and mini.
+function openVisMenu(e) {
+  e.preventDefault();
+  if (isVideo || miniOn) return;
+  const name = () => VIS[visIndex].name;
+  const refresh = () => {
+    $('mVisName').textContent = name();
+    const keep = ctxMenu.querySelector('.m-keep');
+    if (keep) keep.firstChild.textContent = visOff.has(name()) ? 'Add to rotation' : 'Leave out of rotation';
+  };
+  openMenu(els.canvas, [
+    { title: 'Visuals', value: { id: 'mVisName', text: name() } },
+    { chips: [
+      { label: '‹ Previous', action: () => { prevVis(); refresh(); } },
+      { label: 'Random', action: () => { randomVis(); refresh(); } },
+      { label: 'Next ›', action: () => { nextVis(); refresh(); } },
+    ] },
+    { title: 'Auto-switch' },
+    { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },
+    'sep',
+    { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => els.visBtn.dispatchEvent(new MouseEvent('contextmenu')), 0) },
+    { label: visOff.has(name()) ? 'Add to rotation' : 'Leave out of rotation', cls: 'm-keep', keep: true, action: () => {
+      const n = name();
+      if (visOff.has(n)) visOff.delete(n); else visOff.add(n);
+      localStorage.setItem('visOff', JSON.stringify([...visOff]));
+      renderChips();
+      refresh();
+    } },
+    { label: 'Snapshot', key: 'S', action: takeSnapshot },
+    { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
+    { label: 'Mini player', key: 'P', action: toggleMini },
+  ], { x: e.clientX, y: e.clientY });
+  ctxMenu.classList.add('compact');
+  // The chips here are actions, not a choice that stays lit.
+  ctxMenu.querySelector('.m-chips').classList.add('m-actions');
+}
+els.canvas.addEventListener('contextmenu', openVisMenu);
+
 // Click the visuals to pause/play (like a video, if Click to pause is on) and
 // double-click for fullscreen. Modes switch with V / Shift+V or the ✦ button.
 els.canvas.addEventListener('click', () => { if (current !== -1) videoClick(); });

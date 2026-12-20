@@ -81,7 +81,8 @@ function menuItem(it) {
   b.textContent = it.label;
   if (it.hint) { const h = document.createElement('span'); h.className = 'm-hint'; h.textContent = it.hint; h.title = it.hint; b.append(h); }
   if (it.key) { const k = document.createElement('kbd'); k.className = 'm-key'; k.textContent = it.key; b.append(k); }
-  b.addEventListener('click', (e) => { e.stopPropagation(); closeMenu(); it.action(); });
+  if (it.cls) b.classList.add(it.cls);
+  b.addEventListener('click', (e) => { e.stopPropagation(); if (!it.keep) closeMenu(); it.action(); });
   return b;
 }
 // With `at` ({ x, y }), the menu opens at that point instead (right-click on the picture).

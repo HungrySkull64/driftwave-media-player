@@ -11,7 +11,8 @@ async function loadTags(t) {
   t.tags = tags;
   if (tags.title) t.name = tags.artist ? `${tags.title}` : tags.title;
   renderQueue();
-  if (tracks[current] === t) { updateNowPlaying(); updateMediaSession(); showNowCard(); }
+  // Tags came in: refresh the card if it's showing (it only pops up once per song).
+  if (tracks[current] === t) { updateNowPlaying(); updateMediaSession(); if (els.nowCard.classList.contains('show')) showNowCard(); }
 }
 
 // ---------- Queue ----------
@@ -324,9 +325,9 @@ function updatePlayButton() {
 
 // ---------- Now playing card ----------
 let cardTimer = null;
+// It pops up once when a song starts (also in fullscreen), and again with I.
 function showNowCard(ms = 2500) {
-  // Only in the normal window: in mini and fullscreen it would sit on the picture.
-  if (current === -1 || document.body.classList.contains('mini') || document.body.classList.contains('fullscreen')) return;
+  if (current === -1 || document.body.classList.contains('mini')) return;
   const t = tracks[current];
   els.nowTitle.textContent = t.name;
   els.nowArtist.textContent = t.tags?.artist || '';
@@ -337,7 +338,6 @@ function showNowCard(ms = 2500) {
   clearTimeout(cardTimer);
   cardTimer = setTimeout(() => els.nowCard.classList.remove('show'), ms);
 }
-els.stage.addEventListener('mousemove', () => { if (!isVideo) showNowCard(); });
 
 // ---------- Deck events (only the active deck drives the UI) ----------
 const isActive = (e) => e.target === audio;
