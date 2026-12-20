@@ -1,3 +1,18 @@
+; Windows allows one Driftwave setup at a time. If another one is still running
+; (often hidden, e.g. a stuck update), electron-builder's setup would just close
+; without a word. Say what is going on instead. Skipped for the elevated copy
+; the wizard starts itself, which is expected to find the first one running.
+!macro preInit
+  ${IfNot} ${UAC_IsInnerInstance}
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "${APP_GUID}") p .r0'
+    ${If} $0 != 0
+      System::Call 'kernel32::CloseHandle(p r0)'
+      IfSilent +2
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Another Driftwave setup is already running, maybe hidden in the background (for example an update that got stuck).$\r$\n$\r$\nFinish or close it first: open Task Manager and end any Driftwave setup task, or restart your PC. Then run this setup again."
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Registers Driftwave with Windows' "Default apps" (Settings > Apps > Default apps),
 ; so people can pick it as their player there. Windows never lets an app make
 ; itself the default; the app only opens that page. The ProgIDs match the
