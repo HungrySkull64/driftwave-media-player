@@ -56,21 +56,40 @@ function wheelSteps(e) {
   return -n; // scrolling up = forward / louder
 }
 els.seek.addEventListener('wheel', (e) => { e.preventDefault(); const s = wheelSteps(e); if (s) seekBy(5 * s); }, { passive: false });
-els.volume.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const s = wheelSteps(e); if (s) setVolume(volume + 0.05 * s, true); }, { passive: false });
+els.volume.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); const s = wheelSteps(e); if (s) stepVolume(s); }, { passive: false });
 
 // Volume lives on the master output, so crossfades and volume don't fight.
 // Volume goes up to 200% (a boost, with a limiter so it doesn't crackle).
 // `osd` shows the big volume display on the right (scroll and arrow keys).
-let osdTimer = null;
+// The slider shows 0-100% in purple; above that it starts again from the left
+// in teal for the boost (100-200%). While you drag, it stays on the same lap.
+let osdTimer = null, volLap = 'normal', volDragging = false;
 function setVolume(v, osd = false) {
   volume = Math.round(Math.max(0, Math.min(2, v)) * 100) / 100;
   if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
-  els.volume.value = volume;
+  if (!volDragging) volLap = volume > 1 ? 'boost' : 'normal';
+  els.volume.classList.toggle('boost', volLap === 'boost');
+  els.volume.value = volLap === 'boost' ? volume - 1 : volume;
   setFill(els.volume);
-  els.volume.title = `Volume ${Math.round(volume * 100)}%`;
+  const pct = Math.round(volume * 100);
+  els.volume.title = volume > 1 ? `Volume ${pct}% (boost: above 100% can distort)` : `Volume ${pct}%`;
   els.mute.textContent = volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊';
   localStorage.setItem('volume', volume);
   if (!osd) return;
+  // Mini player with just the bar: the time readout shows the volume for a moment.
+  const b = document.body.classList;
+  if (b.contains('mini') && !b.contains('mini-pic')) {
+    miniVolUntil = Date.now() + 1200;
+    const mt = $('miniTime');
+    mt.textContent = `Volume ${pct}%`;
+    mt.classList.toggle('boost', volume > 1);
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(() => {
+      mt.classList.remove('boost');
+      if (current !== -1) mt.textContent = `${fmt(audio.currentTime)} / ${durText()}`;
+    }, 1250);
+    return;
+  }
   const el = $('volOsd');
   el.querySelector('.vol-fill').style.height = `${(volume / 2) * 100}%`;
   el.querySelector('.vol-num').textContent = `${Math.round(volume * 100)}%`;
@@ -79,7 +98,16 @@ function setVolume(v, osd = false) {
   clearTimeout(osdTimer);
   osdTimer = setTimeout(() => el.classList.remove('show'), 1100);
 }
-els.volume.addEventListener('input', () => setVolume(+els.volume.value));
+// Up and down go in 5% steps that land on round numbers: 28% -> 30% -> 35%.
+function stepVolume(steps) {
+  let pct = Math.round(volume * 100);
+  for (let i = 0; i < Math.abs(steps); i++) pct = steps > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5;
+  setVolume(pct / 100, true);
+}
+els.volume.addEventListener('pointerdown', () => { volDragging = true; });
+els.volume.addEventListener('input', () => setVolume((volLap === 'boost' ? 1 : 0) + +els.volume.value, true));
+els.volume.addEventListener('change', () => { volDragging = false; setVolume(volume); });
+window.addEventListener('pointerup', () => { if (volDragging) { volDragging = false; setVolume(volume); } });
 els.mute.addEventListener('click', toggleMute);
 function toggleMute() {
   if (volume > 0) { lastVolume = volume; setVolume(0); }
@@ -315,8 +343,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft' && e.ctrlKey) { e.preventDefault(); prev(); }
   else if (k === 'ArrowRight') { e.preventDefault(); seekBy(5); }
   else if (k === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
-  else if (k === 'ArrowUp') { e.preventDefault(); setVolume(volume + 0.05, true); }
-  else if (k === 'ArrowDown') { e.preventDefault(); setVolume(volume - 0.05, true); }
+  else if (k === 'ArrowUp') { e.preventDefault(); stepVolume(1); }
+  else if (k === 'ArrowDown') { e.preventDefault(); stepVolume(-1); }
   else if (k === '>' || k === '<') stepSpeed(k === '>' ? 1 : -1);
   else if (k.toLowerCase() === 'm') toggleMute();
   else if (k.toLowerCase() === 'q') toggleQueue();

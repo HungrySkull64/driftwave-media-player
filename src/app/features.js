@@ -255,7 +255,7 @@ $('stage').addEventListener('wheel', (e) => {
     return;
   }
   const s = wheelSteps(e);
-  if (s) setVolume(volume + 0.05 * s, true);
+  if (s) stepVolume(s);
 }, { passive: false });
 for (const el of [...document.querySelectorAll('.deck'), companion]) el.addEventListener('contextmenu', openVideoMenu);
 
@@ -307,6 +307,7 @@ const miniVisBtn = $('miniVisBtn'), miniVidBtn = $('miniVidBtn');
 function syncMiniPicBtn() {
   const shown = isVideo ? miniVideo : miniVis;
   miniVidBtn.classList.toggle('flip', !shown);
+  document.body.classList.toggle('mini-pic', shown);
   miniVidBtn.title = shown ? `Hide the ${isVideo ? 'video' : 'visualizer'} (just the bar)` : `Show the ${isVideo ? 'video' : 'visualizer'}`;
 }
 function showMiniVis(on) {
@@ -378,7 +379,7 @@ els.bar.addEventListener('wheel', (e) => {
   if (e.target === els.seek || e.target === els.volume) return;
   e.preventDefault();
   const s = wheelSteps(e);
-  if (s) setVolume(volume + 0.05 * s, true);
+  if (s) stepVolume(s);
 }, { passive: false });
 
 

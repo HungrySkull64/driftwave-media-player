@@ -41,7 +41,7 @@ The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher
 | ← / → | Back / forward 5 seconds |
 | Ctrl+← / Ctrl+→ | Previous / next song |
 | < / > | Slower / faster (0.25× to 2×, also in ⚙) |
-| ↑ / ↓ | Volume (up to 200%; scrolling over the picture works too) |
+| ↑ / ↓ | Volume in 5% steps, up to 200% (scrolling over the picture works too) |
 | M | Mute |
 | I | Show now playing info |
 | Q | Show / hide Up next |
@@ -69,7 +69,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 - **EQ:** Flat, Bass, Vocal, Treble or Punch, or **Custom ›**, which turns the panel into ten big sliders (±12 dB) of your own; ← goes back.
 - **Level volume:** evens out loud and quiet songs and videos (on by default).
 - **Sleep:** fade out and stop after this song, or after 15 minutes, 30 minutes or an hour.
-- **Timebar and volume:** scroll over the timebar to skip 5 seconds; scroll over the picture or the bar to change the volume, up to 200%.
+- **Timebar and volume:** scroll over the timebar to skip 5 seconds; scroll over the picture or the bar to change the volume. The volume slider fills purple up to 100%, then starts again in teal for the boost up to 200%.
 - **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
 - **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.

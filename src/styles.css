@@ -100,7 +100,14 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
 #volOsd .vol-mark { position: absolute; left: -2px; right: -2px; bottom: 50%; height: 2px; background: rgba(232, 232, 242, .35); }
 #volOsd .vol-num { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); min-width: 38px; text-align: center; }
 #volOsd.boost .vol-num { color: var(--accent2); }
+/* Mini player: the volume display sits on the right of the picture (with just
+   the bar, the time readout shows the volume instead). */
 body.mini #volOsd { display: none; }
+body.mini.mini-pic #volOsd { display: flex; right: 12px; top: calc((100vh - 112px) / 2); padding: 8px 7px 7px; gap: 6px; }
+body.mini.mini-pic #volOsd .vol-track { height: min(120px, calc(100vh - 112px - 70px)); }
+body.mini #miniTime.boost { color: var(--accent2); }
+/* Volume above 100%: the bar starts again from the left in teal. */
+#volume.boost { background: linear-gradient(to right, var(--accent2) var(--fill, 0%), var(--accent) var(--fill, 0%)); }
 /* Compact menu (right-click on a video): chips, sliders, keys on the right. */
 #ctxMenu.compact { width: 236px; min-width: 0; }
 #ctxMenu .m-title .m-val { float: right; color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
@@ -397,7 +404,6 @@ body.mini:not(.video-mode):not(.mini-vis) .text, body.mini.video-mode.mini-novid
 body.mini.video-mode #bar, body.mini.mini-vis #bar { border-top: 1px solid var(--line); }
 /* ✦ beside repeat: the mini player grows a visualizer above the bar (not for videos). */
 body.mini.video-mode #miniVisBtn { opacity: .3; pointer-events: none; }
-body.mini:not(.video-mode).mini-vis #miniVisBtn { color: var(--accent2); }
 body.mini #thumb, body.mini #miniViz, body.mini .text, body.mini .controls, body.mini #right { position: relative; z-index: 1; }
 body.mini #miniGlow { display: block; position: absolute; inset: -20%; width: 140%; height: 140%; z-index: 0;
   filter: blur(26px) saturate(1.4); opacity: .75; pointer-events: none; }
@@ -425,7 +431,6 @@ body.mini .icon.big { width: 38px; height: 38px; margin: 0 4px; font-size: 14px;
 body.mini .icon.big:hover { filter: brightness(1.1); background: linear-gradient(135deg, var(--accent), var(--accent2)); }
 body.mini #right { grid-area: vol; gap: 2px; }
 body.mini #right > :not(#mute):not(#volume):not(.mini-only) { display: none; }
-#miniVidBtn.flip { color: var(--accent2); }
 #miniVidBtn.flip svg path { transform: rotate(180deg); transform-origin: 12px 12.75px; }
 body.mini #volume { width: 56px; }
 /* The timebar is a glowing line along the bottom edge; it thickens on hover. */
