@@ -29,12 +29,6 @@
     "appId": "io.github.blurp64.driftwave",
     "copyright": "Copyright (c) 2026 HungrySkull Media",
     "productName": "Driftwave Media Player",
-    "extraFiles": [
-      {
-        "from": "LICENSE",
-        "to": "Driftwave-LICENSE.txt"
-      }
-    ],
     "extraResources": [
       {
         "from": "build/ffmpeg",
@@ -54,6 +48,12 @@
             "x64"
           ]
         }
+      ],
+      "extraFiles": [
+        {
+          "from": "LICENSE",
+          "to": "Driftwave-LICENSE.txt"
+        }
       ]
     },
     "mac": {
@@ -72,7 +72,6 @@
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "artifactName": "Driftwave-Media-Player-${version}-mac-${arch}.${ext}",
-      "extraFiles": [],
       "extraResources": [
         {
           "from": "build/ffmpeg",
@@ -132,7 +131,13 @@
       ],
       "executableName": "driftwave",
       "artifactName": "Driftwave-Media-Player-${version}-linux-${arch}.${ext}",
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "extraFiles": [
+        {
+          "from": "LICENSE",
+          "to": "Driftwave-LICENSE.txt"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
