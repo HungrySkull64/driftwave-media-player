@@ -37,7 +37,6 @@ let current = -1;
 let seeking = false;
 let volume = 0.8;
 let lastVolume = 0.8;
-let miniVolUntil = 0;                       // mini player: the time readout shows the volume until then
 let isVideo = false;
 let crossfade = Math.max(0, +(localStorage.getItem('crossfade') ?? 0)) || 0;
 

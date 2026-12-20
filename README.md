@@ -16,10 +16,10 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Gapless playback and crossfade**, a 10-band **EQ** (presets or your own) and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
-- **Right-click the visuals** to step through them, jump to one, set auto-switch or leave one out of the rotation.
+- **Right-click the visuals** to step through them, jump to one, set auto-switch or skip one. Every right-click menu also has **Add**: files, a folder or a link.
 - **Right-click a video** for a compact menu: Fit / Fill / Stretch, zoom up to 4× (then drag the picture to look around, or Ctrl+scroll over it), speed, audio language, subtitles, snapshot and fullscreen.
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
-- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
+- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. The time sits on the right and lights up while you move through the song; the volume shows right above its slider. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
 Grab the latest version from [Releases](https://github.com/LuxDelux64/driftwave-media-player/releases):
@@ -79,7 +79,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. **Playlist links** (YouTube playlists, SoundCloud sets, Bandcamp albums) add every track to Up next; each one is looked up when its turn comes. Sites with copy protection (Spotify, Netflix…) can't work. 
 
-While a link is playing, a **⬇** button lets you save it (video, or audio only as M4A or MP3) to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
+After you paste a link, choose **Stream** (or press Enter) or **Download** (video, or audio as MP3 or M4A). While a link is playing, a **⬇** button in the bar saves it too. Saved files go to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
 Twenty modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula and Liquid, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.

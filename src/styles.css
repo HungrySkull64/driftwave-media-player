@@ -100,12 +100,18 @@ body.morph #app { opacity: 0; transition-duration: .07s; }
 #volOsd .vol-mark { position: absolute; left: -2px; right: -2px; bottom: 50%; height: 2px; background: rgba(232, 232, 242, .35); }
 #volOsd .vol-num { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text); min-width: 38px; text-align: center; }
 #volOsd.boost .vol-num { color: var(--accent2); }
-/* Mini player: the volume display sits on the right of the picture (with just
-   the bar, the time readout shows the volume instead). */
+/* Mini player: a small readout pops up right above the volume slider instead. */
 body.mini #volOsd { display: none; }
-body.mini.mini-pic #volOsd { display: flex; right: 12px; top: calc((100vh - 112px) / 2); padding: 8px 7px 7px; gap: 6px; }
-body.mini.mini-pic #volOsd .vol-track { height: min(120px, calc(100vh - 112px - 70px)); }
-body.mini #miniTime.boost { color: var(--accent2); }
+#volTip { position: fixed; left: 0; top: 0; z-index: 26; display: none; padding: 3px 8px; border-radius: 8px;
+  font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap;
+  background: rgba(19, 19, 29, .94); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+  opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; pointer-events: none; }
+body.mini #volTip { display: block; }
+#volTip.show { opacity: 1; transform: none; }
+#volTip.boost { color: var(--accent2); border-color: rgba(62, 230, 200, .45); }
+/* The time lights up in teal while you move through the song. */
+#cur, #miniTime { transition: color .15s, text-shadow .15s; }
+#cur.lit, #miniTime.lit, body.mini #bar:has(.seek:hover) #miniTime { color: var(--accent2); text-shadow: 0 0 8px rgba(62, 230, 200, .5); }
 /* Volume above 100%: the bar starts again from the left in teal. */
 #volume.boost { background: linear-gradient(to right, var(--accent2) var(--fill, 0%), var(--accent) var(--fill, 0%)); }
 /* Compact menu (right-click on a video): chips, sliders, keys on the right. */
@@ -234,6 +240,25 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 .url-close:hover { color: var(--text); background: #1f1f30; }
 #urlStatus { font-size: 12px; color: var(--muted); padding: 6px 4px 0; min-height: 0; }
 #urlStatus:empty { display: none; }
+/* After a link is pasted: Stream (Enter) or Download (video, or audio as MP3 / M4A). */
+.url-actions { display: flex; gap: 8px; margin-top: 8px; }
+.url-act { padding: 7px 14px; border-radius: 8px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+.url-act:hover, .url-act.on { border-color: var(--accent); }
+.url-act.on { color: var(--accent2); }
+.url-act.primary { color: #0b0b12; font-weight: 600; border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 4px 14px rgba(139, 124, 255, .3); }
+.url-act.primary:hover { filter: brightness(1.1); }
+.url-dl { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.url-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.url-opt { padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+.url-opt:hover:not(:disabled), .url-opt[aria-expanded="true"] { border-color: var(--accent); }
+.url-opt:disabled { opacity: .5; cursor: default; }
+.url-opt .sub { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.url-opt .caret { color: var(--muted); display: inline-block; transition: transform .15s; }
+.url-opt[aria-expanded="true"] .caret { transform: rotate(180deg); }
+.url-dir { font-size: 11px; color: var(--muted); padding: 2px 2px 0; }
+.url-dir .link, .url-dir a { font-size: 11px; color: var(--muted); text-decoration: underline; }
+.url-dir .link:hover, .url-dir a:hover { color: var(--text); }
 #urlStatus.error { color: #ff6b8a; }
 
 /* Now playing card: fades in on track change and when you move the mouse */
@@ -326,7 +351,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #dlStatus { font-size: 12px; color: var(--text); }
 #dlStatus:empty { display: none; }
 #dlStatus.error { color: #ff6b8a; }
-#dlStatus .link { color: var(--accent2); }
+#dlStatus .link, #urlStatus .link { color: var(--accent2); }
 
 #langSel { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 12px; padding: 4px 8px; max-width: 220px; outline: none; }
 #langSel:focus { border-color: var(--accent); }
@@ -400,7 +425,8 @@ body.mini #bar { position: relative; overflow: hidden; background: var(--panel);
   grid-template-columns: 78px minmax(0, 1fr) auto; grid-template-rows: auto auto;
   grid-template-areas: "art text text" "art ctrl vol"; gap: 2px 14px; padding: 12px 14px 18px; align-items: center; }
 body.mini .controls, body.mini #right, body.mini .seek { -webkit-app-region: no-drag; }
-body.mini:not(.video-mode):not(.mini-vis) .text, body.mini.video-mode.mini-novid .text { padding-right: 52px; }
+/* Just the bar: the title keeps clear of – ✕; the time sits at the far right below them. */
+body.mini:not(.video-mode):not(.mini-vis) #title, body.mini.video-mode.mini-novid #title { margin-right: 52px; }
 body.mini.video-mode #bar, body.mini.mini-vis #bar { border-top: 1px solid var(--line); }
 /* ✦ beside repeat: the mini player grows a visualizer above the bar (not for videos). */
 body.mini.video-mode #miniVisBtn { opacity: .3; pointer-events: none; }

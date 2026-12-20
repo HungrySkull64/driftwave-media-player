@@ -49,14 +49,18 @@ function menuItem(it) {
     return d;
   }
   // A row of choices that stays open, so you can see the change.
+  // With `actions`, they're buttons that don't stay lit; a chip with `close` closes the menu.
   if (it.chips) {
     const d = document.createElement('div'); d.className = 'm-chips';
+    d.classList.toggle('m-actions', !!it.actions);
     d.append(...it.chips.map((c) => {
       const b = document.createElement('button');
       b.className = 'm-chip'; b.textContent = c.label; b.classList.toggle('on', !!c.on);
+      if (c.tip) b.title = c.tip;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         d.querySelectorAll('.m-chip').forEach((x) => x.classList.toggle('on', x === b));
+        if (c.close) closeMenu();
         c.action();
       });
       return b;
@@ -219,6 +223,18 @@ function setScale(s, at) {
 }
 window.addEventListener('resize', applyView);
 setFit(view.fit);
+// The picture menus end with a quick way to add more: files or a folder join
+// Up next, a link plays right away.
+function addMenuItems() {
+  return [
+    { title: 'Add' },
+    { actions: true, chips: [
+      { label: 'Files…', tip: 'Add files to Up next (Ctrl+O)', close: true, action: () => els.fileInput.click() },
+      { label: 'Folder…', tip: 'Add a folder to Up next (Ctrl+Shift+O)', close: true, action: () => openFolder() },
+      { label: 'Link…', tip: 'Play a link (Ctrl+L)', close: true, action: () => openUrlBox() },
+    ] },
+  ];
+}
 function openVideoMenu(e) {
   if (!isVideo || miniOn) return;
   e.preventDefault();
@@ -242,10 +258,22 @@ function openVideoMenu(e) {
     ...(t?.subsList?.length ? [{ label: t.subIdx !== null && t.subIdx >= 0 ? 'Subtitles off' : 'Subtitles on', key: 'C', action: toggleSubs }] : []),
     { label: 'Snapshot', key: 'S', action: takeSnapshot },
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
-    { label: 'Mini player', key: 'P', action: toggleMini });
+    { label: 'Mini player', key: 'P', action: toggleMini },
+    'sep', ...addMenuItems());
   openMenu($('stage'), items, { x: e.clientX, y: e.clientY });
   ctxMenu.classList.add('compact');
 }
+// Anywhere else on the picture (like the empty screen before anything plays).
+$('stage').addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented || miniOn) return;
+  e.preventDefault();
+  openMenu($('stage'), [
+    ...addMenuItems(),
+    'sep',
+    { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
+  ], { x: e.clientX, y: e.clientY });
+  ctxMenu.classList.add('compact');
+});
 // Scroll over the picture for volume, like VLC; Ctrl+scroll over a video zooms
 // toward the mouse.
 $('stage').addEventListener('wheel', (e) => {

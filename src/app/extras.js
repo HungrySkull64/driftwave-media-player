@@ -46,10 +46,33 @@ window.driftwave?.onUpdateStatus?.((text) => { upd.status.textContent = text; })
 window.driftwave?.ready();
 
 // ---------- Open URL (experimental, Ctrl+L) ----------
+// After you paste a link, two choices show up: Stream (Enter) or Download
+// (video, or audio as MP3 or M4A), which saves it without playing it.
+const urlActions = $('urlActions'), urlDlBtn = $('urlDl'), urlDlOpts = $('urlDlOpts');
+const looksLikeLink = (s) => /^https?:\/\/\S+\.\S+/i.test(s.trim());
+function showUrlActions() {
+  const ok = looksLikeLink(els.urlInput.value);
+  urlActions.classList.toggle('hidden', !ok);
+  if (!ok) showUrlDl(false);
+}
+async function showUrlDl(on) {
+  urlDlOpts.classList.toggle('hidden', !on);
+  urlDlBtn.setAttribute('aria-expanded', String(on));
+  urlDlBtn.classList.toggle('on', on);
+  showUrlAudio(false);
+  if (on) $('urlDir').textContent = `Saves to ${await window.driftwave.downloadDir()}`;
+}
+// "Audio" opens the choice of format: MP3 or M4A.
+function showUrlAudio(on) {
+  $('urlAudioOpts').classList.toggle('hidden', !on);
+  $('urlAudio').setAttribute('aria-expanded', String(on));
+}
+$('urlAudio').addEventListener('click', () => showUrlAudio($('urlAudioOpts').classList.contains('hidden')));
 function openUrlBox() {
   els.urlBox.classList.remove('hidden');
   els.urlStatus.textContent = '';
   els.urlStatus.classList.remove('error');
+  showUrlActions();
   els.urlInput.select();
   els.urlInput.focus();
 }
@@ -58,10 +81,40 @@ function closeUrlBox() {
   els.urlInput.blur();
 }
 $('urlClose').addEventListener('click', closeUrlBox);
-els.urlInput.addEventListener('keydown', async (e) => {
+els.urlInput.addEventListener('input', showUrlActions);
+els.urlInput.addEventListener('keydown', (e) => {
   e.stopPropagation();               // don't trigger player shortcuts while typing
   if (e.key === 'Escape') return closeUrlBox();
-  if (e.key !== 'Enter') return;
+  if (e.key === 'Enter') streamLink();
+});
+$('urlStream').addEventListener('click', streamLink);
+urlDlBtn.addEventListener('click', () => showUrlDl(urlDlOpts.classList.contains('hidden')));
+$('urlDirChange').addEventListener('click', async () => { $('urlDir').textContent = `Saves to ${await window.driftwave.chooseDownloadDir()}`; });
+$('urlTerms').addEventListener('click', (e) => {
+  e.preventDefault();
+  els.urlStatus.classList.remove('error');
+  els.urlStatus.textContent = "Many sites' terms don't allow downloading, and most music and video is copyrighted. Save your own content, public-domain or Creative Commons material, or things you otherwise have permission to keep.";
+});
+let dlFromBox = false;
+for (const b of urlDlOpts.querySelectorAll('.url-opt[data-mode]')) {
+  b.addEventListener('click', async () => {
+    const link = els.urlInput.value.trim();
+    if (!looksLikeLink(link) || dl.busy) return;
+    dl.busy = dlFromBox = true;
+    dl.btn.classList.add('busy');
+    dl.btn.style.setProperty('--p', 0);
+    updateDownloadButton();
+    urlDlOpts.querySelectorAll('.url-opt').forEach((x) => (x.disabled = true));
+    els.urlStatus.classList.remove('error');
+    els.urlStatus.textContent = 'Starting…';
+    await window.driftwave.download(link, b.dataset.mode);
+    dl.busy = false;
+    dl.btn.classList.remove('busy');
+    urlDlOpts.querySelectorAll('.url-opt').forEach((x) => (x.disabled = false));
+    updateDownloadButton();
+  });
+}
+async function streamLink() {
   const link = els.urlInput.value.trim();
   if (!link) return;
   els.urlStatus.classList.remove('error');
@@ -86,7 +139,7 @@ els.urlInput.addEventListener('keydown', async (e) => {
   }
   els.urlInput.value = '';
   closeUrlBox();
-});
+}
 
 // Restore the auto-switch setting.
 setAutoVis(autoVis);
@@ -144,6 +197,7 @@ for (const b of dl.menu.querySelectorAll('.dl-opt')) {
   });
 }
 window.driftwave?.onDownloadStatus((m) => {
+  if (dlFromBox) linkBoxStatus(m);
   if (m.state === 'progress') {
     dl.status.textContent = `Saving… ${Math.round(m.pct)}%`;
     dl.btn.title = `Saving… ${Math.round(m.pct)}%`;
@@ -153,19 +207,31 @@ window.driftwave?.onDownloadStatus((m) => {
   } else if (m.state === 'done') {
     dl.lastFile = m.file;
     dl.btn.title = 'Save this link';
-    dl.status.replaceChildren('Saved. ');
-    const show = document.createElement('button');
-    show.className = 'link';
-    show.textContent = 'Show in folder';
-    show.addEventListener('click', () => window.driftwave.showFile(dl.lastFile));
-    dl.status.append(show);
-    dl.menu.classList.remove('hidden');
+    dl.status.replaceChildren('Saved. ', showInFolderBtn());
+    if (!dlFromBox) dl.menu.classList.remove('hidden');
   } else if (m.state === 'error') {
     dl.btn.title = 'Save this link';
     dl.status.textContent = `Couldn't save: ${m.error}`;
     dl.status.classList.add('error');
-    dl.menu.classList.remove('hidden');
+    if (!dlFromBox) dl.menu.classList.remove('hidden');
   }
+  if (m.state === 'done' || m.state === 'error') dlFromBox = false;
 });
+function showInFolderBtn() {
+  const show = document.createElement('button');
+  show.className = 'link';
+  show.textContent = 'Show in folder';
+  show.addEventListener('click', () => window.driftwave.showFile(dl.lastFile));
+  return show;
+}
+// A download started from the link box reports there (and on the ⬇ ring in the bar).
+function linkBoxStatus(m) {
+  const st = els.urlStatus;
+  st.classList.toggle('error', m.state === 'error');
+  if (m.state === 'progress') st.textContent = `Saving… ${Math.round(m.pct)}%`;
+  else if (m.state === 'status') st.textContent = m.text;
+  else if (m.state === 'done') { dl.lastFile = m.file; st.replaceChildren('Saved. ', showInFolderBtn()); }
+  else if (m.state === 'error') st.textContent = `Couldn't save: ${m.error}`;
+}
 updateDownloadButton();
 

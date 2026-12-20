@@ -100,6 +100,7 @@
       <button id="wClose" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
     </div>
 
+    <div id="volTip" aria-hidden="true"></div>
     <div id="volOsd" aria-hidden="true"><div class="vol-track"><div class="vol-fill"></div><div class="vol-mark"></div></div><span class="vol-num"></span></div>
 
     <div id="ctxMenu" role="menu"></div>
@@ -260,6 +261,21 @@
       <button id="urlClose" class="url-close" title="Close (Esc)" aria-label="Close">✕</button>
       <input id="urlInput" type="text" spellcheck="false"
              placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
+      <div id="urlActions" class="url-actions hidden">
+        <button id="urlStream" class="url-act primary" title="Play it now (Enter)">▶ Stream</button>
+        <button id="urlDl" class="url-act" aria-expanded="false" title="Save it instead">⬇ Download</button>
+      </div>
+      <div id="urlDlOpts" class="url-dl hidden">
+        <div class="url-row">
+          <button data-mode="video" class="url-opt">Video</button>
+          <button id="urlAudio" class="url-opt" aria-expanded="false">Audio <span class="caret">▾</span></button>
+        </div>
+        <div id="urlAudioOpts" class="url-row hidden">
+          <button data-mode="mp3" class="url-opt" title="Plays everywhere. Converted with FFmpeg">MP3 <span class="sub">plays everywhere</span></button>
+          <button data-mode="audio" class="url-opt" title="Best quality, no conversion">M4A <span class="sub">original quality</span></button>
+        </div>
+        <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button> · <a id="urlTerms" href="#">only save what you have the right to</a></div>
+      </div>
       <div id="urlStatus"></div>
     </div>
 

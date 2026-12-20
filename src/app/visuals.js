@@ -126,7 +126,7 @@ function openVisMenu(e) {
   };
   openMenu(els.canvas, [
     { title: 'Visuals', value: { id: 'mVisName', text: name() } },
-    { chips: [
+    { actions: true, chips: [
       { label: '‹ Previous', action: () => { prevVis(); refresh(); } },
       { label: 'Random', action: () => { randomVis(); refresh(); } },
       { label: 'Next ›', action: () => { nextVis(); refresh(); } },
@@ -145,10 +145,9 @@ function openVisMenu(e) {
     { label: 'Snapshot', key: 'S', action: takeSnapshot },
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
     { label: 'Mini player', key: 'P', action: toggleMini },
+    'sep', ...addMenuItems(),
   ], { x: e.clientX, y: e.clientY });
   ctxMenu.classList.add('compact');
-  // The chips here are actions, not a choice that stays lit.
-  ctxMenu.querySelector('.m-chips').classList.add('m-actions');
 }
 els.canvas.addEventListener('contextmenu', openVisMenu);
 

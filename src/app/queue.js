@@ -367,7 +367,7 @@ for (const d of decks) {
     if (!isActive(e) || seeking) return;
     checkSilentVideo(el);
     els.cur.textContent = fmt(el.currentTime);
-    if (document.body.classList.contains('mini') && Date.now() > miniVolUntil) $('miniTime').textContent = `${fmt(el.currentTime)} / ${durText()}`;
+    if (document.body.classList.contains('mini')) $('miniTime').textContent = `${fmt(el.currentTime)} / ${durText()}`;
     const tt = tracks[current];
     if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) tt.retries = 0; }
     saveResume(el);

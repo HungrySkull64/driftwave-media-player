@@ -34,18 +34,35 @@ function setQueueOpen(open) {
 els.seek.addEventListener('input', () => {
   seeking = true;
   setFill(els.seek);
-  if (isFinite(audio.duration) && audio.duration) els.cur.textContent = fmt((els.seek.value / 1000) * audio.duration);
+  if (isFinite(audio.duration) && audio.duration) {
+    const t = fmt((els.seek.value / 1000) * audio.duration);
+    els.cur.textContent = t;
+    $('miniTime').textContent = `${t} / ${durText()}`;
+  }
+  lightTime(true);
 });
 els.seek.addEventListener('change', () => {
   if (fadeTimer) cancelFade();
   if (isFinite(audio.duration) && audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
   seeking = false;
+  lightTime(700);
 });
 
 function seekBy(secs) {
   if (!isFinite(audio.duration)) return;
   if (fadeTimer) cancelFade();
   audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + secs));
+  lightTime(900);
+}
+// The time readouts light up in teal while you move through the song
+// (dragging or scrolling the timebar, ← →); hovering the mini timebar does too (CSS).
+let timeLitTimer = 0;
+function lightTime(ms) {
+  els.cur.classList.add('lit');
+  $('miniTime').classList.add('lit');
+  clearTimeout(timeLitTimer);
+  if (ms === true) return;
+  timeLitTimer = setTimeout(() => { els.cur.classList.remove('lit'); $('miniTime').classList.remove('lit'); }, ms);
 }
 
 // Scroll over the timebar to skip 5 seconds; over the volume to change it.
@@ -76,27 +93,32 @@ function setVolume(v, osd = false) {
   els.mute.textContent = volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊';
   localStorage.setItem('volume', volume);
   if (!osd) return;
-  // Mini player with just the bar: the time readout shows the volume for a moment.
-  const b = document.body.classList;
-  if (b.contains('mini') && !b.contains('mini-pic')) {
-    miniVolUntil = Date.now() + 1200;
-    const mt = $('miniTime');
-    mt.textContent = `Volume ${pct}%`;
-    mt.classList.toggle('boost', volume > 1);
-    clearTimeout(osdTimer);
-    osdTimer = setTimeout(() => {
-      mt.classList.remove('boost');
-      if (current !== -1) mt.textContent = `${fmt(audio.currentTime)} / ${durText()}`;
-    }, 1250);
-    return;
-  }
+  // Mini player: a small readout pops up right above the volume slider.
+  if (document.body.classList.contains('mini')) { showVolTip(pct); return; }
   const el = $('volOsd');
   el.querySelector('.vol-fill').style.height = `${(volume / 2) * 100}%`;
-  el.querySelector('.vol-num').textContent = `${Math.round(volume * 100)}%`;
+  el.querySelector('.vol-num').textContent = `${pct}%`;
   el.classList.toggle('boost', volume > 1);
   el.classList.add('show');
   clearTimeout(osdTimer);
   osdTimer = setTimeout(() => el.classList.remove('show'), 1100);
+}
+// The mini readout follows the slider's knob and stays while you drag.
+function showVolTip(pct) {
+  const tip = $('volTip'), r = els.volume.getBoundingClientRect();
+  if (!r.width) return;
+  const knob = 12, x = r.left + knob / 2 + (+els.volume.value) * (r.width - knob);
+  tip.textContent = `${pct}%`;
+  tip.classList.toggle('boost', volume > 1);
+  tip.classList.add('show');
+  const w = tip.offsetWidth;
+  tip.style.left = `${Math.round(Math.max(4, Math.min(innerWidth - w - 4, x - w / 2)))}px`;
+  tip.style.top = `${Math.round(r.top - tip.offsetHeight - 6)}px`;
+  clearTimeout(osdTimer);
+  osdTimer = setTimeout(function hide() {
+    if (volDragging) { osdTimer = setTimeout(hide, 300); return; }
+    tip.classList.remove('show');
+  }, 1100);
 }
 // Up and down go in 5% steps that land on round numbers: 28% -> 30% -> 35%.
 function stepVolume(steps) {
