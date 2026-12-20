@@ -259,20 +259,23 @@
       <button id="urlClose" class="url-close" title="Close (Esc)" aria-label="Close">✕</button>
       <input id="urlInput" type="text" spellcheck="false"
              placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
-      <div id="urlActions" class="url-actions hidden">
-        <button id="urlStream" class="url-act primary" title="Play it now (Enter)">▶ Stream</button>
-        <button id="urlDl" class="url-act" aria-expanded="false" title="Save it instead">⬇ Download</button>
-      </div>
-      <div id="urlDlOpts" class="url-dl hidden">
-        <div class="url-row">
-          <button data-mode="video" class="url-opt">Video</button>
-          <button id="urlAudio" class="url-opt" aria-expanded="false">Audio <span class="caret">▾</span></button>
+      <!-- Stream / Download hang just below the box, centred. -->
+      <div class="url-under">
+        <div id="urlActions" class="url-actions hidden">
+          <button id="urlStream" class="url-act primary" title="Play it now (Enter)">▶ Stream</button>
+          <button id="urlDl" class="url-act" aria-expanded="false" title="Save it instead">⬇ Download</button>
         </div>
-        <div id="urlAudioOpts" class="url-row hidden">
-          <button data-mode="mp3" class="url-opt" title="Plays everywhere. Converted with FFmpeg">MP3 <span class="sub">plays everywhere</span></button>
-          <button data-mode="audio" class="url-opt" title="Best quality, no conversion">M4A <span class="sub">original quality</span></button>
+        <div id="urlDlOpts" class="url-dl hidden">
+          <div class="url-row">
+            <button data-mode="video" class="url-opt">Video</button>
+            <button id="urlAudio" class="url-opt" aria-expanded="false">Audio <span class="caret">▾</span></button>
+          </div>
+          <div id="urlAudioOpts" class="url-row hidden">
+            <button data-mode="mp3" class="url-opt" title="Plays everywhere. Converted with FFmpeg">MP3 <span class="sub">plays everywhere</span></button>
+            <button data-mode="audio" class="url-opt" title="Best quality, no conversion">M4A <span class="sub">original quality</span></button>
+          </div>
+          <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button><a id="urlTerms" href="#">Only save what you have the right to</a></div>
         </div>
-        <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button> · <a id="urlTerms" href="#">only save what you have the right to</a></div>
       </div>
       <div id="urlStatus"></div>
     </div>
