@@ -22,7 +22,7 @@ A minimal, open-source media player for Windows. It plays music, videos and link
 - **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. The time sits on the right and lights up while you move through the song; the volume shows right above its slider. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
-Grab the latest version from [Releases](https://github.com/LuxDelux64/driftwave-media-player/releases):
+Grab the latest version from [Releases](https://github.com/HungrySkull64/driftwave-media-player/releases):
 - **Driftwave-Media-Player-Setup-x.y.z.exe** installs the app, adds Start menu and desktop shortcuts, and adds Driftwave to **Open with** for music and video files.
 - Or unzip the portable build and run **Driftwave Media Player.exe**.
 
@@ -128,7 +128,7 @@ The files in `src/app/` are plain scripts loaded in order by `index.html` and sh
 ## Roadmap
 Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.
 
-Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/LuxDelux64/driftwave-media-player/issues).
+Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues).
 
 ## License
 [MIT](LICENSE). See also [DISCLAIMER](DISCLAIMER.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
