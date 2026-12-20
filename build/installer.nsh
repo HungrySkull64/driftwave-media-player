@@ -1,3 +1,18 @@
+; Installing straight into a drive (D:\) is allowed: NSIS greys out Install for a
+; drive root by default. The trailing \ is dropped, so electron-builder's own
+; step then makes it D:\Driftwave Media Player instead of the bare drive.
+AllowRootDirInstall true
+!macro customPageAfterChangeDir
+  Page custom driftwaveTidyInstDir
+  Function driftwaveTidyInstDir
+    StrCpy $0 $INSTDIR 1 -1
+    ${If} $0 == "\"
+      StrCpy $INSTDIR $INSTDIR -1
+    ${EndIf}
+    Abort ; nothing to show, just the fix
+  FunctionEnd
+!macroend
+
 ; Windows allows one Driftwave setup at a time. If another one is still running
 ; (often hidden, e.g. a stuck update), electron-builder's setup would just close
 ; without a word. Say what is going on instead. Skipped for the elevated copy
