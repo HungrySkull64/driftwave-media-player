@@ -1413,10 +1413,13 @@ const milkdrop = {
 };
 
 // --------------------------------------------------------------- Driftwave
-// The Wave D logo, clean and true to its shape, floating and turning gently
-// in 3D. Its eight bars play the music inside it. Everything else bursts OUT
-// of it: rays of sound shoot off its edge and stream away into space, every
-// kick sends a D-shaped shockwave rolling outward, and sparks fly off it.
+// The Wave D logo, clean and true to its shape, on a journey through time and
+// space. It swoops along a winding path, banking into turns and diving away
+// and back, through three places it hops between every 16-26 seconds:
+// hyperspace (spiralling star streaks), a wormhole of spinning rings, and a
+// slow cosmic drift past nebula clouds. Its eight bars play the music inside
+// it; everything else bursts OUT of it: rays of sound, D-shaped shockwaves on
+// every kick, sparks, and faint afterimages strung out along its path.
 // Logo coordinates are the logo.svg pixels, centred on the D (268, 256).
 const DW_PATH = new Path2D('M-118 -136 H-18 A136 136 0 0 1 -18 136 H-118 Z');
 const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => {
@@ -1438,6 +1441,7 @@ const DW_EDGE = (() => {
 })();
 
 const driftwaveVis = {
+  jt: 0, stars: null, echo: null, spin: 0, ring: 0, scene: 0, sceneT: 0, wt: null, hop: 0,
   name: 'Driftwave',
   lay: null, burst: null, btmp: null, b1: null, b2: null, ph: 0, yaw: 0, yawV: 0, punch: 0,
   lv: null, sparks: [], waves: [], swirl: 1,
@@ -1445,7 +1449,76 @@ const driftwaveVis = {
   reset() {
     this.ph = Math.random() * 100; this.yaw = 0; this.yawV = 0; this.punch = 0; this.lv = null;
     this.sparks = []; this.waves = []; this.swirl = 1; this.pal.reset();
+    // the journey: three places the D travels through, hopping between them
+    this.jt = Math.random() * 50; this.stars = null; this.spin = 0; this.ring = 0; this.hop = 0;
+    this.scene = Math.floor(Math.random() * 3); this.sceneT = 16 + Math.random() * 10;
+    this.wt = [0, 0, 0]; this.wt[this.scene] = 1;
     if (this.burst) this.burst.getContext('2d').clearRect(0, 0, this.burst.width, this.burst.height);
+  },
+  space(g, W, H, a, m, jx, jy, pal, wA, wB, wC) {
+    // the vanishing point drifts the other way from the D: parallax
+    const vx = W / 2 - jx * W * 0.5, vy = H / 2 - jy * H * 0.5;
+    this.spin += a.dt * (wA * (0.15 + a.nm * 0.4) + wB * (0.5 + a.nm * 0.8) + wC * 0.05) * (1 + a.pulse + this.hop * 3);
+    const speed = wA * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wB * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wC * (0.06 + a.nb * 0.1) + this.hop * 2.5;
+    if (!this.stars) this.stars = Array.from({ length: 420 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random(), Math.random()]);
+    g.globalCompositeOperation = 'lighter';
+    if (wC > 0.01) {
+      // cosmic drift: nebula clouds far away
+      g.globalAlpha = wC;
+      for (let k = 0; k < 6; k++) {
+        const t = this.spin * (0.6 + k * 0.15) + k * 1.7;
+        const x = vx + Math.cos(t) * W * (0.25 + k * 0.06), y = vy + Math.sin(t * 1.3) * H * (0.2 + k * 0.04);
+        const r = m * (0.35 + 0.1 * Math.sin(t + k));
+        const gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, pal.css(k / 6, 0.2 + a.level * 0.1, -0.25)); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      g.globalAlpha = 1;
+    }
+    if (wB > 0.01) {
+      // wormhole: a winding tunnel of spinning rings rushing at you
+      const R = 16;
+      this.ring = (this.ring + a.dt * speed * 0.8) % 1;
+      g.lineCap = 'round';
+      for (let k = R - 1; k >= 0; k--) {
+        const z = ((k / R) + 1 - this.ring) % 1 + 0.04;
+        const rx = vx + Math.sin(this.spin * 0.7 + z * 4) * W * 0.15 * z, ry = vy + Math.cos(this.spin * 0.5 + z * 3) * H * 0.12 * z;
+        const r = m * 0.22 / z;
+        const al = Math.min(1, (1 - z) * 1.4) * Math.min(1, z * 6) * 0.5 * wB;
+        g.lineWidth = Math.max(1, m * 0.006 / z);
+        for (let q = 0; q < 6; q++) {
+          const a0 = this.spin * (k % 2 ? 1 : -1) + (q / 6) * TAU;
+          g.strokeStyle = pal.css(z * 0.8 + q / 12, al, 0.1);
+          g.beginPath(); g.arc(rx, ry, r, a0, a0 + TAU / 6 * 0.7); g.stroke();
+        }
+      }
+    }
+    // stars: streaks flying past, swirling around the vanishing point
+    // (spiralling in hyperspace, slow specks in the cosmic drift)
+    const curl = wA * 1.2, tail = 0.01 + (wA + wB) * 0.04 + this.hop * 0.1;
+    g.lineCap = 'round';
+    for (const p of this.stars) {
+      const z0 = p[2];
+      p[2] -= a.dt * speed;
+      if (p[2] <= 0.02) { p[0] = Math.random() * 2 - 1; p[1] = Math.random() * 2 - 1; p[2] = 1; continue; }
+      const pr = (z) => {
+        const ang = this.spin + (1 - z) * curl, c2 = Math.cos(ang), s2 = Math.sin(ang);
+        const x = p[0] * c2 - p[1] * s2, y = p[0] * s2 + p[1] * c2;
+        return [vx + (x / z) * W * 0.35, vy + (y / z) * W * 0.35];
+      };
+      const [x0, y0] = pr(Math.min(1, z0 + tail)), [x1, y1] = pr(p[2]);
+      const al = Math.min(1, (1 - p[2]) * 1.8) * (1 - wC * 0.3);
+      g.strokeStyle = pal.css(p[3], al, 0.4);
+      g.lineWidth = Math.max(1, (1 - p[2]) * m * 0.006);
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
+    // a hop between places flashes the whole sky
+    if (this.hop > 0.05) {
+      const fl = g.createRadialGradient(vx, vy, 0, vx, vy, Math.hypot(W, H) * 0.6);
+      fl.addColorStop(0, pal.css(0.5, this.hop * 0.35, 0.5)); fl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = fl; g.fillRect(0, 0, W, H);
+    }
+    g.globalCompositeOperation = 'source-over';
   },
   canvas(c, w, h) {
     if (!c) c = document.createElement('canvas');
@@ -1473,11 +1546,36 @@ const driftwaveVis = {
     this.yawV *= Math.exp(-a.dt * 2.5);
     this.yaw += this.yawV * a.dt;
     this.punch = Math.max(this.punch * Math.exp(-a.dt * 6), a.kick ? 0.05 + a.nb * 0.05 : 0);
-    const yaw = this.yaw, pitch = Math.sin(ph * 0.23) * 0.2, roll = Math.sin(ph * 0.17) * 0.06;
+    // ---- the journey: every 16-26 s (on a kick) the D hops to another place:
+    // 0 hyperspace (star streaks), 1 wormhole (rings), 2 cosmic drift (nebula)
+    if (!this.wt) this.reset();
+    this.sceneT -= a.dt;
+    if (this.sceneT <= 0 && (a.kick || this.sceneT < -3)) {
+      this.scene = (this.scene + 1 + Math.floor(Math.random() * 2)) % 3;
+      this.sceneT = 16 + Math.random() * 10;
+      this.hop = 1;
+      this.waves.push({ r: 1, life: 1, f: Math.random() }, { r: 0.7, life: 1, f: Math.random() });
+    }
+    this.hop *= Math.exp(-a.dt * 1.6);
+    const wt = this.wt;
+    for (let k = 0; k < 3; k++) wt[k] = lerp(wt[k], k === this.scene ? 1 : 0, Math.min(1, a.dt * 1.2));
+    const wsum = wt[0] + wt[1] + wt[2] || 1;
+    const [wA, wB, wC] = [wt[0] / wsum, wt[1] / wsum, wt[2] / wsum];
+    this.jt += a.dt * (0.35 + a.nm * 0.25 + a.pulse * 0.35 + this.hop * 0.8);
+    const jt = this.jt;
+    const path = (t) => [
+      wA * (Math.sin(t * 0.5) * 0.18 + Math.sin(t * 0.23) * 0.07) + wB * (Math.cos(t * 0.55) * 0.17 + Math.sin(t * 0.21) * 0.05) + wC * (Math.sin(t * 0.33) * 0.2 + Math.sin(t * 0.13) * 0.06),
+      wA * Math.sin(t * 0.37 + 1) * 0.15 + wB * Math.sin(t * 0.55) * 0.14 + wC * Math.sin(t * 0.26 + 1) * 0.14,
+    ];
+    const [jx, jy] = path(jt), [jx2, jy2] = path(jt + 0.05);
+    const bank = Math.max(-0.6, Math.min(0.6, (jx2 - jx) * 60));
+    // dive away and rush back; on a hop the D shoots off into the distance and returns
+    const dive = (wA * (0.9 + 0.12 * Math.sin(jt * 0.31)) + wB * (0.86 + 0.1 * Math.sin(jt * 0.4)) + wC * (0.78 + 0.22 * Math.sin(jt * 0.29))) * (1 - this.hop * 0.45 * Math.sin(Math.min(1, (1 - this.hop) * 1.6) * Math.PI));
+    const yaw = this.yaw - bank * 0.5, pitch = Math.sin(ph * 0.23) * 0.2 + (jy2 - jy) * 20, roll = Math.sin(ph * 0.17) * 0.06 + bank * (0.6 + wB * 0.3) + this.hop * Math.sin(this.hop * 9) * 0.5;
     const cY = Math.cos(yaw), sY = Math.sin(yaw), cP = Math.cos(pitch), sP = Math.sin(pitch), cR = Math.cos(roll), sR = Math.sin(roll);
-    const s = (m * (0.6 + a.nb * 0.04) * (1 + this.punch)) / 272;
+    const s = (m * (0.47 + a.nb * 0.04) * (1 + this.punch) * dive) / 272;
     const ta = (cR * cY - sR * sY * sP) * s, tc = -sR * cP * s, tb = (sR * cY + cR * sY * sP) * s, td = cR * cP * s;
-    const cx = W / 2 + Math.sin(ph * 0.19) * W * 0.02, cy = H / 2 + Math.cos(ph * 0.15) * H * 0.02;
+    const cx = W / 2 + jx * W, cy = H / 2 + jy * H;
     // where a point z logo-pixels "behind" the face lands, as a screen offset
     const zx = sY, zy = -cY * sP;
     const back = (z) => [(cR * zx - sR * zy) * z * s, (sR * zx + cR * zy) * z * s];
@@ -1599,6 +1697,17 @@ const driftwaveVis = {
     aura.addColorStop(0, pal.css(0.3, 0.16 + a.level * 0.12 + a.pulse * 0.12, -0.3));
     aura.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = aura; g.fillRect(0, 0, W, H);
+    this.space(g, W, H, a, m, jx, jy, pal, wA, wB, wC);
+    // time echoes: afterimages of the D strung out along its path
+    this.echo = this.canvas(this.echo, bw, bh);
+    const ec = this.echo.getContext('2d');
+    ec.globalCompositeOperation = 'destination-out';
+    ec.fillStyle = `rgba(0,0,0,${0.14 - wC * 0.07})`; ec.fillRect(0, 0, bw, bh);
+    ec.globalCompositeOperation = 'source-over';
+    ec.globalAlpha = 0.3; ec.drawImage(this.lay, 0, 0, bw, bh); ec.globalAlpha = 1;
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.55; g.drawImage(this.echo, 0, 0, W, H); g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
     g.globalCompositeOperation = 'lighter';
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
