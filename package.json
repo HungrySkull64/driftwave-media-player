@@ -71,7 +71,18 @@
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
-      "artifactName": "Driftwave-Media-Player-${version}-mac-${arch}.${ext}"
+      "artifactName": "Driftwave-Media-Player-${version}-mac-${arch}.${ext}",
+      "extraFiles": [],
+      "extraResources": [
+        {
+          "from": "build/ffmpeg",
+          "to": "ffmpeg"
+        },
+        {
+          "from": "LICENSE",
+          "to": "Driftwave-LICENSE.txt"
+        }
+      ]
     },
     "dmg": {
       "title": "Driftwave Media Player"
