@@ -1,7 +1,7 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "0.19.15",
+  "version": "0.19.16",
   "description": "A minimal, open-source music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "MIT",
