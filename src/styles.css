@@ -148,6 +148,10 @@ body.mini #infoCard { display: none; }
 .icon:hover { color: var(--text); background: #1f1f30; }
 .icon.big { width: 42px; height: 42px; font-size: 17px; background: var(--text); color: var(--bg); }
 .icon.big:hover { background: #fff; color: var(--bg); }
+.icon svg.glyph { width: 18px; height: 18px; fill: currentColor; stroke: none; display: block; }
+.icon.big svg.glyph { width: 20px; height: 20px; }
+body.mini .icon svg.glyph { width: 15px; height: 15px; }
+body.mini .icon.big svg.glyph { width: 17px; height: 17px; }
 .icon.active { color: var(--accent2); }
 /* Shuffle and repeat beside ⏮ ⏭: dim when off, teal with a dot when on. */
 .icon.mode { position: relative; width: 30px; height: 30px; }

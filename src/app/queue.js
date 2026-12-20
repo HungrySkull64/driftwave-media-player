@@ -320,7 +320,8 @@ function updateMarquee() {
 }
 
 function updatePlayButton() {
-  els.play.textContent = audio.paused ? '▶' : '⏸';
+  // Drawn icons (not ▶ ⏸ text), so they sit exactly in the middle of the circle.
+  els.play.innerHTML = audio.paused ? PLAY_ICON : PAUSE_ICON;
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = current === -1 ? 'none' : audio.paused ? 'paused' : 'playing';
 }
 
