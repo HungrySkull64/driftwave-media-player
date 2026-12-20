@@ -102,8 +102,11 @@ function ytDownloadOnce(bin, args, onProgress) {
     p.stdout.on('data', (d) => {
       out += d;
       for (const line of String(d).split(/\r?\n/)) {
-        const m = line.match(/^dl:\s*([\d.]+)%/);
-        if (m) onProgress(+m[1]);
+        const m = line.match(/^dl:\s*([\d.]+)%\|(.*)$/) || line.match(/^dl:\s*([\d.]+)%/);
+        if (!m) continue;
+        // Speed (bytes/s), seconds left, bytes so far and in total ("NA" when unknown).
+        const [speed, eta, done, total, guess] = String(m[2] || '').split('|').map((x) => (/^[\d.]+$/.test(x) ? +x : null));
+        onProgress(+m[1], { speed, eta, done, total: total || guess || null });
       }
     });
     p.stderr.on('data', (d) => { err += d; });
@@ -139,11 +142,11 @@ async function downloadLink(sender, pageUrl, mode) {
     fs.mkdirSync(dir, { recursive: true });
     const common = [
       '--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--progress',
-      '--progress-template', 'download:dl:%(progress._percent_str)s',
+      '--progress-template', 'download:dl:%(progress._percent_str)s|%(progress.speed)s|%(progress.eta)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s',
       '-P', dir, '-o', '%(title).150B [%(id)s].%(ext)s',
       '--print', 'after_move:FILE:%(filepath)s',
     ];
-    const onProgress = (pct) => send({ state: 'progress', pct });
+    const onProgress = (pct, more) => send({ state: 'progress', pct, ...more });
     send({ state: 'progress', pct: 0 });
     let file;
     if (mode === 'mp3') {

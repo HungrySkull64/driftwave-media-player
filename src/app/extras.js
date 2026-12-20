@@ -229,11 +229,44 @@ for (const b of dl.menu.querySelectorAll('.dl-opt')) {
     updateDownloadButton();
   });
 }
+// Hovering ⬇ while it saves shows a live bubble: percent, speed, size, time left.
+const dlTip = $('dlTip');
+let dlPart = 1, dlLastPct = 0, dlTipText = '';
+const fmtBytes = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(0, Math.round(b / 1e3))} KB`);
+const fmtLeft = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left` : s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} left` : `${Math.round(s)} s left`);
+function dlProgressText(m) {
+  // Videos come down as picture, then sound: a new part starts back near 0%.
+  if (m.pct < dlLastPct - 50) dlPart++;
+  dlLastPct = m.pct;
+  const bits = [`${Math.round(m.pct)}%`];
+  if (m.speed) bits.push(`${fmtBytes(m.speed)}/s`);
+  if (m.total) bits.push(`${fmtBytes(m.done || 0)} of ${fmtBytes(m.total)}`);
+  if (m.eta != null && m.pct < 100) bits.push(fmtLeft(m.eta));
+  return `Saving${dlPart > 1 ? ` part ${dlPart}` : ''} ${bits.join(' · ')}`;
+}
+function placeDlTip() {
+  const r = dl.btn.getBoundingClientRect(), w = dlTip.offsetWidth;
+  dlTip.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`;
+  dlTip.style.top = `${r.top - dlTip.offsetHeight - 8}px`;
+}
+function showDlTip(on) {
+  dlTip.classList.toggle('show', on && dl.busy && !!dlTipText);
+  if (on) placeDlTip();
+}
+dl.btn.addEventListener('mouseenter', () => showDlTip(true));
+dl.btn.addEventListener('mouseleave', () => showDlTip(false));
 window.driftwave?.onDownloadStatus((m) => {
+  if (m.state === 'progress') {
+    if (m.pct === 0 && !m.speed && !m.total) { dlPart = 1; dlLastPct = 0; }
+    dlTipText = dlProgressText(m);
+  }
   if (dlFromBox) linkBoxStatus(m);
   if (m.state === 'progress') {
-    dl.status.textContent = `Saving… ${Math.round(m.pct)}%`;
-    dl.btn.title = `Saving… ${Math.round(m.pct)}%`;
+    dl.status.textContent = dlTipText;
+    dlTip.textContent = dlTipText;
+    dl.btn.removeAttribute('title'); // the live bubble replaces the slow system tooltip
+    if (dlTip.classList.contains('show')) placeDlTip();
+    else if (dl.btn.matches(':hover')) showDlTip(true);
     dl.btn.style.setProperty('--p', Math.max(0, Math.min(100, m.pct)));
   } else if (m.state === 'status') {
     dl.status.textContent = m.text;
@@ -248,7 +281,7 @@ window.driftwave?.onDownloadStatus((m) => {
     dl.status.classList.add('error');
     if (!dlFromBox) dl.menu.classList.remove('hidden');
   }
-  if (m.state === 'done' || m.state === 'error') dlFromBox = false;
+  if (m.state === 'done' || m.state === 'error') { dlFromBox = false; dlTipText = ''; dlTip.classList.remove('show'); }
 });
 function showInFolderBtn() {
   const show = document.createElement('button');
@@ -261,7 +294,7 @@ function showInFolderBtn() {
 function linkBoxStatus(m) {
   const st = els.urlStatus;
   st.classList.toggle('error', m.state === 'error');
-  if (m.state === 'progress') st.textContent = `Saving… ${Math.round(m.pct)}%`;
+  if (m.state === 'progress') st.textContent = dlTipText || `Saving… ${Math.round(m.pct)}%`;
   else if (m.state === 'status') st.textContent = m.text;
   else if (m.state === 'done') { dl.lastFile = m.file; st.replaceChildren('Saved. ', showInFolderBtn()); }
   else if (m.state === 'error') st.textContent = `Couldn't save: ${m.error}`;

@@ -322,6 +322,12 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 
 /* Download menu (only while a link is playing) */
 #dlBtn { position: relative; }
+/* Live bubble above ⬇ while saving (same look as the mini volume bubble). */
+#dlTip { position: fixed; left: 0; top: 0; z-index: 26; padding: 4px 9px; border-radius: 8px;
+  font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap;
+  background: rgba(19, 19, 29, .94); border: 1px solid rgba(62, 230, 200, .45); box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+  opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; pointer-events: none; }
+#dlTip.show { opacity: 1; transform: none; }
 #dlBtn .arrow { display: inline-block; }
 #dlBtn.busy { color: var(--accent2); }
 /* While saving: the arrow bobs downward and a teal ring fills with progress. */
