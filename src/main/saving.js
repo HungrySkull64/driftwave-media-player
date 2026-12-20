@@ -34,11 +34,6 @@ function saveSnapshot(png, title) {
   }
 }
 
-/**
- * Highlight a saved file in Explorer. If the exact path can't be found (odd
- * characters in titles can get mangled), show the newest file in the download
- * folder, or just open the folder.
- */
 /** Open the snapshots folder in Explorer: with the latest snapshot selected,
  *  or (what = 'folder') just the folder. */
 function showSnapshots(what) {
@@ -56,8 +51,15 @@ function showSnapshots(what) {
   return shell.openPath(dir);
 }
 
+/**
+ * Highlight a saved file in Explorer. Only files Driftwave saved this session
+ * (never any path the page asks for). If the exact path can't be found (odd
+ * characters in titles can get mangled), show the newest file in the download
+ * folder, or just open the folder.
+ */
+const savedFiles = new Set();
 async function showSaved(file) {
-  if (typeof file === 'string' && file && fs.existsSync(file)) return shell.showItemInFolder(path.normalize(file));
+  if (typeof file === 'string' && savedFiles.has(file) && fs.existsSync(file)) return shell.showItemInFolder(path.normalize(file));
   const dir = getDownloadDir();
   try {
     const newest = fs.readdirSync(dir)
@@ -153,6 +155,7 @@ async function downloadLink(sender, pageUrl, mode) {
         file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
       }
     }
+    if (file) savedFiles.add(file);
     send({ state: 'done', file, dir });
     return { ok: true, file };
   } catch (err) {

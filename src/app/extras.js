@@ -116,7 +116,7 @@ for (const b of urlDlOpts.querySelectorAll('.url-opt[data-mode]')) {
 }
 async function streamLink() {
   const link = els.urlInput.value.trim();
-  if (!link) return;
+  if (!link || els.urlInput.disabled) return; // already looking this one up
   els.urlStatus.classList.remove('error');
   els.urlStatus.textContent = 'Finding the stream… (the first YouTube/Twitch link takes a little longer)';
   els.urlInput.disabled = true;

@@ -103,6 +103,10 @@ async function savePlaylist(win, entries) {
   } catch (err) { return { ok: false, error: err.message }; }
 }
 
+// FFmpeg reads names like "concat:…" or "http://…" as protocols, so only ever
+// hand it a full path to a file that exists on disk.
+const isLocalFile = (f) => typeof f === 'string' && path.isAbsolute(f) && fs.existsSync(f) && fs.statSync(f).isFile();
+
 // ---------------------------------------------------------------- Sound fix
 /**
  * Many MKV (and some MP4) videos carry Dolby (AC-3/E-AC-3), DTS or TrueHD sound,
@@ -125,7 +129,7 @@ async function hasSoundTrack(file) {
 const probes = new Map();
 async function probeMedia(sender, file) {
   try {
-    if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
+    if (!isLocalFile(file)) throw new Error('File not found');
     const st = fs.statSync(file);
     const key = `${file}|${st.size}|${st.mtimeMs}`;
     if (probes.has(key)) return probes.get(key);
@@ -193,6 +197,7 @@ async function probeMedia(sender, file) {
       // H.264 in 8-bit 4:2:0 can be passed through as-is (fast); anything else is re-encoded.
       copyVideo: /Video:\s*h264\b/.test(videoLine) && /yuv420p[,\s(]/.test(videoLine) && !/yuv420p10/.test(videoLine),
     };
+    if (probes.size > 200) probes.delete(probes.keys().next().value);
     probes.set(key, res);
     return res;
   } catch (e) {
@@ -204,14 +209,15 @@ async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
   const aMap = `0:a:${Number.isInteger(track) && track >= 0 && track < 64 ? track : 0}`;
   const send = (ch, ...args) => { if (!sender.isDestroyed()) sender.send(ch, id, ...args); };
   try {
-    if (typeof file !== 'string' || !fs.existsSync(file)) throw new Error('File not found');
+    if (!isLocalFile(file)) throw new Error('File not found');
     const full = mode === 'full';
     const probe = full ? await probeMedia(sender, file) : null;
     if (full && !probe.ok) throw new Error(probe.error);
     if (!full && !(await hasSoundTrack(file))) throw new Error('This video has no sound track');
     const ff = (await ensureFfmpeg((text) => send('sound-status', text))) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
     const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
-    if (pos > 0) args.push('-ss', String(pos));
+    const at = Number(pos);
+    if (Number.isFinite(at) && at > 0) args.push('-ss', String(at));
     if (full) {
       // Picture and sound together, timed exactly like the original file.
       args.push('-copyts', '-start_at_zero', '-i', file, '-map', '0:v:0');
@@ -298,7 +304,7 @@ async function readSubs(sender, src) {
       if (!r.ok) throw new Error(`The site said ${r.status}`);
       return { ok: true, text: await r.text() };
     }
-    if (typeof src.file !== 'string' || !fs.existsSync(src.file)) throw new Error('File not found');
+    if (!isLocalFile(src.file)) throw new Error('File not found');
     if (src.kind === 'file') {
       if (!SUB_EXT.test(src.file)) throw new Error('Not a subtitle file');
       if (fs.statSync(src.file).size > 20e6) throw new Error('Subtitle file is too big');

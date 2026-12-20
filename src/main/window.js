@@ -61,7 +61,9 @@ function createWindow() {
   // inside it, and it asks for no permissions (camera, location…). Fullscreen
   // is done by the window itself (setFullScreen), so it needs no permission.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
+  // No navigation at all, not even to another local file: any page loaded in
+  // this window would get the player's bridge to the app process.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   // True fullscreen: the whole screen, taskbar included. The page is told so it

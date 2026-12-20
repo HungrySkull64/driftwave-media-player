@@ -41,7 +41,6 @@ function start() {
   if (!gl || !BC || !PR) { document.getElementById('msg').style.display = 'grid'; return false; }
   presets = Object.assign({}, ...PACKS.map((p) => p.getPresets()));
   names = Object.keys(presets);
-  console.log(`Milkdrop: ${names.length} presets`);
   // butterchurn wants an AudioContext for its own analysers; we feed it the
   // sound ourselves, so this one is never connected to anything.
   const ctx = new AudioContext();

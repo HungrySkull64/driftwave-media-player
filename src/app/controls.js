@@ -82,7 +82,7 @@ els.volume.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagat
 // in teal for the boost (100-200%). While you drag, it stays on the same lap.
 let osdTimer = null, volLap = 'normal', volDragging = false;
 function setVolume(v, osd = false) {
-  volume = Math.round(Math.max(0, Math.min(2, v)) * 100) / 100;
+  volume = Math.round(Math.max(0, Math.min(2, Number.isFinite(v) ? v : 0.8)) * 100) / 100;
   if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
   if (!volDragging) volLap = volume > 1 ? 'boost' : 'normal';
   els.volume.classList.toggle('boost', volLap === 'boost');

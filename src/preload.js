@@ -8,10 +8,10 @@ contextBridge.exposeInMainWorld('driftwave', {
   ready: () => ipcRenderer.send('renderer-ready'),
   /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
   resolveUrl: (url) => ipcRenderer.invoke('resolve-url', url),
-  /** Where a dropped/opened file lives on disk (so its tags can be read). */
   /** Playlists (.m3u / .m3u8): read one, or save Up next as one. */
   readPlaylist: (file) => ipcRenderer.invoke('read-playlist', file),
   savePlaylist: (entries) => ipcRenderer.invoke('save-playlist', entries),
+  /** Where a dropped/opened file lives on disk (so its tags can be read). */
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } },
   /** Title, artist, album and cover art from a file's tags. */
   readTags: (filePath) => ipcRenderer.invoke('read-tags', filePath),
@@ -25,7 +25,6 @@ contextBridge.exposeInMainWorld('driftwave', {
   downloadDir: () => ipcRenderer.invoke('download-dir'),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
-  /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
   /** Last resort for a link that won't stream: fetch a copy, then play it. */
   cacheLink: (url) => ipcRenderer.invoke('cache-link', url),
   onCacheStatus: (cb) => ipcRenderer.on('cache-status', (_e, text) => cb(text)),
@@ -35,6 +34,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   installUpdate: () => ipcRenderer.invoke('install-update'),
   updateYtDlp: () => ipcRenderer.invoke('update-ytdlp'),
   onUpdateStatus: (cb) => ipcRenderer.on('update-status', (_e, text) => cb(text)),
+  /** Live-decode a video's sound (Dolby/DTS…) with FFmpeg, from a position. */
   hasSound: (file) => ipcRenderer.invoke('has-sound', file),
   soundStart: (id, file, pos, mode, track) => ipcRenderer.send('sound-start', id, file, pos, mode, track),
   /** Length, picture and sound of any file, read with FFmpeg. */
