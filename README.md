@@ -131,8 +131,8 @@ Done so far: player, 20 visualizers plus Milkdrop, video, installer and Open wit
 Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues).
 
 ## License
-Copyright (c) 2026 HungrySkull64. Driftwave is released under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Copyright (c) 2026 HungrySkull64. All rights not expressly granted are reserved.
 
-In plain words: you can use Driftwave for free, share it, and change it for yourself or for any other noncommercial purpose, as long as you keep the license and the copyright notice with it. **You may not sell Driftwave, or a copy or changed version of it, or use it for any commercial purpose.** For anything commercial, ask HungrySkull64 first. (This summary is for convenience; the [LICENSE](LICENSE) text is what counts.)
+Driftwave is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, copy, modify and distribute it for noncommercial purposes only. **Commercial use, including selling Driftwave or any copy or derivative work of it, is prohibited without the prior written permission of the copyright holder.** Any copy you distribute must include the license and its copyright notice. If this summary and the [LICENSE](LICENSE) differ, the LICENSE governs.
 
-FFmpeg, Electron and the other parts listed in the [third-party notices](THIRD_PARTY_NOTICES.md) keep their own licenses. See also the [DISCLAIMER](DISCLAIMER.md).
+FFmpeg, Electron and the other components listed in the [third-party notices](THIRD_PARTY_NOTICES.md) are licensed under their own terms. See also the [DISCLAIMER](DISCLAIMER.md).

@@ -1,18 +1,42 @@
-Driftwave Media Player
-Copyright (c) 2026 HungrySkull64
+DRIFTWAVE MEDIA PLAYER
+LICENSE NOTICE
 
-In plain words: Driftwave is free. You can use it, share it and change it for
-any noncommercial purpose, as long as this license and the copyright notice
-stay with it. You may NOT sell Driftwave, or a copy or changed version of it,
-or use it for any commercial purpose. The full license below is what counts.
+Copyright (c) 2026 HungrySkull64. All rights not expressly granted are reserved.
 
-When you stream or save media from websites, you are responsible for following
-their terms and copyright law. Some visualizers flash and strobe: if flashing
-lights affect you, please skip them. See DISCLAIMER.md on the project page:
-https://github.com/HungrySkull64/driftwave-media-player
+1. License. Driftwave Media Player (the "Software") is licensed, not sold,
+under the PolyForm Noncommercial License 1.0.0, reproduced in full below. By
+installing, copying or using the Software, you agree to be bound by its terms.
 
-FFmpeg, Electron and the other included parts keep their own licenses (see
-THIRD_PARTY_NOTICES.md on the project page).
+2. Noncommercial Use Only. You may use, copy, modify and distribute the
+Software solely for noncommercial purposes. Selling the Software, licensing it
+for a fee, or otherwise exploiting the Software or any copy or derivative work
+of it for commercial purposes is prohibited without the prior written
+permission of the copyright holder.
+
+3. Notices. Any copy or derivative work of the Software that you distribute
+must include this notice and the license below.
+
+4. Content and Third-Party Services. The Software does not host, provide or
+endorse any content. You are solely responsible for ensuring that your use of
+the Software, including streaming or saving media from third-party websites,
+complies with applicable law and with those websites' terms of service.
+
+5. Photosensitivity. Certain visualizations contain flashing lights and
+rapidly changing patterns that may trigger seizures in persons with
+photosensitive epilepsy. Use them with caution, and stop immediately if you
+experience any discomfort.
+
+6. Third-Party Components. FFmpeg, Electron and other components included with
+the Software are licensed under their own terms, as listed in
+THIRD_PARTY_NOTICES.md at
+https://github.com/HungrySkull64/driftwave-media-player.
+
+7. No Warranty. The Software is provided "as is", without warranty of any
+kind. To the fullest extent permitted by law, the copyright holder shall not
+be liable for any damages arising from the use of the Software.
+
+In the event of any conflict between this notice and the license below, the
+license governs.
 
 --------------------------------------------------------------------------------
 

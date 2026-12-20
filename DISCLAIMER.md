@@ -1,15 +1,26 @@
 # Disclaimer
 
-Driftwave Media Player is a free media player whose source code is public. It plays files you already have and links you give it.
+Copyright (c) 2026 HungrySkull64. This disclaimer applies to Driftwave Media Player (the "Software") and supplements its [license](LICENSE), the PolyForm Noncommercial License 1.0.0. If they conflict, the license governs.
 
-**Your responsibility.** Driftwave does not host, provide, index or recommend any content. When you stream or save media from a website, you are responsible for making sure you have the right to do so, and for following that website's terms of service and the copyright laws where you live. Only save content you own, content that is in the public domain, or content whose licence (for example Creative Commons) allows it.
+## 1. Content and user responsibility
+The Software is a media player. It plays files the user already has and links the user provides. It does not host, provide, index, recommend or endorse any content. The user is solely responsible for ensuring that any content they play, stream or save with the Software is used lawfully, including compliance with applicable copyright law and with the terms of service of any third-party website. Users should save only content they own, content in the public domain, or content whose license permits it.
 
-**No affiliation.** Driftwave Media Player is not affiliated with, endorsed by or sponsored by YouTube, Google, Twitch, Amazon, Kick, or any other website or service it can open links from. All trademarks belong to their owners.
+## 2. No affiliation
+The Software is not affiliated with, endorsed by or sponsored by YouTube, Google, Twitch, Amazon, Kick, SoundCloud, Bandcamp or any other website or service whose links it can open. All trademarks are the property of their respective owners.
 
-**Copy protection.** Driftwave does not and will not bypass DRM or other copy-protection measures.
+## 3. Copy protection
+The Software does not circumvent, and is not designed to circumvent, digital rights management (DRM) or any other technological protection measure.
 
-**Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals. Stop using the visualizers right away if you feel dizzy or unwell, or notice changes in your vision.
+## 4. Photosensitivity warning
+Certain visualizations, including many Milkdrop presets, contain flashing lights, strobing and rapidly changing patterns that may trigger seizures in persons with photosensitive epilepsy. Use them with caution. Stop using the visualizations immediately if you experience dizziness, altered vision, involuntary movements or any other discomfort, and consult a doctor.
 
-**No warranty.** The software is provided "as is", without warranty of any kind, as stated in the [license](LICENSE) (PolyForm Noncommercial 1.0.0, "No Liability"). The authors and contributors are not liable for how it is used.
+## 5. Commercial use
+Commercial use of the Software, including selling it or any copy or derivative work of it, is prohibited without the prior written permission of the copyright holder, as set out in the license.
 
-This file is not legal advice.
+## 6. No warranty; limitation of liability
+The Software is provided "as is", without warranty of any kind, express or implied. To the fullest extent permitted by law, the copyright holder and contributors shall not be liable for any claim, damages or other liability arising from the Software or its use, including any use of content obtained with it.
+
+## 7. Third-party components
+Components included with or downloaded by the Software, such as FFmpeg, Electron and yt-dlp, are licensed under their own terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+This document is provided for information and does not constitute legal advice.
