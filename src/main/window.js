@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { loadConfig, saveConfig } = require('./config');
+const { log, watchWindow } = require('./startup');
 
 // The window's files live one folder up, in src/.
 const SRC = path.join(__dirname, '..');
@@ -75,6 +76,7 @@ function createWindow() {
   });
   win.on('leave-full-screen', () => win?.webContents.send('fullscreen', false));
   if (fits && saved.max) win.maximize();
+  watchWindow(win, () => rendererReady);
   win.loadFile(path.join(SRC, 'index.html'));
   win.on('close', () => {
     try {
@@ -229,12 +231,16 @@ function winControl(action) {
 const getWin = () => win;
 /** Another copy of Driftwave was started: bring this window forward. */
 function focusWindow() {
-  if (!win) return;
+  // The app can still be running without a window (closing, or the window
+  // crashed): open a fresh one instead of doing nothing.
+  if (!app.isReady()) return; // the window is about to open anyway
+  if (!win || win.isDestroyed()) { win = null; createWindow(); return; }
   if (win.isMinimized()) win.restore();
   win.focus();
 }
 /** The page has loaded: hand over files that were opened before it was ready. */
 function rendererIsReady() {
+  if (!rendererReady) log('Player window is ready');
   rendererReady = true;
   if (pending.length && win) {
     win.webContents.send('open-files', pending);

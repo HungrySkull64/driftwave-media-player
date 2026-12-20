@@ -20,15 +20,26 @@ const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
+const { log, setupStartupSafety } = require('./main/startup');
 
 // Lets the player see (and switch) the sound tracks inside MKV/MP4 files.
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 
 // Only one Driftwave window: opening another file hands it to the running app.
+let quitting = false;
 if (!app.requestSingleInstanceLock()) {
+  log(`Another Driftwave is already running; handing it ${JSON.stringify(process.argv.slice(1))}`);
   app.quit();
 } else {
+  setupStartupSafety();
   app.on('second-instance', (_e, argv) => {
+    // Opened again while this copy is closing down: start a fresh copy after it.
+    if (quitting) {
+      log('Opened again while closing: restarting');
+      app.relaunch({ args: argv.slice(1).filter((a) => !a.startsWith('--')) });
+      return;
+    }
+    log('Opened again: showing the running window');
     focusWindow();
     sendFiles(filesFromArgv(argv));
   });
@@ -111,6 +122,7 @@ if (!app.requestSingleInstanceLock()) {
   // Privacy: temporary copies and the web cache don't outlive the app.
   let cleaned = false;
   app.on('before-quit', (e) => {
+    quitting = true;
     if (cleaned) return;
     e.preventDefault();
     cleaned = true;

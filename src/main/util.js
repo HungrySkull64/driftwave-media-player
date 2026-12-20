@@ -126,4 +126,12 @@ function buildM3u(items) {
   return lines.join('\r\n') + '\r\n';
 }
 
-module.exports = { isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+/** Does `reg query … /v ApplicationIcon` output point at this exe? (Windows paths, any case.) */
+function sameInstall(regOutput, exePath) {
+  const m = /REG_(?:EXPAND_)?SZ\s+(.+?)(?:,-?\d+)?\s*$/m.exec(String(regOutput || ''));
+  if (!m) return false;
+  const norm = (p) => p.trim().replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+  return norm(m[1]) === norm(exePath);
+}
+
+module.exports = { sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

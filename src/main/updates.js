@@ -3,17 +3,29 @@
 const { app, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const { loadConfig, saveConfig, sha256 } = require('./config');
 const { run, ytDlpPath } = require('./tools');
-const { newer } = require('./util');
+const { newer, sameInstall } = require('./util');
 
 // ---------------------------------------------------------------- Updates
 const REPO = 'HungrySkull64/driftwave-media-player';
 // The installer registers Driftwave with Windows' Default apps under this name
 // (build/installer.nsh). Installs under Program Files were made "for all users".
 const APP_NAME = 'Driftwave Media Player';
-const installedForAllUsers = () => /^[a-z]:\\program files/i.test(process.execPath);
+// The installer writes its Default apps entry to HKLM only for "all users"
+// installs, wherever they went (C:\Program Files, D:\Apps…), so look there.
+let allUsersCache = null;
+function installedForAllUsers() {
+  if (allUsersCache !== null) return allUsersCache;
+  allUsersCache = /^[a-z]:\\program files/i.test(process.execPath);
+  if (process.platform !== 'win32' || !app.isPackaged) return allUsersCache;
+  try {
+    const out = execFileSync('reg', ['query', `HKLM\\Software\\${APP_NAME}\\Capabilities`, '/v', 'ApplicationIcon'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    allUsersCache = sameInstall(out, process.execPath);
+  } catch { /* no HKLM entry: a per-user install */ if (!/^[a-z]:\\program files/i.test(process.execPath)) allUsersCache = false; }
+  return allUsersCache;
+}
 let latestRelease = null;
 /** Ask GitHub for the newest published release of Driftwave. */
 async function checkAppUpdate() {
