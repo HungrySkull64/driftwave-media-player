@@ -97,8 +97,12 @@ const RAINBOW = 'rainbow';
  */
 function makePalette(opts = {}) {
   const hold = opts.hold || [12, 20];
-  const st = { cur: null, nxt: null, k: 1, timer: 0, shift: Math.random(), hist: [] };
+  const st = { cur: null, nxt: null, k: 1, timer: 0, shift: Math.random(), hist: [], wasHome: false };
+  // opts.home: a palette to keep coming back to between side trips
+  const holdFor = (p) => (p === opts.home && opts.homeHold ? lerp(opts.homeHold[0], opts.homeHold[1], Math.random()) : lerp(hold[0], hold[1], Math.random()));
   const pick = () => {
+    if (opts.home && !st.wasHome) { st.wasHome = true; return opts.home; }
+    st.wasHome = false;
     const r = Math.random();
     if (r < 0.08) return RAINBOW;
     if (r < 0.38) return randomPalette();
@@ -118,15 +122,16 @@ function makePalette(opts = {}) {
     return [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, A[2] + (B[2] - A[2]) * s];
   };
   const pal = {
-    reset() { st.cur = pick(); st.nxt = null; st.k = 1; st.timer = lerp(hold[0], hold[1], Math.random()); st.shift = Math.random(); },
+    boost: 0,
+    reset() { st.wasHome = false; st.cur = pick(); st.nxt = null; st.k = 1; st.timer = holdFor(st.cur); st.shift = Math.random(); },
     update(a) {
       if (!st.cur) pal.reset();
-      st.shift += a.dt * (opts.flow ?? 0.02) * (1 + (a.nm || 0));
+      st.shift += a.dt * (opts.flow ?? 0.02) * (1 + (a.nm || 0) + pal.boost);
       st.timer -= a.dt;
       if (!st.nxt && st.timer <= 0) { st.nxt = pick(); st.k = 0; }
       if (st.nxt) {
         st.k += a.dt / 3.5;
-        if (st.k >= 1) { st.cur = st.nxt; st.nxt = null; st.k = 1; st.timer = lerp(hold[0], hold[1], Math.random()); }
+        if (st.k >= 1) { st.cur = st.nxt; st.nxt = null; st.k = 1; st.timer = holdFor(st.cur); }
       }
     },
     rgb(f) {
@@ -1421,6 +1426,8 @@ const milkdrop = {
 // it; everything else bursts OUT of it: rays of sound, D-shaped shockwaves on
 // every kick, sparks, and faint afterimages strung out along its path.
 // Logo coordinates are the logo.svg pixels, centred on the D (268, 256).
+// the logo's own violet and teal: the colours the D always comes home to
+const DW_HOME = ['#8b7cff', '#3ee6c8'].map(hexRgb);
 const DW_PATH = new Path2D('M-118 -136 H-18 A136 136 0 0 1 -18 136 H-118 Z');
 const DW_BARS = [56, 104, 160, 122, 196, 150, 112, 75].map((h, i) => {
   const x = -76 + i * 22;
@@ -1441,26 +1448,36 @@ const DW_EDGE = (() => {
 })();
 
 const driftwaveVis = {
-  jt: 0, stars: null, echo: null, spin: 0, ring: 0, scene: 0, sceneT: 0, wt: null, hop: 0,
+  jt: 0, stars: null, echo: null, spin: 0, ring: 0, scene: 1, sceneT: 0, wt: null, hop: 0,
+  hy: 0, eFast: 0, eMed: -1, ePeak: 0.35, kRate: 0, drop: 0, dropCD: 0,
   name: 'Driftwave',
   lay: null, burst: null, btmp: null, b1: null, b2: null, ph: 0, yaw: 0, yawV: 0, punch: 0,
   lv: null, sparks: [], waves: [], swirl: 1,
-  pal: makePalette({ vivid: 1, flow: 0.04, hold: [9, 15] }),
+  pal: makePalette({ vivid: 1, flow: 0.04, hold: [7, 11], home: DW_HOME, homeHold: [14, 22] }),
   reset() {
+    this.hy = 0; this.eFast = 0; this.eMed = -1; this.ePeak = 0.35; this.kRate = 0; this.drop = 0; this.dropCD = 0;
     this.ph = Math.random() * 100; this.yaw = 0; this.yawV = 0; this.punch = 0; this.lv = null;
     this.sparks = []; this.waves = []; this.swirl = 1; this.pal.reset();
     // the journey: three places the D travels through, hopping between them
     this.jt = Math.random() * 50; this.stars = null; this.spin = 0; this.ring = 0; this.hop = 0;
-    this.scene = Math.floor(Math.random() * 3); this.sceneT = 16 + Math.random() * 10;
+    this.scene = 1; this.sceneT = this.stay(1);
     this.wt = [0, 0, 0]; this.wt[this.scene] = 1;
     if (this.burst) this.burst.getContext('2d').clearRect(0, 0, this.burst.width, this.burst.height);
   },
+  // the wormhole is home; hyperspace comes up often, the cosmic drift now and
+  // then (never while the song is going hard)
+  stay(sc) { return sc === 1 ? 22 + Math.random() * 10 : sc === 0 ? 10 + Math.random() * 5 : 8 + Math.random() * 4; },
+  next() {
+    if (this.scene !== 1) return Math.random() < 0.8 ? 1 : 0;
+    return this.hy > 0.5 || Math.random() < 0.7 ? 0 : 2;
+  },
   space(g, W, H, a, m, jx, jy, pal, wA, wB, wC) {
+    const hy = this.hy;
     // the vanishing point drifts the other way from the D: parallax
     const vx = W / 2 - jx * W * 0.5, vy = H / 2 - jy * H * 0.5;
-    this.spin += a.dt * (wA * (0.15 + a.nm * 0.4) + wB * (0.5 + a.nm * 0.8) + wC * 0.05) * (1 + a.pulse + this.hop * 3);
-    const speed = wA * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wB * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wC * (0.06 + a.nb * 0.1) + this.hop * 2.5;
-    if (!this.stars) this.stars = Array.from({ length: 420 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random(), Math.random()]);
+    this.spin += a.dt * (wA * (0.15 + a.nm * 0.4) + wB * (0.5 + a.nm * 0.8) + wC * 0.05) * (1 + a.pulse + this.hop * 3 + hy * 2.5);
+    const speed = wA * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wB * (0.32 + a.nb * 0.6 + a.pulse * 1.1) + wC * (0.06 + a.nb * 0.1) + this.hop * 2.5 + hy * (1.2 + a.pulse * 1.5);
+    if (!this.stars) this.stars = Array.from({ length: 320 }, () => [Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random(), Math.random()]);
     g.globalCompositeOperation = 'lighter';
     if (wC > 0.01) {
       // cosmic drift: nebula clouds far away
@@ -1484,8 +1501,8 @@ const driftwaveVis = {
         const z = ((k / R) + 1 - this.ring) % 1 + 0.04;
         const rx = vx + Math.sin(this.spin * 0.7 + z * 4) * W * 0.15 * z, ry = vy + Math.cos(this.spin * 0.5 + z * 3) * H * 0.12 * z;
         const r = m * 0.22 / z;
-        const al = Math.min(1, (1 - z) * 1.4) * Math.min(1, z * 6) * 0.5 * wB;
-        g.lineWidth = Math.max(1, m * 0.006 / z);
+        const al = Math.min(1, (1 - z) * 1.4) * Math.min(1, z * 6) * (0.5 + hy * 0.4 + a.pulse * hy * 0.3) * wB;
+        g.lineWidth = Math.max(1, m * (0.006 + hy * 0.004) / z);
         for (let q = 0; q < 6; q++) {
           const a0 = this.spin * (k % 2 ? 1 : -1) + (q / 6) * TAU;
           g.strokeStyle = pal.css(z * 0.8 + q / 12, al, 0.1);
@@ -1538,44 +1555,68 @@ const driftwaveVis = {
       const v = band(a.freq, i + 1, 9, 0.6);
       this.lv[i] = v > this.lv[i] ? lerp(this.lv[i], v, 0.6) : lerp(this.lv[i], v, 0.13);
     }
-    this.ph += a.dt * (0.45 + a.nm * 0.5 + a.pulse * 0.5);
+    // ---- how hard the song is going: a drop (energy jumps with a kick) or the
+    // loudest, busiest stretch of the song pushes hy toward 1, and the whole
+    // effect goes wild with it
+    if (!this.wt) this.reset();
+    this.eFast = lerp(this.eFast, a.level, 1 - Math.exp(-a.dt / 0.4));
+    if (this.eMed < 0) this.eMed = a.level;
+    this.eMed = lerp(this.eMed, a.level, 1 - Math.exp(-a.dt / 3));
+    this.ePeak = Math.max(this.eFast, this.ePeak - a.dt * 0.005, 0.3);
+    this.kRate = lerp(this.kRate, a.kick ? 1 / Math.max(a.dt, 0.005) : 0, 1 - Math.exp(-a.dt / 1.5));
+    this.dropCD -= a.dt;
+    let dropped = false;
+    // a drop: a sudden jump (not a slow build) up to near the song's loudest
+    if (a.kick && this.dropCD <= 0 && this.eFast > this.eMed * 1.5 + 0.05 && this.eFast > this.ePeak * 0.8) { this.drop = 1; this.dropCD = 8; dropped = true; }
+    const loud = Math.max(0, Math.min(1, (this.eFast / this.ePeak - 0.72) / 0.22));
+    const busy = Math.min(1, this.kRate / 2);
+    this.drop = Math.max(this.drop * Math.exp(-a.dt / 10), 0);
+    const want = Math.min(1, Math.max(this.drop * (0.5 + 0.5 * loud), loud * (0.35 + 0.65 * busy)));
+    this.hy = lerp(this.hy, want, 1 - Math.exp(-a.dt / (want > this.hy ? 0.25 : 2)));
+    const hy = this.hy;
+    pal.boost = hy * 4;
+    this.ph += a.dt * (0.45 + a.nm * 0.5 + a.pulse * 0.5 + hy * 1.2);
     const ph = this.ph, m = Math.min(W, H);
     // ---- pose: a slow float and turn; kicks nudge it and make it punch
     this.yawV += (Math.sin(ph * 0.31) * 0.5 - this.yaw) * a.dt * 3;
-    if (a.kick) this.yawV += (Math.random() - 0.5) * (0.6 + a.nb * 1.2);
+    if (a.kick) this.yawV += (Math.random() - 0.5) * (0.6 + a.nb * 1.2) * (1 + hy * 1.8);
     this.yawV *= Math.exp(-a.dt * 2.5);
     this.yaw += this.yawV * a.dt;
-    this.punch = Math.max(this.punch * Math.exp(-a.dt * 6), a.kick ? 0.05 + a.nb * 0.05 : 0);
+    this.punch = Math.max(this.punch * Math.exp(-a.dt * 6), a.kick ? (0.05 + a.nb * 0.05) * (1 + hy * 1.6) : 0);
     // ---- the journey: every 16-26 s (on a kick) the D hops to another place:
     // 0 hyperspace (star streaks), 1 wormhole (rings), 2 cosmic drift (nebula)
-    if (!this.wt) this.reset();
     this.sceneT -= a.dt;
-    if (this.sceneT <= 0 && (a.kick || this.sceneT < -3)) {
-      this.scene = (this.scene + 1 + Math.floor(Math.random() * 2)) % 3;
-      this.sceneT = 16 + Math.random() * 10;
+    // a drop always throws the D (back) into the wormhole
+    if (dropped || (this.sceneT <= 0 && (a.kick || this.sceneT < -3))) {
+      this.scene = dropped ? 1 : this.next();
+      this.sceneT = this.stay(this.scene);
       this.hop = 1;
-      this.waves.push({ r: 1, life: 1, f: Math.random() }, { r: 0.7, life: 1, f: Math.random() });
+      this.waves.push({ r: 1, life: 1, f: Math.random() }, { r: 0.7, life: 1, f: Math.random() }, { r: 0.45, life: 1, f: Math.random() });
     }
     this.hop *= Math.exp(-a.dt * 1.6);
     const wt = this.wt;
     for (let k = 0; k < 3; k++) wt[k] = lerp(wt[k], k === this.scene ? 1 : 0, Math.min(1, a.dt * 1.2));
     const wsum = wt[0] + wt[1] + wt[2] || 1;
     const [wA, wB, wC] = [wt[0] / wsum, wt[1] / wsum, wt[2] / wsum];
-    this.jt += a.dt * (0.35 + a.nm * 0.25 + a.pulse * 0.35 + this.hop * 0.8);
+    this.jt += a.dt * (0.35 + a.nm * 0.25 + a.pulse * 0.35 + this.hop * 0.8) * (1 + hy * 1.6);
     const jt = this.jt;
     const path = (t) => [
       wA * (Math.sin(t * 0.5) * 0.18 + Math.sin(t * 0.23) * 0.07) + wB * (Math.cos(t * 0.55) * 0.17 + Math.sin(t * 0.21) * 0.05) + wC * (Math.sin(t * 0.33) * 0.2 + Math.sin(t * 0.13) * 0.06),
       wA * Math.sin(t * 0.37 + 1) * 0.15 + wB * Math.sin(t * 0.55) * 0.14 + wC * Math.sin(t * 0.26 + 1) * 0.14,
     ];
-    const [jx, jy] = path(jt), [jx2, jy2] = path(jt + 0.05);
+    // the D stays nearer centre stage (it roams wider only in the cosmic drift)
+    const reach = 0.55 + wC * 0.35;
+    const [jx, jy] = path(jt).map((v) => v * reach), [jx2, jy2] = path(jt + 0.05).map((v) => v * reach);
     const bank = Math.max(-0.6, Math.min(0.6, (jx2 - jx) * 60));
     // dive away and rush back; on a hop the D shoots off into the distance and returns
     const dive = (wA * (0.9 + 0.12 * Math.sin(jt * 0.31)) + wB * (0.86 + 0.1 * Math.sin(jt * 0.4)) + wC * (0.78 + 0.22 * Math.sin(jt * 0.29))) * (1 - this.hop * 0.45 * Math.sin(Math.min(1, (1 - this.hop) * 1.6) * Math.PI));
-    const yaw = this.yaw - bank * 0.5, pitch = Math.sin(ph * 0.23) * 0.2 + (jy2 - jy) * 20, roll = Math.sin(ph * 0.17) * 0.06 + bank * (0.6 + wB * 0.3) + this.hop * Math.sin(this.hop * 9) * 0.5;
+    const yaw = this.yaw - bank * 0.5, pitch = Math.sin(ph * 0.23) * 0.2 + (jy2 - jy) * 20, roll = Math.sin(ph * 0.17) * 0.06 + bank * (0.6 + wB * 0.3) + this.hop * Math.sin(this.hop * 9) * 0.5 + hy * Math.sin(ph * 2.3) * 0.18;
     const cY = Math.cos(yaw), sY = Math.sin(yaw), cP = Math.cos(pitch), sP = Math.sin(pitch), cR = Math.cos(roll), sR = Math.sin(roll);
-    const s = (m * (0.47 + a.nb * 0.04) * (1 + this.punch) * dive) / 272;
+    const s = (m * (0.54 + a.nb * 0.04) * (1 + this.punch) * dive) / 272;
     const ta = (cR * cY - sR * sY * sP) * s, tc = -sR * cP * s, tb = (sR * cY + cR * sY * sP) * s, td = cR * cP * s;
-    const cx = W / 2 + jx * W, cy = H / 2 + jy * H;
+    // when it's going hard, the kicks shake the camera
+    const shake = m * 0.025 * hy * a.pulse;
+    const cx = W / 2 + jx * W + (Math.random() - 0.5) * shake, cy = H / 2 + jy * H + (Math.random() - 0.5) * shake;
     // where a point z logo-pixels "behind" the face lands, as a screen offset
     const zx = sY, zy = -cY * sP;
     const back = (z) => [(cR * zx - sR * zy) * z * s, (sR * zx + cR * zy) * z * s];
@@ -1640,11 +1681,11 @@ const driftwaveVis = {
     bt.globalCompositeOperation = 'copy'; bt.drawImage(this.burst, 0, 0);
     bc.globalCompositeOperation = 'copy';
     this.swirl = lerp(this.swirl, Math.sin(ph * 0.11) > 0 ? 1 : -1, 0.01);
-    const hx = cx / 2, hy = cy / 2, z = 1.02 + a.nb * 0.025 + a.pulse * 0.05;
+    const hx = cx / 2, hy2 = cy / 2, z = 1.02 + a.nb * 0.025 + a.pulse * 0.05 + hy * 0.03;
     bc.save();
-    bc.translate(hx, hy); bc.rotate(this.swirl * (0.006 + a.nm * 0.012)); bc.scale(z, z);
+    bc.translate(hx, hy2); bc.rotate(this.swirl * (0.006 + a.nm * 0.012)); bc.scale(z, z);
     bc.globalAlpha = 0.86;
-    bc.drawImage(this.btmp, -hx, -hy);
+    bc.drawImage(this.btmp, -hx, -hy2);
     bc.restore();
     bc.globalAlpha = 1;
     bc.globalCompositeOperation = 'lighter';
@@ -1661,14 +1702,14 @@ const driftwaveVis = {
       const mir = 1 - Math.abs(((i / E + 0.3) % 1) * 2 - 1);
       const v = band(a.freq, Math.floor(mir * 30), 30, 0.65);
       if (v < 0.12) return;
-      const L = m * (0.01 + v * v * 0.12) * (1 + a.pulse * 0.6);
+      const L = m * (0.01 + v * v * 0.12) * (1 + a.pulse * 0.6) * (1 + hy * 0.9);
       bc.strokeStyle = pal.css(f * 0.6, 0.18 + v * 0.42, 0.2);
       bc.lineWidth = Math.max(1, m * 0.002 * (1 + v));
       bc.beginPath(); bc.moveTo(px / 2, py / 2); bc.lineTo((px + dx * L) / 2, (py + dy * L) / 2); bc.stroke();
     });
     // sparks thrown off on each kick
     if (a.kick) {
-      const cnt = 16 + Math.round(a.nb * 26);
+      const cnt = Math.round((16 + a.nb * 26) * (1 + hy * 1.5));
       for (let k = 0; k < cnt; k++) {
         const [px, py, dx, dy, f] = edge[Math.floor(Math.random() * E)];
         const sp = m * (0.4 + Math.random() * 1.2) * (0.6 + a.nb);
@@ -1737,6 +1778,15 @@ const driftwaveVis = {
     g.globalAlpha = 0.2 + a.pulse * 0.15;
     g.drawImage(this.b1, 0, 0, W, H);
     g.globalAlpha = 1;
+    // when it's going hard, the D splits into colour ghosts on every kick
+    const split = m * 0.018 * hy * a.pulse;
+    if (split > 1) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.4 * hy;
+      g.drawImage(this.lay, -split, -split * 0.4);
+      g.drawImage(this.lay, split, split * 0.4);
+      g.globalAlpha = 1;
+    }
     g.globalCompositeOperation = 'source-over';
     g.drawImage(this.lay, 0, 0);
   },
