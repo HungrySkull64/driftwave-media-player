@@ -10,6 +10,6 @@ Driftwave Media Player is a free media player whose source code is public. It pl
 
 **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals. Stop using the visualizers right away if you feel dizzy or unwell, or notice changes in your vision.
 
-**No warranty.** The software is provided "as is", without warranty of any kind, as stated in the [MIT License](LICENSE). The authors and contributors are not liable for how it is used.
+**No warranty.** The software is provided "as is", without warranty of any kind, as stated in the [license](LICENSE) (PolyForm Noncommercial 1.0.0, "No Liability"). The authors and contributors are not liable for how it is used.
 
 This file is not legal advice.
