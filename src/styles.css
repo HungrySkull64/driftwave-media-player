@@ -483,3 +483,17 @@ body.mini #miniBtn { color: var(--accent2); }
 .kgrid kbd { font: inherit; font-size: 12px; color: var(--accent2); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
 .keys-box .hint { font-size: 11px; color: var(--muted); margin-top: 12px; }
+
+/* Over a video, overlays skip the frosted blur. On some Windows graphics cards
+   a blurred panel over a hardware-decoded stream (YouTube and other links)
+   turned the picture black while the sound kept playing, e.g. when scrolling
+   for volume brought up the volume display. Solid-ish panels look nearly the
+   same and leave the video alone. */
+body.video-mode #volOsd, body.video-mode #nowCard,
+body.video-mode.fullscreen #bar, body.video-mode.fullscreen #queuePanel,
+body.video-mode.mini #winCtl { backdrop-filter: none; }
+body.video-mode #volOsd { background: rgba(19, 19, 29, .92); }
+body.video-mode #nowCard { background: rgba(19, 19, 29, .86); }
+body.video-mode.fullscreen #bar { background: rgba(19, 19, 29, .92); }
+body.video-mode.fullscreen #queuePanel { background: rgba(19, 19, 29, .95); }
+body.video-mode.mini #winCtl { background: rgba(11, 11, 18, .8); }

@@ -85,6 +85,14 @@ function closeUrlBox() {
   els.urlInput.blur();
 }
 $('urlClose').addEventListener('click', closeUrlBox);
+// Clicking anywhere outside the box (and its Stream / Download choices) closes
+// it. It stays open while a link is being looked up, so the result can show,
+// and switching to another app to copy a link doesn't close it.
+document.addEventListener('pointerdown', (e) => {
+  if (els.urlBox.classList.contains('hidden') || els.urlInput.disabled) return;
+  if (els.urlBox.contains(e.target) || e.target.closest?.('#linkBtn')) return;
+  closeUrlBox();
+});
 els.urlInput.addEventListener('input', showUrlActions);
 els.urlInput.addEventListener('keydown', (e) => {
   e.stopPropagation();               // don't trigger player shortcuts while typing
