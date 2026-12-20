@@ -2,7 +2,7 @@
 
 # Driftwave Media Player
 
-A minimal, free media player for Windows, with its source code open for anyone to read. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
+A minimal, free media player for Windows, Linux and Mac, with its source code open for anyone to read. It plays music, videos and links from sites like YouTube and Twitch, with psychedelic visualizers that react to your music. There's no library to manage and no clutter: drop something in and press play.
 
 <p align="center"><img src="docs/visualizers.png" width="720" alt="The visualizers"></p>
 
@@ -25,8 +25,10 @@ A minimal, free media player for Windows, with its source code open for anyone t
 Grab the latest version from [Releases](https://github.com/HungrySkull64/driftwave-media-player/releases):
 - **Driftwave-Media-Player-Setup-x.y.z.exe** installs the app, adds Start menu and desktop shortcuts, and adds Driftwave to **Open with** for music and video files.
 - Or unzip the portable build and run **Driftwave Media Player.exe**.
+- **Linux:** the **.AppImage** runs without installing (make it executable, then open it), or install the **.deb** with `sudo apt install ./Driftwave-Media-Player-x.y.z-linux-amd64.deb`.
+- **Mac:** the **.dmg** (`mac-arm64` for Apple Silicon, `mac-x64` for Intel). Drag Driftwave into Applications.
 
-The app isn't code-signed yet, so Windows SmartScreen may say "Unknown publisher": click **More info → Run anyway**.
+The app isn't code-signed yet. On Windows, SmartScreen may say "Unknown publisher": click **More info → Run anyway**. On a Mac, the first launch says macOS can't verify it: click **Done**, then **System Settings → Privacy & Security → Open Anyway** (once).
 
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
@@ -94,6 +96,9 @@ npm run check        # syntax + script load-order check
 npm run lint         # ESLint
 npm test             # unit tests (Node's built-in test runner)
 npm run package:win  # build dist/Driftwave Media Player-win32-x64/Driftwave Media Player.exe
+npm run dist:win     # Windows installer (dist/installer)
+npm run dist:linux   # Linux AppImage and .deb
+npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 ```
 
 ### Where things live

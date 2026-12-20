@@ -34,7 +34,8 @@ async function checkAppUpdate() {
     if (res.status === 404) return { ok: true, version: app.getVersion(), available: false, note: 'No releases published yet' };
     if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
     const rel = await res.json();
-    const setup = (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name));
+    // Only Windows installs updates itself; Mac and Linux open the download page.
+    const setup = process.platform === 'win32' ? (rel.assets || []).find((a) => /setup.*\.exe$/i.test(a.name)) : null;
     // Only trust the installer's own GitHub address and its published SHA-256.
     const sha = /^sha256:([0-9a-f]{64})$/i.exec(setup?.digest || '')?.[1]?.toLowerCase() || null;
     const okUrl = /^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(setup?.browser_download_url || '');

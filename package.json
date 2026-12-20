@@ -1,7 +1,7 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "A minimal, free music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -12,8 +12,10 @@
     "lint": "eslint .",
     "test": "node --test test/*.test.js",
     "ffmpeg": "node scripts/fetch-ffmpeg.js",
-    "package:win": "node scripts/fetch-ffmpeg.js && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=^/test --ignore=^/eslint\\.config\\.js --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 HungrySkull Media\" --win32metadata.CompanyName=\"HungrySkull Media\" --extra-resource=build/ffmpeg",
-    "dist:win": "node scripts/fetch-ffmpeg.js && electron-builder --win nsis --x64"
+    "package:win": "node scripts/fetch-ffmpeg.js --platform=win32 --arch=x64 && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=^/test --ignore=^/eslint\\.config\\.js --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 HungrySkull Media\" --win32metadata.CompanyName=\"HungrySkull Media\" --extra-resource=build/ffmpeg",
+    "dist:win": "node scripts/fetch-ffmpeg.js --platform=win32 --arch=x64 && electron-builder --win nsis --x64",
+    "dist:linux": "node scripts/fetch-ffmpeg.js --platform=linux --arch=x64 && electron-builder --linux AppImage deb --x64",
+    "dist:mac": "node scripts/fetch-ffmpeg.js --platform=darwin --arch=arm64 --force && electron-builder --mac dmg --arm64 && node scripts/fetch-ffmpeg.js --platform=darwin --arch=x64 --force && electron-builder --mac dmg --x64"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
@@ -53,6 +55,73 @@
           ]
         }
       ]
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.music",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Driftwave-Media-Player-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Driftwave Media Player"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "synopsis": "Minimal music and video player with trippy visualizers",
+      "maintainer": "HungrySkull Media <HungrySkull64@users.noreply.github.com>",
+      "mimeTypes": [
+        "audio/aac",
+        "audio/flac",
+        "audio/mp4",
+        "audio/mpeg",
+        "audio/ogg",
+        "audio/opus",
+        "audio/wav",
+        "audio/x-aiff",
+        "audio/x-ape",
+        "audio/x-matroska",
+        "audio/x-ms-wma",
+        "video/3gpp",
+        "video/mp2t",
+        "video/mp4",
+        "video/mpeg",
+        "video/quicktime",
+        "video/webm",
+        "video/x-flv",
+        "video/x-m4v",
+        "video/x-matroska",
+        "video/x-ms-wmv",
+        "video/x-msvideo"
+      ],
+      "executableName": "driftwave",
+      "artifactName": "Driftwave-Media-Player-${version}-linux-${arch}.${ext}",
+      "syncDesktopName": true
     },
     "nsis": {
       "oneClick": false,
@@ -229,5 +298,7 @@
   "author": "HungrySkull Media",
   "dependencies": {
     "music-metadata": "^13.6.1"
-  }
+  },
+  "homepage": "https://github.com/HungrySkull64/driftwave-media-player",
+  "desktopName": "driftwave.desktop"
 }

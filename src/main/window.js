@@ -57,7 +57,11 @@ function createWindow() {
       backgroundThrottling: false, // keep music timing tight while minimized
     },
   });
-  Menu.setApplicationMenu(null);
+  // Windows and Linux: no menu bar. Mac always has one at the top of the
+  // screen, and copy/paste/quit shortcuts only work through it.
+  Menu.setApplicationMenu(process.platform === 'darwin'
+    ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+    : null);
   // Security: the window only ever shows the app's own page. Links never open
   // inside it, and it asks for no permissions (camera, location…). Fullscreen
   // is done by the window itself (setFullScreen), so it needs no permission.

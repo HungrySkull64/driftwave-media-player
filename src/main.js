@@ -44,6 +44,14 @@ if (!app.requestSingleInstanceLock()) {
     sendFiles(filesFromArgv(argv));
   });
 
+  // Mac: files opened from Finder (or dropped on the Dock icon) arrive here,
+  // not on the command line. This can fire before the app is ready.
+  app.on('open-file', (e, file) => {
+    e.preventDefault();
+    if (app.isReady()) focusWindow();
+    sendFiles([file]);
+  });
+
   ipcMain.on('renderer-ready', rendererIsReady);
   setupMenuIpc(getWin);
 

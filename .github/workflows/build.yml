@@ -1,4 +1,4 @@
-name: Build Windows installer
+name: Build Windows, Linux and Mac
 
 on:
   release:
@@ -9,8 +9,26 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            dist: dist:win
+            files: dist/installer/*.exe
+          - os: ubuntu-latest
+            name: linux
+            dist: dist:linux
+            files: |
+              dist/installer/*.AppImage
+              dist/installer/*.deb
+          - os: macos-latest
+            name: mac
+            dist: dist:mac
+            files: dist/installer/*.dmg
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,30 +48,35 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Build installer (includes FFmpeg)
-        run: npm run dist:win
+      - name: Build (includes FFmpeg)
+        run: npm run ${{ matrix.dist }}
 
-      # FFmpeg is GPL: put its exact source next to the installer we publish.
+      # FFmpeg is GPL: put its exact source next to the builds we publish.
       - name: Fetch FFmpeg source
         if: github.event_name == 'release'
         shell: bash
         run: |
-          short=$(cat build/ffmpeg/COMMIT)
-          commit=$(curl -fsSL "https://api.github.com/repos/FFmpeg/FFmpeg/commits/$short" -H "Authorization: Bearer ${{ github.token }}" | python -c "import json,sys; print(json.load(sys.stdin)['sha'])" || echo "$short")
-          curl -fsSL -o "dist/installer/FFmpeg-source-$commit.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/$commit.tar.gz"
-          cp build/ffmpeg/SOURCE.txt dist/installer/FFmpeg-SOURCE.txt
+          if [ -f build/ffmpeg/COMMIT ]; then
+            short=$(cat build/ffmpeg/COMMIT)
+            ref=$(curl -fsSL "https://api.github.com/repos/FFmpeg/FFmpeg/commits/$short" -H "Authorization: Bearer ${{ github.token }}" | python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])" || echo "$short")
+            curl -fsSL -o "dist/installer/FFmpeg-source-$ref.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/$ref.tar.gz"
+          else
+            tag=$(cat build/ffmpeg/TAG)
+            curl -fsSL -o "dist/installer/FFmpeg-source-$tag.tar.gz" "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/$tag.tar.gz"
+          fi
+          cp build/ffmpeg/SOURCE.txt "dist/installer/FFmpeg-SOURCE-${{ matrix.name }}.txt"
 
-      - name: Upload installer artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Driftwave-Media-Player-Setup
-          path: dist/installer/*.exe
+          name: Driftwave-Media-Player-${{ matrix.name }}
+          path: ${{ matrix.files }}
 
-      - name: Publish GitHub release
+      - name: Publish to the GitHub release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/installer/*.exe
+            ${{ matrix.files }}
             dist/installer/FFmpeg-source-*.tar.gz
-            dist/installer/FFmpeg-SOURCE.txt
+            dist/installer/FFmpeg-SOURCE-*.txt
