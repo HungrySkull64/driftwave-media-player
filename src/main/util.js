@@ -134,4 +134,55 @@ function sameInstall(regOutput, exePath) {
   return norm(m[1]) === norm(exePath);
 }
 
-module.exports = { sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+
+// ---------------------------------------------------------------- Editor link
+/** Version of the editor link protocol (docs/editor-link.md). Bump on breaking changes. */
+const LINK_PROTOCOL = 1;
+/** What each command may carry, and how to check it. */
+const LINK_COMMANDS = {
+  hello: {},
+  state: {},
+  play: {},
+  pause: {},
+  toggle: {},
+  open: { path: 'string', at: 'number?', paused: 'boolean?' },
+  seek: { time: 'number' },
+  step: { frames: 'number', fps: 'number?' },
+  speed: { rate: 'number' },
+};
+/**
+ * Read one line from an editor: {"id": 1, "cmd": "seek", "time": 12.5}.
+ * Returns { id, cmd, args } or { id, error }. Unknown keys are dropped.
+ */
+function parseLinkMessage(line) {
+  let m;
+  try { m = JSON.parse(line); } catch { return { id: null, error: 'Not JSON' }; }
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { id: null, error: 'Expected an object' };
+  const id = typeof m.id === 'number' || typeof m.id === 'string' ? m.id : null;
+  const spec = typeof m.cmd === 'string' && Object.hasOwn(LINK_COMMANDS, m.cmd) ? LINK_COMMANDS[m.cmd] : null;
+  if (!spec) return { id, error: `Unknown command: ${String(m.cmd).slice(0, 40)}` };
+  const args = {};
+  for (const [key, type] of Object.entries(spec)) {
+    const optional = type.endsWith('?');
+    const want = optional ? type.slice(0, -1) : type;
+    const v = m[key];
+    if (v === undefined || v === null) {
+      if (optional) continue;
+      return { id, error: `${m.cmd} needs ${key}` };
+    }
+    if (typeof v !== want || (want === 'number' && !Number.isFinite(v))) return { id, error: `${key} must be a ${want}` };
+    args[key] = v;
+  }
+  return { id, cmd: m.cmd, args };
+}
+
+/** "--at=83.5" or "--at=1:23.5" on the command line: start the opened file there (seconds). */
+function atFromArgv(argv) {
+  const a = argv.find((x) => typeof x === 'string' && x.startsWith('--at='));
+  if (!a) return 0;
+  const parts = a.slice(5).split(':');
+  if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return 0;
+  return parts.reduce((sum, p) => sum * 60 + Number(p), 0);
+}
+
+module.exports = { LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

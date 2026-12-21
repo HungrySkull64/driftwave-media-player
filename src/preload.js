@@ -23,6 +23,13 @@ contextBridge.exposeInMainWorld('driftwave', {
   privacyInfo: () => ipcRenderer.invoke('privacy-info'),
   setPrivate: (on) => ipcRenderer.invoke('set-private', !!on),
   clearTraces: () => ipcRenderer.invoke('clear-traces'),
+  /** Editor link: another app (a video editor) driving the player. See docs/editor-link.md. */
+  linkInfo: () => ipcRenderer.invoke('link-info'),
+  setLink: (on) => ipcRenderer.invoke('set-link', !!on),
+  onLinkCmd: (cb) => ipcRenderer.on('link-cmd', (_e, n, cmd, args) => cb(n, cmd, args)),
+  onLinkClients: (cb) => ipcRenderer.on('link-clients', (_e, count) => cb(count)),
+  linkReply: (n, result) => ipcRenderer.send('link-reply', n, result),
+  linkEvent: (ev) => ipcRenderer.send('link-event', ev),
   /** Save a link: 'video' (best), 'video1080', 'video720', 'mp3' or 'audio' (M4A). */
   download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
   onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),

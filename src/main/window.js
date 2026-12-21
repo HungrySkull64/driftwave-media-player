@@ -25,9 +25,10 @@ function filesFromArgv(argv) {
     });
 }
 
-function sendFiles(paths) {
+/** Hand files to the window. `at` (seconds) starts the first one there (--at= on the command line). */
+function sendFiles(paths, at = 0) {
   if (!paths.length) return;
-  const items = paths.map((p) => ({ name: path.basename(p), url: pathToFileURL(p).href, path: p }));
+  const items = paths.map((p, i) => ({ name: path.basename(p), url: pathToFileURL(p).href, path: p, ...(i === 0 && at > 0 ? { at } : {}) }));
   if (win && rendererReady) win.webContents.send('open-files', items);
   else pending.push(...items);
 }

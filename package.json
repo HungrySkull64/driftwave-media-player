@@ -1,7 +1,7 @@
 {
   "name": "driftwave-media-player",
   "productName": "Driftwave Media Player",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "A minimal, free music and video player with trippy visualizers",
   "main": "src/main.js",
   "license": "PolyForm-Noncommercial-1.0.0",

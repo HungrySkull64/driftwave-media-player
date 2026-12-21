@@ -70,6 +70,7 @@ function addOpenedFiles(items) {
   const ok = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name));
   addTracks(ok.map((it) => ({
     file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path || null,
+    ...(it.at > 0 ? { start: it.at, startDone: false } : {}),   // --at= on the command line
   })), true);
 }
 

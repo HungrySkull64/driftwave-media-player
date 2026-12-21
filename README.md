@@ -18,6 +18,7 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
 - **Right-click the visuals** to step through them, jump to one, set auto-switch or skip one. Every right-click menu also has **Add**: files, a folder or a link.
 - **Right-click a video** for a compact menu: Fit / Fill / Stretch, zoom up to 4× (then drag the picture to look around, or Ctrl+scroll over it), speed, audio language, subtitles, snapshot and fullscreen.
+- **Editor link** (off by default, ⚙ › Updates): lets a video editor or another app on the same computer use Driftwave as its player, opening files at a time, playing, pausing, seeking and following the playhead. You can also start a file at a time from the command line with `--at=1:23`. See [docs/editor-link.md](docs/editor-link.md).
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
 - **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. The time sits on the right and lights up while you move through the song; the volume shows right above its slider. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
@@ -112,6 +113,8 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/main/saving.js` | Saving links, snapshots |
 | `src/main/updates.js` | Checking for and installing app updates (checksum-verified) |
 | `src/main/tools.js` | yt-dlp, Deno and FFmpeg: download, update, run |
+| `src/main/editorlink.js` | The editor link: a local pipe other apps use to drive the player ([protocol](docs/editor-link.md)) |
+| `src/main/recent.js` | Private mode: keeping files out of Windows' recent lists |
 | `src/main/config.js` | The settings file and checksum-verified downloads |
 | `src/main/util.js` | Small pure helpers (unit-tested) |
 | `src/preload.js` | The small, safe bridge between the window and the app process |
@@ -125,7 +128,7 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/app/features.js` | Sleep timer, snapshots, mini player, playlist links, chapters, shortcut sheet |
 | `src/app/input.js` | Media keys and drag and drop |
 | `src/app/visuals.js` | Visualizer switching, rotation, fullscreen, Milkdrop frame, the draw loop |
-| `src/app/extras.js` | Update checks, Open a link (Ctrl+L), saving links |
+| `src/app/extras.js` | Update checks, Open a link (Ctrl+L), saving links, Private mode, the editor link |
 | `src/visualizers.js` | The visualizers themselves |
 
 The files in `src/app/` are plain scripts loaded in order by `index.html` and share one scope, so a file may only use, *while loading*, things defined in itself or an earlier file. `npm run check` catches mistakes. CI runs the check, lint and tests before every build.

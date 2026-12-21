@@ -7,6 +7,7 @@
 //   media.js    local files: tags, folders, FFmpeg probing and live sound, subtitles
 //   saving.js   saving links, snapshots
 //   updates.js  checking for and installing app updates
+//   editorlink.js  the editor link: other apps (a video editor) driving the player
 //   tools.js    yt-dlp, Deno and FFmpeg: download, update, run
 //   config.js   the settings file and checksum-verified downloads
 const { BrowserWindow, app, dialog, ipcMain, session } = require('electron');
@@ -22,6 +23,8 @@ const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
 const { log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
+const { setupEditorLink } = require('./main/editorlink');
+const { atFromArgv } = require('./main/util');
 const { pathToFileURL } = require('url');
 // What the Add files dialog shows (same list as the page's file picker).
 const PICK_EXT = ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'webm', 'mp4', 'm4v', 'mov', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v',
@@ -46,7 +49,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     log('Opened again: showing the running window');
     focusWindow();
-    sendFiles(filesFromArgv(argv));
+    sendFiles(filesFromArgv(argv), atFromArgv(argv));
   });
 
   // Mac: files opened from Finder (or dropped on the Dock icon) arrive here,
@@ -131,7 +134,8 @@ if (!app.requestSingleInstanceLock()) {
     allowStreamsInVisualizer();
     dressStreamRequests();
     createWindow();
-    sendFiles(filesFromArgv(process.argv));
+    sendFiles(filesFromArgv(process.argv), atFromArgv(process.argv));
+    setupEditorLink(getWin, ipcMain);
     setTimeout(keepYtDlpFresh, 30000);
     // Leftover from v0.9.7 (sound was converted to files before live decoding existed).
     fs.rm(path.join(app.getPath('userData'), 'sound-cache'), { recursive: true, force: true }, () => {});

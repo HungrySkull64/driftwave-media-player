@@ -330,3 +330,111 @@ updateDownloadButton();
     showToast(n ? `Cleared ${n} recent ${n === 1 ? 'entry' : 'entries'} from Windows` : 'Nothing to clear', 2200);
   });
 })();
+
+
+// ---------- Editor link ----------
+// Lets another app on this computer (a video editor, say) open files here, play,
+// pause, seek and follow the playhead, over a local pipe that the app process
+// runs (src/main/editorlink.js). Off unless turned on in ⚙. Protocol: docs/editor-link.md.
+(() => {
+  const api = window.driftwave;
+  if (!api?.linkInfo) return;
+  const seg = $('linkSeg');
+  let editors = 0;
+  let ticker = null;
+
+  const linkState = () => {
+    const t = tracks[current];
+    return {
+      file: t ? t.filename : null,
+      path: t?.path || null,
+      link: t?.pageUrl || null,
+      title: t ? t.name : null,
+      time: t ? +audio.currentTime.toFixed(3) : 0,
+      duration: t && isFinite(audio.duration) ? +audio.duration.toFixed(3) : null,
+      paused: !t || audio.paused,
+      video: !!t && audio.videoWidth > 0,
+      width: t ? audio.videoWidth : 0,
+      height: t ? audio.videoHeight : 0,
+      rate: audio.playbackRate,
+    };
+  };
+  const tell = () => { if (editors) api.linkEvent({ event: 'state', ...linkState() }); };
+  const tick = () => {
+    clearInterval(ticker);
+    ticker = null;
+    if (editors && current !== -1 && !audio.paused) {
+      ticker = setInterval(() => api.linkEvent({ event: 'time', time: +audio.currentTime.toFixed(3) }), 100);
+    }
+  };
+  for (const d of decks) {
+    for (const type of ['play', 'pause', 'seeked', 'loadedmetadata', 'ratechange', 'emptied']) {
+      d.el.addEventListener(type, (e) => { if (isActive(e)) { tell(); tick(); } });
+    }
+    d.el.addEventListener('ended', (e) => { if (isActive(e) && editors) api.linkEvent({ event: 'ended', file: tracks[current]?.filename || null }); });
+  }
+
+  const noFile = { ok: false, error: 'Nothing is open' };
+  const commands = {
+    state: () => linkState(),
+    play: () => { if (current === -1) return noFile; play(); return {}; },
+    pause: () => { pause(); return {}; },
+    toggle: () => { if (current === -1) return noFile; togglePlay(); return {}; },
+    open: (a) => {
+      const now = tracks[current];
+      // Already playing that file: just go to the time.
+      if (now?.path === a.path) {
+        if (a.at !== undefined && isFinite(audio.duration)) audio.currentTime = Math.max(0, Math.min(audio.duration, a.at));
+        if (a.paused) pause(); else play();
+        return {};
+      }
+      const t = { file: null, filename: a.name, name: prettyName(a.name), url: a.url, path: a.path };
+      if (a.at > 0) { t.start = a.at; t.startDone = false; }
+      tracks.push(t);
+      renderQueue();
+      els.empty.classList.add('hidden');
+      loadTags(t);
+      playIndex(tracks.length - 1, !a.paused);
+      return {};
+    },
+    seek: (a) => {
+      if (current === -1) return noFile;
+      if (fadeTimer) cancelFade();
+      const end = isFinite(audio.duration) ? audio.duration : Infinity;
+      audio.currentTime = Math.max(0, Math.min(end, a.time));
+      return {};
+    },
+    step: (a) => {
+      if (current === -1) return noFile;
+      pause();
+      const fps = Math.max(1, Math.min(240, a.fps || 30));
+      const end = isFinite(audio.duration) ? audio.duration : Infinity;
+      audio.currentTime = Math.max(0, Math.min(end, audio.currentTime + a.frames / fps));
+      return {};
+    },
+    speed: (a) => {
+      if (!SPEEDS.includes(a.rate)) return { ok: false, error: `rate must be one of ${SPEEDS.join(', ')}` };
+      setSpeed(a.rate);
+      return {};
+    },
+  };
+  api.onLinkCmd((n, cmd, args) => {
+    let result;
+    try { result = commands[cmd] ? commands[cmd](args || {}) : { ok: false, error: 'Unknown command' }; } catch (err) { result = { ok: false, error: err.message || String(err) }; }
+    api.linkReply(n, result);
+  });
+  api.onLinkClients((count) => { editors = count; tell(); tick(); });
+
+  const apply = (info) => {
+    renderSeg(seg, info.on ? 'on' : 'off');
+    $('linkRow').title = info.on ? `Editors connect at ${info.address} (protocol ${info.protocol})` : '';
+  };
+  api.linkInfo().then((info) => { editors = info.editors || 0; apply(info); tick(); });
+  seg.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const info = await api.setLink(b.dataset.v === 'on');
+    apply(info);
+    showToast(info.on ? 'Editor link on: apps on this computer can control Driftwave' : 'Editor link off', 2600);
+  });
+})();
