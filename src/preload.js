@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('driftwave', {
   scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
   /** Ask the user to pick a folder, then scan it. */
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
+  pickFiles: () => ipcRenderer.invoke('pick-files'),
+  privacyInfo: () => ipcRenderer.invoke('privacy-info'),
+  setPrivate: (on) => ipcRenderer.invoke('set-private', !!on),
+  clearTraces: () => ipcRenderer.invoke('clear-traces'),
   /** Save a link: 'video' (best), 'video1080', 'video720', 'mp3' or 'audio' (M4A). */
   download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
   onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),
@@ -69,6 +73,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** True fullscreen (covers the taskbar). Leave `on` out to flip it. */
   setFullscreen: (on) => ipcRenderer.invoke('set-fullscreen', on),
   onFullscreen: (cb) => ipcRenderer.on('fullscreen', (_e, on) => cb(!!on)),
+  onCursorMoved: (cb) => ipcRenderer.on('cursor-moved', () => cb()),
   soundFlow: (id, go) => ipcRenderer.send('sound-flow', id, go),
   onSound: (cb) => {
     ipcRenderer.on('sound-data', (_e, id, chunk) => cb('data', id, chunk));

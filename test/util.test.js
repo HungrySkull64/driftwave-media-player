@@ -116,3 +116,18 @@ test('sameInstall matches the Default apps entry to this exe on any drive', () =
   assert.equal(sameInstall(out, 'C:\\Users\\Lux\\AppData\\Local\\Programs\\Driftwave Media Player\\Driftwave Media Player.exe'), false);
   assert.equal(sameInstall('', 'C:\\x.exe'), false);
 });
+
+test('Clear now only matches music, video and playlist shortcuts in Windows Recent', () => {
+  const Module = require('module');
+  const orig = Module._load;
+  Module._load = function (req, ...rest) { return req === 'electron' ? { app: {} } : orig.call(this, req, ...rest); };
+  try {
+    const { MEDIA_LNK } = require('../src/main/recent');
+    assert.ok(MEDIA_LNK.test('Song.mp3.lnk'));
+    assert.ok(MEDIA_LNK.test('Movie (2020).MKV.lnk'));
+    assert.ok(MEDIA_LNK.test('Mix.m3u8.lnk'));
+    assert.ok(!MEDIA_LNK.test('Report.docx.lnk'));
+    assert.ok(!MEDIA_LNK.test('Music.lnk'));
+    assert.ok(!MEDIA_LNK.test('song.mp3'));
+  } finally { Module._load = orig; }
+});

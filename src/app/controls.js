@@ -5,12 +5,12 @@
 els.play.addEventListener('click', togglePlay);
 els.next.addEventListener('click', next);
 els.prev.addEventListener('click', prev);
-els.open.addEventListener('click', () => els.fileInput.click());
+els.open.addEventListener('click', () => openFilesDialog());
 $('linkBtn').addEventListener('click', (e) => {
   e.stopPropagation();
   if (els.urlBox.classList.contains('hidden')) openUrlBox(); else closeUrlBox();
 });
-els.emptyOpen.addEventListener('click', () => els.fileInput.click());
+els.emptyOpen.addEventListener('click', () => openFilesDialog());
 els.fileInput.addEventListener('change', () => {
   addFiles(els.fileInput.files);
   els.fileInput.value = '';
@@ -378,7 +378,7 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k === 'Escape' && isFullscreen && $('keys').classList.contains('hidden') && els.settings.classList.contains('hidden')) toggleFullscreen(false);
   else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }
-  else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); els.fileInput.click(); }
+  else if (k.toLowerCase() === 'o' && e.ctrlKey) { e.preventDefault(); openFilesDialog(); }
   else if (k.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); openUrlBox(); }
   else if (k === '?') toggleKeys();
   else if (k === '[' || k === ']') jumpChapter(k === ']' ? 1 : -1);

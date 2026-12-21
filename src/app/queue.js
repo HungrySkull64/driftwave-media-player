@@ -38,6 +38,16 @@ async function addPlaylist(file, playNow) {
   showToast(`Added ${items.length} from ${file.split(/[\\/]/).pop()}`, 2200);
 }
 
+/** Ctrl+O, ＋ and "Files…": the app's own dialog (falls back to the page's picker). */
+async function openFilesDialog() {
+  if (!window.driftwave?.pickFiles) return els.fileInput.click();
+  const items = await window.driftwave.pickFiles();
+  for (const it of items) if (PLAYLIST_EXT.test(it.name)) addPlaylist(it.path, false);
+  const media = items.filter((it) => MEDIA_EXT.test(it.name) || VIDEO_EXT.test(it.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  addTracks(media.map((it) => ({ file: null, filename: it.name, name: prettyName(it.name), url: it.url, path: it.path })), false);
+}
+
 function addFiles(fileList) {
   for (const f of Array.from(fileList)) if (PLAYLIST_EXT.test(f.name)) addPlaylist(window.driftwave?.pathFor(f), false);
   const files = Array.from(fileList).filter(
@@ -232,7 +242,7 @@ function onTrackChanged(goingBack = false) {
 function play() {
   if (current === -1) {
     if (tracks.length) return playIndex(0);
-    return els.fileInput.click();
+    return openFilesDialog();
   }
   ensureAudioGraph();
   if (ctx.state === 'suspended') ctx.resume();
@@ -298,8 +308,10 @@ function updateNowPlaying() {
   els.subtitle.title = `${label} · ${current + 1} of ${tracks.length}`;
   if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
   else els.thumb.classList.remove('show');
-  document.title = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave`;
-  $('tbTitle').textContent = document.title;
+  const songTitle = `${t.tags?.artist ? t.tags.artist + ' – ' : ''}${t.name} – Driftwave`;
+  // Private mode: Windows (taskbar, Alt+Tab) only ever sees the app's name.
+  document.title = privateMode ? 'Driftwave Media Player' : songTitle;
+  $('tbTitle').textContent = songTitle;
   updateMarquee();
 }
 

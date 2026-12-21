@@ -213,7 +213,7 @@ function addMenuItems() {
   return [
     { title: 'Add' },
     { actions: true, chips: [
-      { label: 'Files…', tip: 'Add files to Up next (Ctrl+O)', close: true, action: () => els.fileInput.click() },
+      { label: 'Files…', tip: 'Add files to Up next (Ctrl+O)', close: true, action: () => openFilesDialog() },
       { label: 'Folder…', tip: 'Add a folder to Up next (Ctrl+Shift+O)', close: true, action: () => openFolder() },
       { label: 'Link…', tip: 'Play a link (Ctrl+L)', close: true, action: () => openUrlBox() },
     ] },

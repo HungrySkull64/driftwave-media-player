@@ -279,3 +279,6 @@ function unloadDeck(d) {
 // Play / pause icons for the big round button (used in queue.js).
 const PLAY_ICON = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8a.9.9 0 0 0 1.4.75l9.3-6.4a.9.9 0 0 0 0-1.5l-9.3-6.4a.9.9 0 0 0-1.4.75z"/></svg>';
 const PAUSE_ICON = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>';
+
+// Private mode (⚙ Updates › Private mode): Windows gets no song names or files to remember.
+let privateMode = false;

@@ -301,3 +301,32 @@ function linkBoxStatus(m) {
 }
 updateDownloadButton();
 
+
+// ---------- Private mode ----------
+// On: Windows doesn't keep track of what Driftwave plays (recent files, the
+// taskbar list, song names in the media overlay and window title).
+// "clear traces" removes the music and video entries already there.
+(async () => {
+  const info = await window.driftwave?.privacyInfo?.();
+  if (!info?.available) return;
+  const seg = $('privSeg');
+  const apply = (on) => {
+    privateMode = on;
+    renderSeg(seg, on ? 'on' : 'off');
+    if (current !== -1) { updateNowPlaying(); updateMediaSession(); }
+  };
+  $('privRow').classList.remove('hidden');
+  apply(info.on);
+  seg.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const on = b.dataset.v === 'on';
+    apply(on);
+    await window.driftwave.setPrivate(on);
+    showToast(on ? "Private mode on: Windows won't keep track of what you play" : 'Private mode off', 2600);
+  });
+  $('privClear').addEventListener('click', async () => {
+    const n = await window.driftwave.clearTraces();
+    showToast(n ? `Cleared ${n} recent ${n === 1 ? 'entry' : 'entries'} from Windows` : 'Nothing to clear', 2200);
+  });
+})();

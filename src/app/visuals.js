@@ -197,6 +197,10 @@ function wake() {
 }
 document.addEventListener('mousemove', wake);
 document.addEventListener('pointerdown', wake);
+// The app also reports cursor moves itself, in case the page stops getting
+// mouse events (seen in fullscreen on Windows), and any key shows the bar too.
+window.driftwave?.onCursorMoved?.(() => { if (isFullscreen) wake(); });
+document.addEventListener('keydown', () => { if (isFullscreen) wake(); });
 
 // ---------- Milkdrop ----------
 // Milkdrop presets need eval, which the player's own page never allows, so they

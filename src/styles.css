@@ -28,6 +28,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #winCtl button:hover { background: #1f1f30; color: var(--text); }
 #winCtl .close:hover { background: #c4314b; color: #fff; }
 body.fullscreen #titlebar, body.fullscreen #winCtl { display: none; }
+/* Nothing may act as a window drag area in fullscreen: Windows doesn't send the
+   page mouse moves over drag areas, and the bar would never wake up. */
+body.fullscreen, body.fullscreen * { -webkit-app-region: no-drag !important; }
 #urlBox { top: 48px !important; }
 body:not(.mini) .mini-only { display: none; }
 

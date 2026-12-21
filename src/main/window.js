@@ -74,11 +74,12 @@ function createWindow() {
   // True fullscreen: the whole screen, taskbar included. The page is told so it
   // can hide the controls until the mouse moves.
   win.on('enter-full-screen', () => {
+    watchCursor(true);
     win?.webContents.send('fullscreen', true);
     fitFullscreen();
     setTimeout(fitFullscreen, 300); // Windows can settle the size a moment later
   });
-  win.on('leave-full-screen', () => win?.webContents.send('fullscreen', false));
+  win.on('leave-full-screen', () => { watchCursor(false); win?.webContents.send('fullscreen', false); });
   if (fits && saved.max) win.maximize();
   watchWindow(win, () => rendererReady);
   win.loadFile(path.join(SRC, 'index.html'));
@@ -94,7 +95,29 @@ function createWindow() {
   });
   win.on('maximize', () => win?.webContents.send('maximized', true));
   win.on('unmaximize', () => win?.webContents.send('maximized', false));
-  win.on('closed', () => { win = null; rendererReady = false; mini = false; normalBounds = null; });
+  win.on('closed', () => { watchCursor(false); win = null; rendererReady = false; mini = false; normalBounds = null; });
+}
+
+// In fullscreen the control bar hides until the mouse moves. The page's own
+// mouse events can stop arriving on Windows (frameless window), which left the
+// bar hidden for good, so the app also watches the cursor itself and tells the
+// page whenever it moves over the window.
+let cursorTimer = null;
+let lastCursor = null;
+function watchCursor(on) {
+  clearInterval(cursorTimer);
+  cursorTimer = null;
+  lastCursor = null;
+  if (!on) return;
+  cursorTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return watchCursor(false);
+    const p = screen.getCursorScreenPoint();
+    const moved = lastCursor && (p.x !== lastCursor.x || p.y !== lastCursor.y);
+    lastCursor = p;
+    if (!moved) return;
+    const b = win.getBounds();
+    if (p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height) win.webContents.send('cursor-moved');
+  }, 150);
 }
 
 // ---------------------------------------------------------------- Mini player

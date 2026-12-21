@@ -6,6 +6,11 @@
 function updateMediaSession() {
   if (!('mediaSession' in navigator) || current === -1) return;
   const t = tracks[current];
+  // Private mode: the Windows media overlay just says Driftwave (media keys still work).
+  if (privateMode) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Driftwave Media Player', artwork: [{ src: 'assets/icon.png', sizes: '256x256', type: 'image/png' }] });
+    return;
+  }
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.name,
     artist: t.tags?.artist || '',

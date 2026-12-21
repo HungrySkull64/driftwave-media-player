@@ -21,6 +21,11 @@ const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApp
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
 const { log, setupStartupSafety } = require('./main/startup');
+const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
+const { pathToFileURL } = require('url');
+// What the Add files dialog shows (same list as the page's file picker).
+const PICK_EXT = ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'webm', 'mp4', 'm4v', 'mov', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v',
+  'mpg', 'mpeg', 'vob', 'mts', 'm2ts', '3gp', 'divx', 'wma', 'aif', 'aiff', 'ape', 'wv', 'mka', 'ac3', 'dts', 'm3u', 'm3u8'];
 
 // Lets the player see (and switch) the sound tracks inside MKV/MP4 files.
 app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
@@ -105,8 +110,20 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('win-ctl', (_e, action) => winControl(String(action)));
   ipcMain.on('mini-drag', (_e, phase, dx, dy) => miniDrag(String(phase), Number(dx) || 0, Number(dy) || 0));
   ipcMain.handle('set-fullscreen', (_e, on) => setFullscreen(typeof on === 'boolean' ? on : undefined));
+  // Open files through the app's own dialog, so Private mode can keep them out of Windows Recent.
+  ipcMain.handle('pick-files', async () => {
+    const r = await dialog.showOpenDialog(getWin(), {
+      title: 'Add files',
+      properties: ['openFile', 'multiSelections', ...(noRecent() ? ['dontAddToRecent'] : [])],
+      filters: [{ name: 'Music, videos and playlists', extensions: PICK_EXT }, { name: 'All files', extensions: ['*'] }],
+    });
+    return r.canceled ? [] : r.filePaths.map((p) => ({ name: path.basename(p), url: pathToFileURL(p).href, path: p }));
+  });
+  ipcMain.handle('privacy-info', () => ({ available: process.platform === 'win32', on: noRecent() }));
+  ipcMain.handle('set-private', (_e, on) => setNoRecent(!!on));
+  ipcMain.handle('clear-traces', () => clearRecentMedia());
   ipcMain.handle('pick-folder', async () => {
-    const r = await dialog.showOpenDialog(getWin(), { title: 'Play a folder', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(getWin(), { title: 'Play a folder', properties: ['openDirectory', ...(noRecent() ? ['dontAddToRecent'] : [])] });
     return r.canceled || !r.filePaths[0] ? [] : scanFolder(r.filePaths[0]);
   });
 
