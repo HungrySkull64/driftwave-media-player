@@ -155,7 +155,7 @@ async function streamLink() {
 
 // ---------- Default player ----------
 // Windows only lets apps open its Default apps page, so that's what both the
-// one-time card (first launch) and ⚙ › Updates › Default player do.
+// one-time card (first launch) and ⚙ › App › Default player do.
 const defCard = $('defCard');
 function closeDefCard() { defCard.classList.add('hidden'); localStorage.setItem('defaultAsked', '1'); }
 async function openDefaultApps() {
@@ -388,6 +388,7 @@ updateDownloadButton();
         if (a.paused) pause(); else play();
         return {};
       }
+      if (!MEDIA_EXT.test(a.name) && !VIDEO_EXT.test(a.name)) return { ok: false, error: 'Not a music or video file' };
       const t = { file: null, filename: a.name, name: prettyName(a.name), url: a.url, path: a.path };
       if (a.at > 0) { t.start = a.at; t.startDone = false; }
       tracks.push(t);

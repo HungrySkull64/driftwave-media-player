@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Ask the user to pick a folder, then scan it. */
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   pickFiles: () => ipcRenderer.invoke('pick-files'),
+  /** The Driftwave logo as a data URL (for the Windows media overlay). */
+  appArt: () => ipcRenderer.invoke('app-art'),
   privacyInfo: () => ipcRenderer.invoke('privacy-info'),
   setPrivate: (on) => ipcRenderer.invoke('set-private', !!on),
   clearTraces: () => ipcRenderer.invoke('clear-traces'),

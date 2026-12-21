@@ -152,6 +152,9 @@ body.mini #infoCard { display: none; }
 .icon.big { width: 42px; height: 42px; font-size: 17px; background: var(--text); color: var(--bg); }
 .icon.big:hover { background: #fff; color: var(--bg); }
 .icon svg.glyph { width: 18px; height: 18px; fill: currentColor; stroke: none; display: block; }
+/* Line icons (＋, link, snapshot, fullscreen, mini, settings, Up next, volume): one stroke weight for the whole bar. */
+.icon svg.line { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+body.mini .icon svg.line { width: 16px; height: 16px; }
 .icon.big svg.glyph { width: 20px; height: 20px; }
 body.mini .icon svg.glyph { width: 15px; height: 15px; }
 body.mini .icon.big svg.glyph { width: 17px; height: 17px; }
@@ -313,8 +316,6 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
   border: 3px solid var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
 .eq-band input[type=range]:hover::-webkit-slider-thumb { border-color: var(--accent2); }
 
-#linkBtn { font-size: 13px; filter: grayscale(1) brightness(1.6); }
-#linkBtn:hover { filter: none; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .chips button { font-size: 11px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line);
@@ -400,8 +401,6 @@ body.fullscreen.awake #subs { bottom: max(6%, 110px); transition: bottom .3s; }
 #subsSel:focus { border-color: var(--accent); }
 
 /* Snapshot: a soft flash; overlays step aside while the picture is taken. */
-#snapBtn { font-size: 14px; filter: grayscale(1) brightness(1.6); }
-#snapBtn:hover { filter: none; }
 #flash { position: absolute; inset: 0; z-index: 6; background: #fff; opacity: 0; pointer-events: none; }
 #flash.go { animation: snapflash .45s ease-out; }
 @keyframes snapflash { 0% { opacity: .35; } 100% { opacity: 0; } }
@@ -475,7 +474,6 @@ body.mini #seek { height: 3px; border-radius: 0; transition: height .15s;
 body.mini .seek:hover #seek { height: 6px; }
 body.mini #seek::-webkit-slider-thumb { width: 10px; height: 10px; }
 body.mini #qualBadge { top: 8px; right: 8px; }
-#miniBtn { font-size: 16px; }
 body.mini #miniBtn { color: var(--accent2); }
 
 /* Foldable "In rotation" list in ⚙ */

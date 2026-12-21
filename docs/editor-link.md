@@ -2,7 +2,7 @@
 
 The editor link lets another app on the same computer, such as a video editor, use Driftwave as its player. That app can open a file at a given time, play, pause, seek, step frames, change the speed, and follow Driftwave's playhead as it moves.
 
-It's **off by default**. Turn it on in ⚙ › Updates › **Editor link**. It's a local pipe, not a network port, so nothing outside the computer can connect, and on Linux and Mac only your own user account can.
+It's **off by default**. Turn it on in ⚙ › App › **Editor link**. It's a local pipe, not a network port, so nothing outside the computer can connect, and on Linux and Mac only your own user account can.
 
 Protocol version: **1**.
 

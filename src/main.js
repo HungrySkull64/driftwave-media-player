@@ -10,7 +10,7 @@
 //   editorlink.js  the editor link: other apps (a video editor) driving the player
 //   tools.js    yt-dlp, Deno and FFmpeg: download, update, run
 //   config.js   the settings file and checksum-verified downloads
-const { BrowserWindow, app, dialog, ipcMain, session } = require('electron');
+const { BrowserWindow, app, dialog, ipcMain, nativeImage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl } = require('./main/window');
@@ -121,6 +121,13 @@ if (!app.requestSingleInstanceLock()) {
       filters: [{ name: 'Music, videos and playlists', extensions: PICK_EXT }, { name: 'All files', extensions: ['*'] }],
     });
     return r.canceled ? [] : r.filePaths.map((p) => ({ name: path.basename(p), url: pathToFileURL(p).href, path: p }));
+  });
+  // The Windows media overlay only takes data: or web pictures, not files, so the
+  // Driftwave logo shown for songs without cover art goes over as a data URL.
+  let appArt = null;
+  ipcMain.handle('app-art', () => {
+    if (!appArt) appArt = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 256, height: 256 }).toDataURL();
+    return appArt;
   });
   ipcMain.handle('privacy-info', () => ({ available: process.platform === 'win32', on: noRecent() }));
   ipcMain.handle('set-private', (_e, on) => setNoRecent(!!on));

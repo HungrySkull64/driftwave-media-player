@@ -1,5 +1,12 @@
 // Controls, settings, resume, click-to-pause, keyboard shortcuts.
 'use strict';
+// Speaker icon for the mute button: muted, quiet, loud.
+const VOL_SPEAKER = '<path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/>';
+const VOL_ICON = {
+  off: `${VOL_SPEAKER}<path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>`,
+  low: `${VOL_SPEAKER}<path d="M15 9.5a3.5 3.5 0 0 1 0 5"/>`,
+  high: `${VOL_SPEAKER}<path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.8 7a7 7 0 0 1 0 10"/>`,
+};
 // Classic script: shares the global scope with the other files in src/app (loaded in order by index.html).
 // ---------- Controls ----------
 els.play.addEventListener('click', togglePlay);
@@ -90,7 +97,8 @@ function setVolume(v, osd = false) {
   setFill(els.volume);
   const pct = Math.round(volume * 100);
   els.volume.title = volume > 1 ? `Volume ${pct}% (boost: above 100% can distort)` : `Volume ${pct}%`;
-  els.mute.textContent = volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊';
+  const vol = volume === 0 ? 'off' : volume < 0.5 ? 'low' : 'high';
+  if (els.mute.dataset.vol !== vol) { els.mute.dataset.vol = vol; els.mute.querySelector('svg').innerHTML = VOL_ICON[vol]; }
   localStorage.setItem('volume', volume);
   if (!osd) return;
   // Mini player: a small readout pops up right above the volume slider.

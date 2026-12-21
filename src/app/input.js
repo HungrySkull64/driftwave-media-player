@@ -3,19 +3,23 @@
 // Classic script: shares the global scope with the other files in src/app (loaded in order by index.html).
 // ---------- Media keys & the Windows media overlay ----------
 // Keyboard/headset media keys and the Windows volume flyout talk to this.
+// The overlay won't show file: pictures, so the logo arrives as a data URL.
+let appArt = null;
+window.driftwave?.appArt?.().then((url) => { appArt = url; updateMediaSession(); }).catch(() => {});
+const logoArt = () => (appArt ? [{ src: appArt, sizes: '256x256', type: 'image/png' }] : []);
 function updateMediaSession() {
   if (!('mediaSession' in navigator) || current === -1) return;
   const t = tracks[current];
   // Private mode: the Windows media overlay just says Driftwave (media keys still work).
   if (privateMode) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Driftwave Media Player', artwork: [{ src: 'assets/icon.png', sizes: '256x256', type: 'image/png' }] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Driftwave Media Player', artwork: logoArt() });
     return;
   }
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.name,
     artist: t.tags?.artist || '',
     album: t.tags?.album || '',
-    artwork: t.tags?.picture ? [{ src: t.tags.picture, sizes: '512x512' }] : [{ src: 'assets/icon.png', sizes: '256x256', type: 'image/png' }],
+    artwork: t.tags?.picture ? [{ src: t.tags.picture, sizes: '512x512' }] : logoArt(),
   });
 }
 if ('mediaSession' in navigator) {
