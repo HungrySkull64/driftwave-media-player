@@ -90,8 +90,9 @@ jobs:
 
   publish:
     needs: build
-    # Also when one system failed to build: the others still go out.
-    if: ${{ !cancelled() && (github.event_name == 'release' || inputs.tag != '') }}
+    # Also when one system failed to build, or GitHub had no machine for it (it
+    # happened to the Mac build of 1.1.0): the others still go out.
+    if: ${{ always() && (github.event_name == 'release' || inputs.tag != '') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
