@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { execFileSync, spawn } = require('child_process');
 const { loadConfig, saveConfig, sha256 } = require('./config');
-const { run, ytDlpPath } = require('./tools');
+const { run, systemTool, ytDlpPath } = require('./tools');
 const { newer, sameInstall } = require('./util');
 
 // ---------------------------------------------------------------- Updates
@@ -21,7 +21,7 @@ function installedForAllUsers() {
   allUsersCache = /^[a-z]:\\program files/i.test(process.execPath);
   if (process.platform !== 'win32' || !app.isPackaged) return allUsersCache;
   try {
-    const out = execFileSync('reg', ['query', `HKLM\\Software\\${APP_NAME}\\Capabilities`, '/v', 'ApplicationIcon'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const out = execFileSync(systemTool('reg'), ['query', `HKLM\\Software\\${APP_NAME}\\Capabilities`, '/v', 'ApplicationIcon'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
     allUsersCache = sameInstall(out, process.execPath);
   } catch { /* no HKLM entry: a per-user install */ if (!/^[a-z]:\\program files/i.test(process.execPath)) allUsersCache = false; }
   return allUsersCache;
@@ -39,7 +39,7 @@ async function checkAppUpdate() {
     // Only trust the installer's own GitHub address and its published SHA-256.
     const sha = /^sha256:([0-9a-f]{64})$/i.exec(setup?.digest || '')?.[1]?.toLowerCase() || null;
     const okUrl = /^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(setup?.browser_download_url || '');
-    latestRelease = { tag: rel.tag_name, page: rel.html_url, setup: setup && sha && okUrl ? { url: setup.browser_download_url, name: path.basename(setup.name).replace(/[^\w.-]/g, '_'), size: setup.size, sha } : null };
+    latestRelease = { tag: rel.tag_name, page: /^https:\/\/github\.com\//.test(rel.html_url || '') ? rel.html_url : `https://github.com/${REPO}/releases/latest`, setup: setup && sha && okUrl ? { url: setup.browser_download_url, name: path.basename(setup.name).replace(/[^\w.-]/g, '_'), size: setup.size, sha } : null };
     saveConfig({ appChecked: Date.now() });
     return { ok: true, version: app.getVersion(), latest: rel.tag_name, available: newer(rel.tag_name, app.getVersion()), canInstall: !!setup && process.platform === 'win32' };
   } catch (e) {
@@ -58,7 +58,8 @@ async function installUpdate(sender) {
     const data = Buffer.from(await res.arrayBuffer());
     // Refuse anything that doesn't match the SHA-256 GitHub published for this file.
     if (sha256(data) !== latestRelease.setup.sha) throw new Error("The download didn't match GitHub's checksum, so it was not run");
-    const file = path.join(app.getPath('temp'), latestRelease.setup.name);
+    // A fresh folder, so nothing already sitting in Temp can load along with the installer.
+    const file = path.join(fs.mkdtempSync(path.join(app.getPath('temp'), 'driftwave-')), latestRelease.setup.name);
     fs.writeFileSync(file, data);
     send('Starting the installer…');
     // The setup wizard runs silently for updates (/S) and starts Driftwave again

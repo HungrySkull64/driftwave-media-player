@@ -7,6 +7,15 @@ const { execFile } = require('child_process');
 const { fetchVerified, loadConfig, saveConfig, sha256 } = require('./config');
 const { isYouTube } = require('./util');
 
+/**
+ * Windows looks for a program named without a folder in the current folder
+ * first, which is the song's folder when you double-click one. So name Windows'
+ * own tools by their full path, and run every helper from the app's own folder.
+ */
+const systemTool = (name) => (process.platform === 'win32'
+  ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', `${name}.exe`) : name);
+const helperOptions = () => ({ windowsHide: true, cwd: app.getPath('userData') });
+
 /** Sites change often: quietly update yt-dlp every 5 days (if it's installed). */
 async function keepYtDlpFresh() {
   try {
@@ -73,7 +82,7 @@ function ensureDeno() {
     fs.mkdirSync(dir, { recursive: true });
     const zip = path.join(dir, name);
     fs.writeFileSync(zip, buf);
-    if (process.platform === 'win32') await run('tar', ['-xf', zip, '-C', dir], 120000);
+    if (process.platform === 'win32') await run(systemTool('tar'), ['-xf', zip, '-C', dir], 120000);
     else await run('unzip', ['-o', zip, '-d', dir], 120000);
     fs.rmSync(zip, { force: true });
     if (!fs.existsSync(exe)) throw new Error('Deno download looked wrong');
@@ -127,7 +136,7 @@ function ytEnv(bin) {
 
 function run(bin, args, timeout = 60000) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
+    execFile(bin, args, { ...helperOptions(), timeout, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
       if (err) {
         const line = (stderr || err.message).trim().split('\n').pop();
         // A character the console couldn't show (usually a curly apostrophe) becomes ’.
@@ -161,7 +170,7 @@ async function ensureFfmpeg(onStatus) {
   // Windows 10+ ships tar, which can unpack zip files.
   const tmp = path.join(dir, 'unpack');
   fs.mkdirSync(tmp, { recursive: true });
-  await run('tar', ['-xf', zip, '-C', tmp], 180000);
+  await run(systemTool('tar'), ['-xf', zip, '-C', tmp], 180000);
   const find = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const f = path.join(d, e.name);
@@ -177,4 +186,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
+module.exports = { helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };

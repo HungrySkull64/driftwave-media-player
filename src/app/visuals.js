@@ -50,7 +50,9 @@ function setVis(i) {
 
 // ---------- Rotation (favourites) and auto-switch ----------
 // Modes you switch off are skipped by V / Shift+V and by auto-switch.
-let visOff = new Set(JSON.parse(localStorage.getItem('visOff') || '[]'));
+let visOff = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem('visOff') || '[]')); } catch { return new Set(); }
+})();
 const rotation = () => {
   const on = VIS.map((v, i) => i).filter((i) => !visOff.has(VIS[i].name));
   return on.length ? on : VIS.map((v, i) => i);

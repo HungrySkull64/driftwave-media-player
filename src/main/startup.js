@@ -6,13 +6,23 @@ const { app, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { loadConfig, saveConfig } = require('./config');
+const { hideNames } = require('./util');
 
 const MAX_LOG = 256 * 1024;
 const logFile = () => path.join(app.getPath('userData'), 'logs', 'startup.log');
 
+// Private mode keeps what you play out of the log too.
+const isPrivate = () => process.platform === 'win32' && !!loadConfig().noRecent;
+/** A command line for the log: just how many arguments, in Private mode. */
+const argsForLog = (args) => (isPrivate() ? `(${args.length} hidden)` : JSON.stringify(args));
+function clearLog() {
+  for (const f of [logFile(), `${logFile()}.old`]) { try { fs.rmSync(f, { force: true }); } catch { /* in use */ } }
+}
+
 /** Append one line to the startup log (never throws). */
 function log(msg) {
   try {
+    if (isPrivate()) msg = hideNames(msg);
     const file = logFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });
     try { if (fs.statSync(file).size > MAX_LOG) fs.renameSync(file, `${file}.old`); } catch { /* no log yet */ }
@@ -45,7 +55,7 @@ function applyGraphicsFallback() {
 
 /** Hook up logging and error messages. Call before app.whenReady(). */
 function setupStartupSafety() {
-  log(`Start ${app.getVersion()} exe=${process.execPath} args=${JSON.stringify(process.argv.slice(1))}`);
+  log(`Start ${app.getVersion()} exe=${process.execPath} args=${argsForLog(process.argv.slice(1))}`);
   applyGraphicsFallback();
   process.on('uncaughtException', (err) => showError("Driftwave hit an error", err?.stack || String(err)));
   process.on('unhandledRejection', (err) => log(`Unhandled promise rejection: ${err?.stack || err}`));
@@ -89,4 +99,4 @@ function watchWindow(win, isReady) {
   win.once('closed', () => clearTimeout(timer));
 }
 
-module.exports = { log, logFile, setupStartupSafety, showError, watchWindow };
+module.exports = { argsForLog, clearLog, log, logFile, setupStartupSafety, showError, watchWindow };

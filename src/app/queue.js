@@ -2,15 +2,36 @@
 'use strict';
 // Classic script: shares the global scope with the other files in src/app (loaded in order by index.html).
 // ---------- Tags (title, artist, album, cover) ----------
-async function loadTags(t) {
+// A few files at a time, and the list is redrawn at most five times a second, so
+// adding a folder with thousands of songs doesn't freeze the player.
+const tagQueue = [];
+let tagReaders = 0, tagRender = null;
+function loadTags(t) {
   if (t.tags !== undefined || !t.path || !window.driftwave?.readTags) return;
   t.tags = null;
-  let tags = null;
-  try { tags = await window.driftwave.readTags(t.path); } catch { /* unreadable */ }
+  tagQueue.push(t);
+  if (tagReaders < 4) readTagQueue();
+}
+async function readTagQueue() {
+  tagReaders++;
+  while (tagQueue.length) {
+    const t = tagQueue.shift();
+    if (!tracks.includes(t)) { t.tags = undefined; continue; } // removed meanwhile
+    try { applyTags(t, await window.driftwave.readTags(t.path)); } catch { /* unreadable */ }
+  }
+  tagReaders--;
+}
+/** The cover art is only read for the song that's playing. */
+async function loadCover(t) {
+  if (!t?.path || t.coverAsked || !window.driftwave?.readTags) return;
+  t.coverAsked = true;
+  try { applyTags(t, await window.driftwave.readTags(t.path, true)); } catch { /* unreadable */ }
+}
+function applyTags(t, tags) {
   if (!tags) return;
-  t.tags = tags;
-  if (tags.title) t.name = tags.artist ? `${tags.title}` : tags.title;
-  renderQueue();
+  t.tags = { ...tags, picture: tags.picture || t.tags?.picture || null };
+  if (tags.title) t.name = tags.title;
+  tagRender ??= setTimeout(() => { tagRender = null; if (dragFrom < 0) renderQueue(); }, 200);
   // Tags came in: refresh the card if it's showing (it only pops up once per song).
   if (tracks[current] === t) { updateNowPlaying(); updateMediaSession(); if (els.nowCard.classList.contains('show')) showNowCard(); }
 }
@@ -30,12 +51,14 @@ function addTracks(list, playNow) {
 const PLAYLIST_EXT = /\.m3u8?$/i;
 /** Open a saved playlist: its songs join Up next (links are looked up when they play). */
 async function addPlaylist(file, playNow) {
-  const items = file && window.driftwave?.readPlaylist ? await window.driftwave.readPlaylist(file) : [];
-  if (!items.length) { showToast('Nothing playable in that playlist', 2200); return; }
+  const { items, skipped } = file && window.driftwave?.readPlaylist ? await window.driftwave.readPlaylist(file) : { items: [], skipped: 0 };
+  // Songs on a network server you haven't used: opening one yourself allows it.
+  const note = skipped ? `Skipped ${skipped} on a network server Driftwave hasn't used before. Open a song from it once, then try again` : '';
+  if (!items.length) { showToast(note || 'Nothing playable in that playlist', note ? 6000 : 2200); return; }
   addTracks(items.map((it) => (it.link
     ? { file: null, filename: it.title || it.link, name: it.title || it.link, url: null, stream: true, pending: true, pageUrl: it.link }
     : { file: null, filename: it.name, name: it.title || prettyName(it.name), url: it.url, path: it.path })), playNow);
-  showToast(`Added ${items.length} from ${file.split(/[\\/]/).pop()}`, 2200);
+  showToast(note || `Added ${items.length} from ${file.split(/[\\/]/).pop()}`, note ? 6000 : 2200);
 }
 
 /** Ctrl+O, ＋ and "Files…": the app's own dialog (falls back to the page's picker). */
@@ -124,6 +147,8 @@ async function saveQueue() {
 function clearQueue() {
   for (const t of tracks) if (t.file && t.url) URL.revokeObjectURL(t.url);
   tracks = [];
+  shufflePlayed.clear();
+  playedBefore.length = 0;
   stopAll();
   renderQueue();
 }
@@ -221,6 +246,7 @@ function onTrackChanged(goingBack = false) {
     if (playedBefore.length > 100) playedBefore.shift();
   }
   lastPlayed = t || null;
+  loadCover(t);
   snapBtn.classList.toggle('hidden', !t);
   subsCues = null;
   showSubText('');

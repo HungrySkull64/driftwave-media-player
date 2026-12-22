@@ -13,8 +13,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   savePlaylist: (entries) => ipcRenderer.invoke('save-playlist', entries),
   /** Where a dropped/opened file lives on disk (so its tags can be read). */
   pathFor: (file) => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } },
-  /** Title, artist, album and cover art from a file's tags. */
-  readTags: (filePath) => ipcRenderer.invoke('read-tags', filePath),
+  /** Title, artist and album from a file's tags; with `cover`, the cover art too. */
+  readTags: (filePath, cover) => ipcRenderer.invoke('read-tags', filePath, !!cover),
   /** Every playable file in a folder (and subfolders). */
   scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
   /** Ask the user to pick a folder, then scan it. */

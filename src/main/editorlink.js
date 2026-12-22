@@ -35,7 +35,10 @@ function linkAddress() {
 const linkOn = () => loadConfig().editorLink === true;
 
 function send(client, obj) {
-  if (!client.destroyed) client.write(`${JSON.stringify(obj)}\n`);
+  if (client.destroyed) return;
+  // An editor that stopped reading: let go of it instead of piling up messages.
+  if (client.writableLength > 1024 * 1024) { client.destroy(); return; }
+  client.write(`${JSON.stringify(obj)}\n`);
 }
 
 /** Tell the window how many editors are listening (it only reports the playhead while one is). */

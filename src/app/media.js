@@ -220,7 +220,9 @@ function attachSound(d, t, pos) {
   const ms = new MediaSource();
   const s = { d, t, ms, sb: null, queue: [], id: 0, ended: false, paused: false, offset: pos };
   d.sound = s;
-  d.el.src = URL.createObjectURL(ms);
+  s.src = URL.createObjectURL(ms);
+  s.off = new AbortController(); // drops this stream's listeners when it's done
+  d.el.src = s.src;
   ms.addEventListener('sourceopen', () => {
     if (d.sound !== s) return;
     if (isFinite(t.soundDuration)) ms.duration = t.soundDuration;
@@ -230,8 +232,8 @@ function attachSound(d, t, pos) {
     startSound(s, pos);
     if (pos > 0) d.el.currentTime = pos;
   }, { once: true });
-  d.el.addEventListener('seeking', () => onSoundSeek(s));
-  d.el.addEventListener('timeupdate', () => flowSound(s));
+  d.el.addEventListener('seeking', () => onSoundSeek(s), { signal: s.off.signal });
+  d.el.addEventListener('timeupdate', () => flowSound(s), { signal: s.off.signal });
 }
 function startSound(s, pos) {
   if (s.id) { window.driftwave.soundStop(s.id); soundById.delete(s.id); }
@@ -297,6 +299,9 @@ function detachSound(d) {
   const s = d.sound;
   if (!s) return;
   d.sound = null;
+  s.off.abort();
+  s.queue = [];
+  URL.revokeObjectURL(s.src);
   if (s.id) { window.driftwave.soundStop(s.id); soundById.delete(s.id); }
 }
 window.driftwave?.onCacheStatus?.((text) => {

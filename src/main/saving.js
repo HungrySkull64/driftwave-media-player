@@ -5,7 +5,7 @@ const { shell } = require('electron');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
-const { ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
+const { helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
 
 // ---------------------------------------------------------------- Snapshots
 const snapDir = getSnapDir;
@@ -97,7 +97,7 @@ async function ytDownload(bin, args, onProgress) {
 function ytDownloadOnce(bin, args, onProgress) {
   return new Promise((resolve, reject) => {
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
-    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { windowsHide: true, env: ytEnv(bin) });
+    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { ...helperOptions(), env: ytEnv(bin) });
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;

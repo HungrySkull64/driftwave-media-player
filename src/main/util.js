@@ -113,6 +113,34 @@ function parseM3u(text, baseDir) {
   }
   return out;
 }
+/**
+ * The server a Windows network path points at (\\server\share\…), lower case;
+ * null for a path on this computer, '?' for the odd device paths no real
+ * playlist uses.
+ */
+function networkServer(p) {
+  const s = String(p || '').replace(/\//g, '\\');
+  if (!s.startsWith('\\\\')) return null;
+  const unc = /^\\\\\?\\UNC\\([^\\]+)/i.exec(s);
+  if (unc) return unc[1].toLowerCase();
+  if (/^\\\\\?\\[a-z]:\\/i.test(s)) return null;
+  if (/^\\\\[?.](\\|$)/.test(s)) return '?';
+  return (/^\\\\+([^\\]+)/.exec(s) || [])[1]?.toLowerCase() || '?';
+}
+/**
+ * May a playlist entry be looked at? Windows signs in to a network server just
+ * to see whether a file is there, so a playlist from a stranger must not be able
+ * to name one. Allowed: this computer, the server the playlist itself is on, and
+ * servers you have already opened files from (`known`).
+ */
+function playlistMayOpen(location, playlistFile, known = []) {
+  const server = networkServer(location);
+  if (!server) return true;
+  return server !== '?' && (server === networkServer(playlistFile) || known.includes(server));
+}
+/** An http(s) address, or null: what a website hands us must never be a file: address. */
+const webUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
+
 /** Write a playlist (extended M3U, UTF-8) from {location, title, duration} entries. */
 function buildM3u(items) {
   const clean = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
@@ -127,6 +155,9 @@ function buildM3u(items) {
 }
 
 /** Does `reg query … /v ApplicationIcon` output point at this exe? (Windows paths, any case.) */
+/** Hide file and web addresses in a log line (Private mode). */
+const hideNames = (s) => String(s).replace(/\b(?:file|https?|blob):\S+/gi, '(hidden)');
+
 function sameInstall(regOutput, exePath) {
   const m = /REG_(?:EXPAND_)?SZ\s+(.+?)(?:,-?\d+)?\s*$/m.exec(String(regOutput || ''));
   if (!m) return false;
@@ -185,4 +216,4 @@ function atFromArgv(argv) {
   return parts.reduce((sum, p) => sum * 60 + Number(p), 0);
 }
 
-module.exports = { LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

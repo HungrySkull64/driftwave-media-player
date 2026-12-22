@@ -131,3 +131,23 @@ test('Clear now only matches music, video and playlist shortcuts in Windows Rece
     assert.ok(!MEDIA_LNK.test('song.mp3'));
   } finally { Module._load = orig; }
 });
+
+test('playlists can only name network servers you already use', () => {
+  const { networkServer, playlistMayOpen } = require('../src/main/util');
+  for (const p of ['C:\\Music\\a.mp3', '/home/me/a.mp3', '\\\\?\\C:\\Music\\a.mp3']) assert.equal(networkServer(p), null, p);
+  for (const p of ['\\\\NAS\\music\\a.mp3', '//nas/music/a.mp3', '\\\\?\\UNC\\nas\\music\\a.mp3', '\\/nas\\music\\a.mp3']) assert.equal(networkServer(p), 'nas', p);
+  for (const p of ['\\\\.\\UNC\\nas\\a.mp3', '\\\\?\\GLOBALROOT\\Device\\Mup\\nas\\a.mp3', '\\\\.\\pipe\\x.mp3']) assert.equal(networkServer(p), '?', p);
+  assert.ok(playlistMayOpen('D:\\a.mp3', 'C:\\list.m3u'));
+  assert.ok(!playlistMayOpen('\\\\evil\\s\\a.mp3', 'C:\\list.m3u'));
+  assert.ok(!playlistMayOpen('\\\\evil\\s\\a.mp3', '\\\\nas\\list.m3u', ['other']));
+  assert.ok(playlistMayOpen('\\\\nas\\s\\a.mp3', '\\\\NAS\\lists\\list.m3u'));
+  assert.ok(playlistMayOpen('\\\\nas\\s\\a.mp3', 'C:\\list.m3u', ['nas']));
+  assert.ok(!playlistMayOpen('\\\\.\\UNC\\nas\\a.mp3', 'C:\\list.m3u', ['?']));
+});
+
+test('streams must be web addresses; private log lines hide names', () => {
+  const { webUrl, hideNames } = require('../src/main/util');
+  assert.equal(webUrl('https://a.test/x'), 'https://a.test/x');
+  for (const u of ['file://evil/s/a.mp4', '\\\\evil\\s', 'javascript:1', null, undefined, {}]) assert.equal(webUrl(u), null);
+  assert.equal(hideNames('Page error: file:///C:/My%20Song.mp3 failed'), 'Page error: (hidden) failed');
+});

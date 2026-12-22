@@ -6,7 +6,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { audioRank, isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader } = require('./util');
+const { audioRank, isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl } = require('./util');
 
 // ---------------------------------------------------------------- Open URL
 // Experimental: play links. Direct media/stream links play as-is; pages like
@@ -29,6 +29,18 @@ function allowStreamsInVisualizer() {
     }
     headers['Access-Control-Allow-Origin'] = ['*'];
     cb({ responseHeaders: headers });
+  });
+}
+
+/**
+ * A stream's playlist (.m3u8) comes from a website and may name any address.
+ * The page never needs a file from a network server for one, and Windows would
+ * sign in to that server, so refuse those (unless the app itself runs from one).
+ */
+function blockNetworkFiles() {
+  const own = pathToFileURL(path.join(__dirname, '..')).href;
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (d, cb) => {
+    cb({ cancel: d.resourceType === 'xhr' && !/^file:\/\/\//i.test(d.url) && !d.url.startsWith(`${own}/`) });
   });
 }
 
@@ -59,7 +71,7 @@ async function ytPrint(bin, url, format, extra = []) {
     url,
   ]);
   const [title, isLive, headersJson, cookiesJson, ...urls] = out.trim().split(/\r?\n/);
-  if (!urls.length || !urls[0]) throw new Error('No playable stream found');
+  if (!webUrl(urls[0])) throw new Error('No playable stream found');
   let headers = null, cookies = null;
   try { headers = JSON.parse(headersJson); } catch { /* none */ }
   try { cookies = JSON.parse(cookiesJson); } catch { /* none */ }
@@ -79,12 +91,14 @@ let relayPort = 0;
 // Starts as soon as this module loads; relayPort is set once it's listening.
 new Promise((resolve) => {
   const srv = http.createServer(async (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     const r = relays.get((req.url || '').split('/')[2]);
     if (!r) { res.writeHead(404); return res.end(); }
     const ac = new AbortController();
     res.on('close', () => ac.abort());
     try {
-      const headers = { ...r.headers };
+      // Ask for the file as it is: a compressed answer wouldn't match its stated length.
+      const headers = { ...r.headers, 'Accept-Encoding': 'identity' };
       if (req.headers.range) headers.Range = req.headers.range;
       const up = await fetch(r.url, { headers, redirect: 'follow', signal: ac.signal });
       const out = { 'access-control-allow-origin': '*', 'accept-ranges': 'bytes' };
@@ -152,7 +166,7 @@ async function extractYouTube(bin, url) {
   const safeUrl = safeStream(first) || safeStream(json);
   const title = json.title || url;
   const live = !!json.is_live;
-  const fmts = (json.formats || []).filter((f) => f.url);
+  const fmts = (json.formats || []).filter((f) => webUrl(f.url)).map((f) => ({ ...f, manifest_url: webUrl(f.manifest_url) }));
   const direct = (f) => /^https?$/.test(f.protocol || '');
   if (live) {
     const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0));
@@ -187,7 +201,7 @@ async function extractYouTube(bin, url) {
 // language only (not the dozens of machine translations).
 const subUrls = new Set();
 function youTubeSubs(json) {
-  const vtt = (arr) => (arr || []).find((x) => x.ext === 'vtt' && x.url);
+  const vtt = (arr) => (arr || []).find((x) => x.ext === 'vtt' && webUrl(x.url));
   const out = [];
   for (const [lang, arr] of Object.entries(json.subtitles || {})) {
     if (/live_chat/i.test(lang)) continue;
@@ -242,12 +256,18 @@ async function extract(bin, url) {
   return { ...audio, url: audio.url, videoUrl: video?.url || null };
 }
 
+/** The file name in a link (a stray % in it is fine). */
+function linkName(u) {
+  const name = u.pathname.split('/').pop() || u.host;
+  try { return decodeURIComponent(name); } catch { return name; }
+}
+
 async function resolveUrl(url) {
   try {
     const u = new URL(url.trim());
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
     if (DIRECT_MEDIA.test(u.pathname)) {
-      return { ok: true, url: u.href, title: decodeURIComponent(u.pathname.split('/').pop() || u.host), live: false };
+      return { ok: true, url: u.href, title: linkName(u), live: false };
     }
     const bin = await ensureYtDlp();
     // Playlists (and albums/sets on other sites): hand back the list; each
@@ -324,4 +344,4 @@ async function cacheLink(sender, pageUrl) {
   }
 }
 
-module.exports = { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl, subUrls };
+module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, resolveUrl, subUrls };

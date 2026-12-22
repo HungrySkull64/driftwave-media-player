@@ -6,13 +6,16 @@
 //  - files of the types Driftwave plays aren't added when opened from Explorer
 //    (Windows' NoRecentDocs flag on Driftwave's file types, for this user);
 //  - Driftwave's taskbar list (jump list) of recent files is emptied;
-//  - "clear traces" removes the media entries already in the Recent folder.
+//  - Driftwave's own startup log leaves out file names and links;
+//  - "clear traces" removes the media entries already in the Recent folder, and that log.
 // Off by default. Other apps and Windows' own settings are left alone.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { loadConfig, saveConfig } = require('./config');
+const { clearLog } = require('./startup');
+const { systemTool } = require('./tools');
 
 const isWin = process.platform === 'win32';
 // The file types (ProgIDs) the installer registers: package.json fileAssociations.
@@ -22,7 +25,7 @@ const ASSOC = (() => {
 const MEDIA_LNK = new RegExp(`\\.(${ASSOC.map((a) => a.ext).join('|')}|m3u|m3u8)\\.lnk$`, 'i');
 
 const noRecent = () => isWin && !!loadConfig().noRecent;
-const reg = (args) => new Promise((ok) => execFile('reg', args, { windowsHide: true, timeout: 10000 }, (err) => ok(!err)));
+const reg = (args) => new Promise((ok) => execFile(systemTool('reg'), args, { windowsHide: true, timeout: 10000 }, (err) => ok(!err)));
 
 /** Turn the setting on or off, and set Windows' flag on each Driftwave file type to match. */
 async function setNoRecent(on) {
@@ -42,6 +45,7 @@ async function setNoRecent(on) {
 /** Remove the music, video and playlist entries from Windows' Recent folder and Driftwave's taskbar list. */
 function clearRecentMedia() {
   if (!isWin) return 0;
+  clearLog();
   app.clearRecentDocuments(); // Driftwave's taskbar (jump list) recent files
   const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Recent');
   let n = 0;

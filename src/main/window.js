@@ -14,12 +14,12 @@ let win = null;
 let rendererReady = false;
 let pending = [];
 
-/** Pull real file paths out of a command line (skipping flags and the app itself). */
-function filesFromArgv(argv) {
+/** Pull real file paths out of a command line (skipping flags and the app itself). Relative ones count from `cwd`. */
+function filesFromArgv(argv, cwd = process.cwd()) {
   const args = argv.slice(app.isPackaged ? 1 : 2);
   return args
     .filter((a) => a && !a.startsWith('-'))
-    .map((a) => path.resolve(a))
+    .map((a) => path.resolve(cwd, a))
     .filter((p) => {
       try { return fs.statSync(p).isFile(); } catch { return false; }
     });

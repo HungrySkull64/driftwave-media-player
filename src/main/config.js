@@ -22,10 +22,18 @@ async function fetchVerified(url, sumsUrl, name) {
 // ---------------------------------------------------------------- Settings file
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
 function loadConfig() {
-  try { return JSON.parse(fs.readFileSync(configFile(), 'utf8')); } catch { return {}; }
+  try {
+    const c = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+  } catch { return {}; }
 }
 function saveConfig(patch) {
-  fs.writeFileSync(configFile(), JSON.stringify({ ...loadConfig(), ...patch }, null, 2));
+  const file = configFile(), text = JSON.stringify({ ...loadConfig(), ...patch }, null, 2);
+  // Write a copy, then swap it in, so a crash halfway can't lose your settings.
+  try {
+    fs.writeFileSync(`${file}.tmp`, text);
+    fs.renameSync(`${file}.tmp`, file);
+  } catch { fs.writeFileSync(file, text); }
 }
 function getDownloadDir() {
   return loadConfig().downloadDir || path.join(app.getPath('music'), 'Driftwave');

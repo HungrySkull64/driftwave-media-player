@@ -5,18 +5,21 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const { net } = require('electron');
-const { ensureFfmpeg } = require('./tools');
+const { ensureFfmpeg, helperOptions } = require('./tools');
+const { loadConfig, saveConfig } = require('./config');
 const { subUrls } = require('./links');
-const { buildM3u, decodeText, parseM3u } = require('./util');
+const { buildM3u, decodeText, networkServer, parseM3u, playlistMayOpen } = require('./util');
 
 // ---------------------------------------------------------------- Tags
-// Title, artist, album and cover art, read from the file itself.
+// Title, artist and album, read from the file itself; the cover art only when
+// asked (a big folder's worth of covers would fill the memory).
 let mm = null;
-async function readTags(file) {
+async function readTags(file, cover = false) {
   try {
     if (typeof file !== 'string' || !fs.statSync(file).isFile()) return null;
     mm ??= await import('music-metadata');
-    const { common } = await mm.parseFile(file, { duration: false, skipPostHeaders: true });
+    rememberServer(file);
+    const { common } = await mm.parseFile(file, { duration: false, skipPostHeaders: true, skipCovers: !cover });
     let picture = null;
     const pic = mm.selectCover ? mm.selectCover(common.picture) : common.picture?.[0];
     if (pic && pic.data && pic.data.length < 8 * 1024 * 1024) {
@@ -59,19 +62,32 @@ function scanFolder(dir) {
 }
 
 // ---------------------------------------------------------------- Playlists
+// Network servers you have opened files from yourself: playlists may use those.
+const knownServers = () => { const k = loadConfig().knownServers; return Array.isArray(k) ? k : []; };
+function rememberServer(file) {
+  if (process.platform !== 'win32') return;
+  const server = networkServer(file), known = knownServers();
+  if (!server || server === '?' || known.includes(server)) return;
+  try { saveConfig({ knownServers: [...known, server].slice(-50) }); } catch { /* not saved: ask again next time */ }
+}
 // Up next can be saved as an .m3u8 playlist and opened again later (also from
 // Explorer or by dropping it). Files that have moved are skipped.
 const PLAYLIST_FILE = /\.m3u8?$/i;
+/** @returns {{items: object[], skipped: number}} skipped: entries on network servers you haven't used */
 function readPlaylist(file) {
+  const none = { items: [], skipped: 0 };
   try {
-    if (typeof file !== 'string' || !PLAYLIST_FILE.test(file)) return [];
+    if (typeof file !== 'string' || !PLAYLIST_FILE.test(file)) return none;
     const st = fs.statSync(file);
-    if (!st.isFile() || st.size > 5e6) return [];
+    if (!st.isFile() || st.size > 5e6) return none;
     const buf = fs.readFileSync(file);
     const text = /\.m3u8$/i.test(file) ? buf.toString('utf8') : decodeText(buf);
-    const out = [];
+    const out = [], known = knownServers();
+    let skipped = 0;
     for (const e of parseM3u(text, path.dirname(file))) {
       if (e.isLink) { out.push({ link: e.location, title: e.title }); continue; }
+      // Before touching the path at all.
+      if (process.platform === 'win32' && !playlistMayOpen(e.location, file, known)) { skipped++; continue; }
       try {
         if (MEDIA_FILE.test(e.location) && fs.statSync(e.location).isFile()) {
           out.push({ name: path.basename(e.location), url: pathToFileURL(e.location).href, path: e.location, title: e.title });
@@ -79,8 +95,8 @@ function readPlaylist(file) {
       } catch { /* moved or deleted: skip */ }
       if (out.length >= 5000) break;
     }
-    return out;
-  } catch { return []; }
+    return { items: out, skipped };
+  } catch { return none; }
 }
 /** Ask where to save, then write the playlist. Entries: {path | link, title, duration}. */
 async function savePlaylist(win, entries) {
@@ -106,6 +122,13 @@ async function savePlaylist(win, entries) {
 // FFmpeg reads names like "concat:…" or "http://…" as protocols, so only ever
 // hand it a full path to a file that exists on disk.
 const isLocalFile = (f) => typeof f === 'string' && path.isAbsolute(f) && fs.existsSync(f) && fs.statSync(f).isFile();
+// FFmpeg goes by a file's contents, not its name, and a few formats (DASH, HLS,
+// concat lists…) are lists of other files to open. A "video" from a stranger
+// must not send it anywhere, so only formats that hold their own media are allowed.
+const FORMATS = ['3gp', 'aac', 'ac3', 'ac4', 'aiff', 'amr', 'amrnb', 'amrwb', 'ape', 'asf', 'ass', 'au', 'av1', 'avi', 'caf', 'dsf', 'dts', 'dtshd', 'dv',
+  'eac3', 'flac', 'flv', 'h261', 'h263', 'h264', 'hevc', 'iff', 'ivf', 'live_flv', 'loas', 'm4v', 'matroska', 'mjpeg', 'mlp', 'mov', 'mp3', 'mpc', 'mpc8',
+  'mpeg', 'mpegts', 'mpegvideo', 'mxf', 'nsv', 'nut', 'obu', 'ogg', 'rm', 'shn', 'srt', 'tak', 'truehd', 'tta', 'vc1', 'w64', 'wav', 'webvtt', 'wtv', 'wv', 'xwma'].join(',');
+const input = (file) => ['-format_whitelist', FORMATS, '-i', file];
 
 // ---------------------------------------------------------------- Sound fix
 /**
@@ -115,6 +138,7 @@ const isLocalFile = (f) => typeof f === 'string' && path.isAbsolute(f) && fs.exi
  * you are, and hand it to the window as a stream (AAC in fragmented MP4).
  */
 const soundJobs = new Map();
+const soundWanted = new Set(); // jobs asked for and not stopped yet
 async function hasSoundTrack(file) {
   try {
     mm ??= await import('music-metadata');
@@ -135,11 +159,12 @@ async function probeMedia(sender, file) {
     if (probes.has(key)) return probes.get(key);
     const ff = (await ensureFfmpeg((text) => { if (!sender.isDestroyed()) sender.send('sound-status', 0, text); })) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
     const info = await new Promise((resolve) => {
-      const p = spawn(ff, ['-hide_banner', '-nostdin', '-i', file], { windowsHide: true });
+      const p = spawn(ff, ['-hide_banner', '-nostdin', ...input(file)], helperOptions());
       let err = '';
-      p.stderr.on('data', (d) => { err += d; });
-      p.on('error', () => resolve(''));
-      p.on('close', () => resolve(err));
+      const timer = setTimeout(() => p.kill(), 60000);
+      p.stderr.on('data', (d) => { if (err.length < 4e6) err += d; });
+      p.on('error', () => { clearTimeout(timer); resolve(''); });
+      p.on('close', () => { clearTimeout(timer); resolve(err); });
     });
     const dm = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(info);
     const duration = dm ? +dm[1] * 3600 + +dm[2] * 60 + +dm[3] : NaN;
@@ -208,6 +233,7 @@ async function probeMedia(sender, file) {
 async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
   const aMap = `0:a:${Number.isInteger(track) && track >= 0 && track < 64 ? track : 0}`;
   const send = (ch, ...args) => { if (!sender.isDestroyed()) sender.send(ch, id, ...args); };
+  soundWanted.add(id);
   try {
     if (!isLocalFile(file)) throw new Error('File not found');
     const full = mode === 'full';
@@ -220,7 +246,7 @@ async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
     if (Number.isFinite(at) && at > 0) args.push('-ss', String(at));
     if (full) {
       // Picture and sound together, timed exactly like the original file.
-      args.push('-copyts', '-start_at_zero', '-i', file, '-map', '0:v:0');
+      args.push('-copyts', '-start_at_zero', ...input(file), '-map', '0:v:0');
       if (probe.hasAudio) args.push('-map', aMap);
       args.push('-sn', '-dn');
       if (probe.copyVideo) args.push('-c:v', 'copy');
@@ -228,22 +254,25 @@ async function soundStart(sender, id, file, pos, mode = 'audio', track = 0) {
         '-vf', "scale='min(1920,iw)':-2", '-g', '50');
       if (probe.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2');
     } else {
-      args.push('-i', file, '-map', aMap, '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2');
+      args.push(...input(file), '-map', aMap, '-vn', '-sn', '-dn', '-c:a', 'aac', '-b:a', '192k', '-ac', '2');
     }
     args.push('-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '500000', 'pipe:1');
-    const p = spawn(ff, args, { windowsHide: true });
+    // Skipped to another song while this one was being looked at: don't start at all.
+    if (!soundWanted.has(id) || sender.isDestroyed()) { soundWanted.delete(id); return; }
+    const p = spawn(ff, args, helperOptions());
     soundJobs.set(id, p);
     let err = '';
-    p.stdout.on('data', (chunk) => send('sound-data', chunk));
+    p.stdout.on('data', (chunk) => { if (sender.isDestroyed()) p.kill(); else send('sound-data', chunk); });
     p.stderr.on('data', (d) => { err = (err + d).slice(-1000); });
     p.on('error', (e) => send('sound-end', e.message));
     p.on('close', (code) => {
-      soundJobs.delete(id);
+      if (soundJobs.get(id) === p) { soundJobs.delete(id); soundWanted.delete(id); }
       send('sound-end', code === 0 || p.killed ? null
         : /matches no streams/i.test(err) ? 'This video has no sound track'
           : full ? "Couldn't convert this file" : "Couldn't decode the sound");
     });
   } catch (e) {
+    soundWanted.delete(id);
     send('sound-end', e.message || String(e));
   }
 }
@@ -281,7 +310,7 @@ function findSubs(file) {
 async function ffmpegText(sender, args) {
   const ff = (await ensureFfmpeg((text) => { if (!sender.isDestroyed()) sender.send('sound-status', 0, text); })) || process.env.DRIFTWAVE_FFMPEG || 'ffmpeg';
   return new Promise((resolve, reject) => {
-    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true });
+    const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], helperOptions());
     const chunks = [];
     let size = 0, err = '';
     const timer = setTimeout(() => p.kill(), 180000);
@@ -309,11 +338,11 @@ async function readSubs(sender, src) {
       if (!SUB_EXT.test(src.file)) throw new Error('Not a subtitle file');
       if (fs.statSync(src.file).size > 20e6) throw new Error('Subtitle file is too big');
       if (/\.(srt|vtt)$/i.test(src.file)) return { ok: true, text: decodeText(fs.readFileSync(src.file)) };
-      return { ok: true, text: await ffmpegText(sender, ['-i', src.file, '-f', 'srt', 'pipe:1']) };
+      return { ok: true, text: await ffmpegText(sender, [...input(src.file), '-f', 'srt', 'pipe:1']) };
     }
     if (src.kind === 'embedded') {
       const n = Number.isInteger(src.index) && src.index >= 0 && src.index < 100 ? src.index : 0;
-      return { ok: true, text: await ffmpegText(sender, ['-i', src.file, '-map', `0:s:${n}`, '-f', 'srt', 'pipe:1']) };
+      return { ok: true, text: await ffmpegText(sender, [...input(src.file), '-map', `0:s:${n}`, '-f', 'srt', 'pipe:1']) };
     }
     throw new Error('Unknown subtitle source');
   } catch (e) {
@@ -322,6 +351,7 @@ async function readSubs(sender, src) {
 }
 
 function soundStop(id) {
+  soundWanted.delete(id);
   const p = soundJobs.get(id);
   if (p) { p.kill(); soundJobs.delete(id); }
 }

@@ -14,8 +14,10 @@ on:
         required: false
         default: 'all'
 
+# The builds run hundreds of third-party npm packages, so they only get to read.
+# Only the small publish job at the end, which runs none, may touch a release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -40,6 +42,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -62,7 +66,6 @@ jobs:
 
       # FFmpeg is GPL: put its exact source next to the builds we publish.
       - name: Fetch FFmpeg source
-        if: github.event_name == 'release' || (inputs.tag != '' && (inputs.platform == 'all' || inputs.platform == matrix.name))
         shell: bash
         run: |
           if [ -f build/ffmpeg/COMMIT ]; then
@@ -79,14 +82,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Driftwave-Media-Player-${{ matrix.name }}
-          path: ${{ matrix.files }}
-
-      - name: Publish to the GitHub release
-        if: github.event_name == 'release' || (inputs.tag != '' && (inputs.platform == 'all' || inputs.platform == matrix.name))
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.tag || github.event.release.tag_name }}
-          files: |
+          path: |
             ${{ matrix.files }}
             dist/installer/FFmpeg-source-*.tar.gz
             dist/installer/FFmpeg-SOURCE-*.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    # Also when one system failed to build: the others still go out.
+    if: ${{ !cancelled() && (github.event_name == 'release' || inputs.tag != '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+
+      - name: Attach the builds to the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          shopt -s nullglob
+          [ "$PLATFORM" = all ] && PLATFORM='*'
+          files=(builds/Driftwave-Media-Player-$PLATFORM/*)
+          [ ${#files[@]} -gt 0 ] || { echo "No builds to attach"; exit 1; }
+          for f in "${files[@]}"; do
+            echo "Attaching $f"
+            gh release upload "$TAG" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done

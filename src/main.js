@@ -10,18 +10,20 @@
 //   editorlink.js  the editor link: other apps (a video editor) driving the player
 //   tools.js    yt-dlp, Deno and FFmpeg: download, update, run
 //   config.js   the settings file and checksum-verified downloads
+// Windows: never pick up a program from the folder a song was opened from.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const { BrowserWindow, app, dialog, ipcMain, nativeImage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl } = require('./main/window');
-const { allowStreamsInVisualizer, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
+const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
-const { log, setupStartupSafety } = require('./main/startup');
+const { argsForLog, log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
 const { setupEditorLink } = require('./main/editorlink');
 const { atFromArgv } = require('./main/util');
@@ -36,11 +38,11 @@ app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 // Only one Driftwave window: opening another file hands it to the running app.
 let quitting = false;
 if (!app.requestSingleInstanceLock()) {
-  log(`Another Driftwave is already running; handing it ${JSON.stringify(process.argv.slice(1))}`);
+  log(`Another Driftwave is already running; handing it ${argsForLog(process.argv.slice(1))}`);
   app.quit();
 } else {
   setupStartupSafety();
-  app.on('second-instance', (_e, argv) => {
+  app.on('second-instance', (_e, argv, cwd) => {
     // Opened again while this copy is closing down: start a fresh copy after it.
     if (quitting) {
       log('Opened again while closing: restarting');
@@ -49,7 +51,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     log('Opened again: showing the running window');
     focusWindow();
-    sendFiles(filesFromArgv(argv), atFromArgv(argv));
+    sendFiles(filesFromArgv(argv, cwd || undefined), atFromArgv(argv));
   });
 
   // Mac: files opened from Finder (or dropped on the Dock icon) arrive here,
@@ -64,7 +66,7 @@ if (!app.requestSingleInstanceLock()) {
   setupMenuIpc(getWin);
 
   ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
-  ipcMain.handle('read-tags', (_e, file) => readTags(file));
+  ipcMain.handle('read-tags', (_e, file, cover) => readTags(file, cover === true));
   ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
   ipcMain.handle('read-playlist', (_e, file) => readPlaylist(file));
   ipcMain.handle('save-playlist', (_e, entries) => savePlaylist(getWin(), entries));
@@ -139,6 +141,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     allowStreamsInVisualizer();
+    blockNetworkFiles();
     dressStreamRequests();
     createWindow();
     sendFiles(filesFromArgv(process.argv), atFromArgv(process.argv));
