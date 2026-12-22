@@ -9,19 +9,25 @@ const snapshot = window.createAudioSnapshot();
 let visIndex = Math.max(0, VIS.findIndex((v) => v.name === localStorage.getItem('visName')));
 let toastTimer = null;
 
-function resizeCanvas() {
-  const dpr = window.devicePixelRatio || 1;
+function resizeCanvas(evenHidden = false) {
   const r = els.canvas.getBoundingClientRect();
   // Hidden (e.g. while a video plays): keep the old size instead of shrinking to 1×1.
-  // While the window glides in or out of mini mode, wait until it lands.
-  if (r.width < 2 || r.height < 2 || document.body.classList.contains('morph')) return;
-  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  // While the window switches to or from mini or fullscreen, wait until it lands.
+  if (r.width < 2 || r.height < 2 || (evenHidden !== true && document.body.classList.contains('morph'))) return;
+  const k = (window.devicePixelRatio || 1) * lightScale(r.width, r.height);
+  const w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
   if (w === els.canvas.width && h === els.canvas.height) return;
-  els.canvas.width = Math.max(1, Math.round(r.width * dpr));
-  els.canvas.height = Math.max(1, Math.round(r.height * dpr));
-  VIS[visIndex].reset?.();
+  // Carry the picture and the visual over to the new size, so it carries on
+  // instead of blinking and starting again with other colours.
+  const old = document.createElement('canvas');
+  old.width = els.canvas.width; old.height = els.canvas.height;
+  old.getContext('2d').drawImage(els.canvas, 0, 0);
+  els.canvas.width = w;
+  els.canvas.height = h;
+  g.drawImage(old, 0, 0, w, h);
+  VIS[visIndex].resize?.(w / old.width, h / old.height);
 }
-window.addEventListener('resize', resizeCanvas);
+window.addEventListener('resize', () => resizeCanvas());
 // Also catches the visuals coming back after a video, fullscreen, etc.
 new ResizeObserver(() => resizeCanvas()).observe(els.canvas);
 resizeCanvas();
@@ -42,6 +48,7 @@ function setVis(i) {
   g.globalAlpha = 1;
   g.clearRect(0, 0, els.canvas.width, els.canvas.height);
   VIS[visIndex].reset?.();
+  strain.restart();
   const n = rotation().length;
   const pos = rotation().indexOf(visIndex);
   showToast(`${VIS[visIndex].name}  ·  ${pos >= 0 ? pos + 1 : '–'}/${n}`);
@@ -69,17 +76,53 @@ function randomVis() {
   const r = rotation().filter((i) => i !== visIndex);
   if (r.length) setVis(r[Math.floor(Math.random() * r.length)]);
 }
+/** Skip a visual (V, ✦ and auto-switch pass over it) or stop skipping it. A skipped one can't be a favorite. */
+function skipVis(name, on) {
+  if (on) { visOff.add(name); visFav.delete(name); } else visOff.delete(name);
+  saveVisLists();
+}
+
+// Favorites (♥). Auto-switch can pick from just these.
+const visFav = (() => {
+  try { return new Set(JSON.parse(localStorage.getItem('visFav') || '[]')); } catch { return new Set(); }
+})();
+let autoFrom = localStorage.getItem('autoFrom') === 'fav' ? 'fav' : 'all';
+function favVis(name, on) {
+  if (on) { visFav.add(name); visOff.delete(name); } else visFav.delete(name);
+  saveVisLists();
+  showToast(on ? `♥ ${name} is a favorite` : `${name} is no longer a favorite`);
+}
+function saveVisLists() {
+  localStorage.setItem('visOff', JSON.stringify([...visOff]));
+  localStorage.setItem('visFav', JSON.stringify([...visFav]));
+  renderChips();
+}
+function setAutoFrom(v) {
+  autoFrom = v;
+  localStorage.setItem('autoFrom', v);
+  renderSeg($('autoFrom'), v);
+  if (v === 'fav' && !VIS.some((x) => visFav.has(x.name))) showToast('No favorites yet: right-click a visual to add it', 2600);
+}
+/** Auto-switch: a random other visual, from your favorites if you asked for that (and have any). */
+function autoSwitchVis() {
+  const favs = VIS.map((v, i) => i).filter((i) => visFav.has(VIS[i].name));
+  if (autoFrom !== 'fav' || !favs.length) return randomVis();
+  const r = favs.filter((i) => i !== visIndex);
+  if (r.length) setVis(r[Math.floor(Math.random() * r.length)]);
+}
+$('autoFrom').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setAutoFrom(b.dataset.v); });
+renderSeg($('autoFrom'), autoFrom);
 function renderChips() {
   $('visCount').textContent = `· ${VIS.filter((v) => !visOff.has(v.name)).length || VIS.length} of ${VIS.length}`;
   els.visChips.replaceChildren(...VIS.map((v) => {
     const b = document.createElement('button');
-    b.textContent = v.name;
+    b.textContent = visFav.has(v.name) ? `♥ ${v.name}` : v.name;
+    b.title = 'Click: in rotation or not. Right-click: favorite or not';
     b.classList.toggle('on', !visOff.has(v.name));
     b.addEventListener('click', () => {
-      if (visOff.has(v.name)) visOff.delete(v.name); else visOff.add(v.name);
-      localStorage.setItem('visOff', JSON.stringify([...visOff]));
-      renderChips();
+      skipVis(v.name, !visOff.has(v.name));
     });
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); favVis(v.name, !visFav.has(v.name)); });
     return b;
   }));
 }
@@ -96,7 +139,7 @@ function restartAutoTimer() {
   clearInterval(autoTimer);
   autoTimer = null;
   const secs = +autoVis;
-  if (secs > 0) autoTimer = setInterval(() => { if (!audio.paused && !isVideo) randomVis(); }, secs * 1000);
+  if (secs > 0) autoTimer = setInterval(() => { if (!audio.paused && !isVideo) autoSwitchVis(); }, secs * 1000);
 }
 function setAutoVis(v) {
   autoVis = v;
@@ -107,10 +150,10 @@ function setAutoVis(v) {
 els.visBtn.addEventListener('click', nextVis);
 // Right-click ✦: jump straight to any visual (ones switched off in ⚙ are dimmed).
 // From the right-click menu on the visuals, it opens where you clicked.
-function openVisPicker(at) {
+function openVisPicker(at, picked) {
   openMenu(els.visBtn, [
     { title: 'Visuals' },
-    { grid: VIS.map((v, i) => ({ label: v.name, on: i === visIndex, off: visOff.has(v.name), action: () => setVis(i) })) },
+    { grid: VIS.map((v, i) => ({ label: visFav.has(v.name) ? `♥ ${v.name}` : v.name, on: i === visIndex, off: visOff.has(v.name), action: () => { setVis(i); picked?.(); } })) },
   ], { at });
 }
 els.visBtn.addEventListener('contextmenu', (e) => {
@@ -118,39 +161,54 @@ els.visBtn.addEventListener('contextmenu', (e) => {
   if (!isVideo) openVisPicker();
 });
 
-// Right-click the visuals: step through them, jump to one, keep this one in the
-// rotation or not, auto-switch, plus snapshot, fullscreen and mini.
+// The part about visuals that the right-click menus of the full and the mini
+// player share: step through them, and the ♥ for the one showing.
+function visMenuParts(at, refresh, picked) {
+  const name = () => VIS[visIndex].name;
+  const favLabel = () => (visFav.has(name()) ? '♥ Remove from favorites' : '♥ Add to favorites');
+  const update = () => { menuSet('mVisName', name()); menuSet('mFav', favLabel()); refresh?.(); };
+  return {
+    step: [
+      { title: 'Visuals', value: { id: 'mVisName', text: name() } },
+      { actions: true, chips: [
+        { label: '‹ Previous', action: () => { prevVis(); update(); } },
+        { label: 'Random', action: () => { randomVis(); update(); } },
+        { label: 'Next ›', action: () => { nextVis(); update(); } },
+      ] },
+    ],
+    pick: { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => openVisPicker(at, picked), 0) },
+    fav: { label: favLabel(), id: 'mFav', keep: true, tip: 'Auto-switch can stick to your favorites', action: () => { favVis(name(), !visFav.has(name())); update(); } },
+  };
+}
+// Right-click the visuals: step through them, jump to one, favorite or skip the
+// one showing, auto-switch, plus snapshot, fullscreen and mini.
 function openVisMenu(e) {
   e.preventDefault();
   if (isVideo || miniOn) return;
   const name = () => VIS[visIndex].name;
-  const refresh = () => {
-    menuSet('mVisName', name());
-    menuSet('mKeep', visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual');
-  };
+  const skipLabel = () => (visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual');
+  const refresh = () => menuSet('mKeep', skipLabel());
+  const at = { x: e.clientX, y: e.clientY };
+  const parts = visMenuParts(at, refresh);
   openMenu(els.canvas, [
-    { title: 'Visuals', value: { id: 'mVisName', text: name() } },
-    { actions: true, chips: [
-      { label: '‹ Previous', action: () => { prevVis(); refresh(); } },
-      { label: 'Random', action: () => { randomVis(); refresh(); } },
-      { label: 'Next ›', action: () => { nextVis(); refresh(); } },
-    ] },
+    ...parts.step,
     { title: 'Auto-switch' },
     { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },
+    // Only once there's a favorite to switch to.
+    ...(visFav.size ? [{ chips: [['all', 'All'], ['fav', '♥ Favorites only']].map(([v, label]) => ({ label, on: autoFrom === v, action: () => setAutoFrom(v) })) }] : []),
     'sep',
-    { label: 'Pick a visual…', key: '✦', action: () => setTimeout(() => openVisPicker({ x: e.clientX, y: e.clientY }), 0) },
-    { label: visOff.has(name()) ? "Don't skip this visual" : 'Skip this visual', id: 'mKeep', keep: true, tip: 'Skipped visuals are passed over by V, ✦ and auto-switch. You can still pick them.', action: () => {
-      const n = name();
-      if (visOff.has(n)) visOff.delete(n); else visOff.add(n);
-      localStorage.setItem('visOff', JSON.stringify([...visOff]));
-      renderChips();
+    parts.pick,
+    parts.fav,
+    { label: skipLabel(), id: 'mKeep', keep: true, tip: 'Skipped visuals are passed over by V, ✦ and auto-switch. You can still pick them.', action: () => {
+      skipVis(name(), !visOff.has(name()));
       refresh();
+      menuSet('mFav', visFav.has(name()) ? '♥ Remove from favorites' : '♥ Add to favorites');
     } },
     { label: 'Snapshot', key: 'S', action: takeSnapshot },
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
     { label: 'Mini player', key: 'P', action: toggleMini },
     'sep', ...addMenuItems(),
-  ], { at: { x: e.clientX, y: e.clientY }, compact: true });
+  ], { at, compact: true });
 }
 els.canvas.addEventListener('contextmenu', openVisMenu);
 
@@ -164,12 +222,22 @@ let idleTimer = null;
 // The window itself goes fullscreen (the whole screen, taskbar included).
 let isFullscreen = false;
 let queueWasOpen = false;
+let fullscreenDone = null; // called when the window reports the change
 function toggleFullscreen(on) {
-  window.driftwave?.setFullscreen?.(typeof on === 'boolean' ? on : !isFullscreen);
+  const want = typeof on === 'boolean' ? on : !isFullscreen;
+  if (!window.driftwave?.setFullscreen || want === isFullscreen) return;
+  switchWindow(async () => {
+    if (want && miniOn) await changeMini(false);
+    const done = new Promise((ok) => { fullscreenDone = ok; });
+    window.driftwave.setFullscreen(want);
+    await Promise.race([done, wait(1000)]);
+    await wait(60); // Windows can settle the size a moment later
+  });
 }
 els.fsBtn.addEventListener('click', () => toggleFullscreen());
 window.driftwave?.onFullscreen?.((on) => {
   isFullscreen = on;
+  fullscreenDone?.();
   // Up next floats over the picture in fullscreen, so it starts closed there and
   // comes back as it was when you leave.
   if (on) { queueWasOpen = !els.queuePanel.classList.contains('hidden'); setQueueOpen(false); }
@@ -303,6 +371,7 @@ function drawMini(now, dt) {
 // ---------- Render loop ----------
 let lastT = performance.now();
 let wasIdle = false;
+let lastDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = (now - lastT) / 1000;
@@ -329,20 +398,27 @@ function frame(now) {
     wasIdle = true;
     return;
   }
+  if (wasIdle) strain.restart();
   wasIdle = false;
-  const a = snapshot(analyser, now / 1000, dt);
+  if (!mini) strain.frame(dt * 1000);
+  if (now - lastDraw < lightGap()) return;
+  const drawDt = Math.min(0.25, (now - lastDraw) / 1000);
+  lastDraw = now;
+  const a = snapshot(analyser, now / 1000, drawDt);
   if (VIS[visIndex].external) milkdropSend({ wave: a.wave, w: W, h: H });
   // Start every frame from a clean drawing state, and never let one bad frame
   // freeze the visuals: reset the visualizer and carry on.
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
+  const t0 = performance.now();
   try {
     VIS[visIndex].draw(g, W, H, a);
   } catch (err) {
     console.warn('Visualizer error, restarting it:', err);
     VIS[visIndex].reset?.();
   }
+  strain.drew(performance.now() - t0);
 }
 requestAnimationFrame(frame);
 

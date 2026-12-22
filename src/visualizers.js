@@ -6,6 +6,8 @@
  * Each visualizer is an object with:
  *   name    – shown when you switch to it
  *   reset() – called when it becomes active (optional)
+ *   resize(kx, ky) – the canvas grew or shrank by these factors: move anything
+ *       remembered in pixels along with it (optional)
  *   draw(g, W, H, a) – called every frame
  *     g: CanvasRenderingContext2D, W/H: canvas size in device pixels
  *     a: audio snapshot {freq, wave, bass, mid, treble, level, beat, t, dt}
@@ -17,6 +19,10 @@
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
+/** Move flying dots along when the canvas changes size. */
+function moveDots(list, kx, ky) {
+  for (const p of list) { p.x *= kx; p.y *= ky; p.vx *= kx; p.vy *= ky; }
+}
 
 /** Fade the previous frame instead of clearing it, which leaves trails. */
 function fade(g, W, H, alpha, color = '0,0,0') {
@@ -165,6 +171,7 @@ const spectrum = {
   name: 'Spectrum',
   peaks: [], lv: [], pal: makePalette({ flow: 0.015 }),
   reset() { this.peaks = []; this.lv = []; this.pal.reset(); },
+  resize(kx, ky) { this.peaks = this.peaks.map((p) => p * ky); },
   draw(g, W, H, a) {
     g.clearRect(0, 0, W, H);
     this.pal.update(a);
@@ -277,6 +284,7 @@ const particles = {
   name: 'Starburst',
   list: [],
   reset() { this.list = []; },
+  resize(kx, ky) { for (const p of this.list) { p.x *= kx; p.y *= ky; } }, // speeds already follow the size
   spawn(W, H, a, count) {
     const r0 = Math.min(W, H) * 0.008;
     for (let i = 0; i < count; i++) {
@@ -391,6 +399,7 @@ const vortex = {
   name: 'Vortex',
   buf: null, ph: 0, fx: 0, fy: 0, pal: makePalette({ vivid: 1, flow: 0.05, hold: [10, 16] }),
   reset() { this.buf = null; this.ph = Math.random() * 100; this.fx = this.fy = 0; this.pal.reset(); },
+  resize(kx, ky) { this.fx *= kx; this.fy *= ky; },
   draw(g, W, H, a) {
     if (!this.buf || this.buf.width !== W || this.buf.height !== H) {
       this.buf = document.createElement('canvas');
@@ -794,6 +803,7 @@ const fireworks = {
   sparks: [],
   cool: 0,
   reset() { this.sparks = []; this.cool = 0; },
+  resize(kx, ky) { moveDots(this.sparks, kx, ky); },
   burst(W, H, a) {
     const x = W * (0.15 + Math.random() * 0.7), y = H * (0.15 + Math.random() * 0.45);
     const hue = Math.random() * 360;
@@ -1030,6 +1040,7 @@ const halo = {
       kick: 0, r: 0.2 + i * 0.065, off: i * 97,
     }));
   },
+  resize(kx, ky) { this.x *= kx; this.y *= ky; for (const w of this.waves) w.r *= Math.min(kx, ky); },
   draw(g, W, H, a) {
     if (!this.rings) this.reset();
     const pal = this.pal;
@@ -1466,6 +1477,7 @@ const driftwaveVis = {
     this.wt = [0, 0, 0]; this.wt[this.scene] = 1;
     if (this.burst) this.burst.getContext('2d').clearRect(0, 0, this.burst.width, this.burst.height);
   },
+  resize(kx, ky) { moveDots(this.sparks, kx, ky); },
   // the wormhole is home; hyperspace comes up often, the cosmic drift now and
   // then (never while the song is going hard)
   stay(sc) { return sc === 1 ? 22 + Math.random() * 10 : sc === 0 ? 10 + Math.random() * 5 : 8 + Math.random() * 4; },

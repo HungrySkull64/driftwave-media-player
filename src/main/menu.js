@@ -43,9 +43,14 @@ function create(win) {
     if (queued) { const q = queued; queued = null; send(q); }
   });
   pop.on('closed', () => { pop = null; popReady = false; });
+  // Above the player even when it's fullscreen or a mini player that stays on top.
+  pop.setAlwaysOnTop(true, 'pop-up-menu');
   pop.loadFile(path.join(SRC, 'menu', 'index.html'));
   // Moving, resizing or hiding the player closes its menu.
   for (const ev of ['move', 'resize', 'minimize', 'hide', 'enter-full-screen', 'leave-full-screen']) win.on(ev, hide);
+  // A click on a part you can drag the window by never reaches the page, so
+  // Windows' own message for it (WM_NCLBUTTONDOWN) closes the menu too.
+  if (process.platform === 'win32') win.hookWindowMessage(0x00a1, hide);
   win.on('closed', () => { if (pop && !pop.isDestroyed()) pop.destroy(); pop = null; owner = null; });
 }
 

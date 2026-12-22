@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Mini player: small, always on top. */
   setMini: (on, kind) => ipcRenderer.invoke('set-mini', on, kind),
   setMiniKind: (kind) => ipcRenderer.invoke('set-mini-kind', kind),
+  /** The mini player's look: { size, opacity, top, canFade }, changing it, and its corners. */
+  miniOptions: () => ipcRenderer.invoke('mini-options'),
+  setMiniOption: (key, value) => ipcRenderer.invoke('set-mini-option', key, value),
+  snapMini: (corner) => ipcRenderer.invoke('snap-mini', corner),
+  onMiniMenu: (cb) => ipcRenderer.on('mini-menu', (_e, x, y) => cb(x, y)),
+  /** How busy the computer is, and how much of that is Driftwave. */
+  appLoad: () => ipcRenderer.invoke('app-load'),
   /** The page's own minimize / maximize / close buttons. */
   winCtl: (action) => ipcRenderer.send('win-ctl', action),
   miniDrag: (phase, dx, dy) => ipcRenderer.send('mini-drag', phase, dx, dy),

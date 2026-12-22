@@ -151,3 +151,17 @@ test('streams must be web addresses; private log lines hide names', () => {
   for (const u of ['file://evil/s/a.mp4', '\\\\evil\\s', 'javascript:1', null, undefined, {}]) assert.equal(webUrl(u), null);
   assert.equal(hideNames('Page error: file:///C:/My%20Song.mp3 failed'), 'Page error: (hidden) failed');
 });
+
+test('the mini player stays on screen and keeps the edge it sits at', () => {
+  const { MINI_WIDTH, miniInner, placeMini, cornerSpot } = require('../src/main/util');
+  const wa = { x: 0, y: 0, width: 1920, height: 1040 };
+  assert.deepEqual(miniInner('audio', 'medium'), { width: 460, height: 112 });
+  assert.deepEqual(miniInner('video', 'medium'), { width: 460, height: 371 });
+  assert.equal(miniInner('audio', 'nope').width, MINI_WIDTH.medium);
+  const bar = { width: 460, height: 112 };
+  // Opening the picture at the top left grows down; at the bottom right it grows up.
+  assert.deepEqual(placeMini(cornerSpot('tl', bar, wa), 460, 371, wa), cornerSpot('tl', { width: 460, height: 371 }, wa));
+  assert.deepEqual(placeMini(cornerSpot('br', bar, wa), 640, 472, wa), cornerSpot('br', { width: 640, height: 472 }, wa));
+  assert.deepEqual(placeMini({ x: 700, y: 400, ...bar }, 640, 112, wa), { x: 700, y: 400, width: 640, height: 112 });
+  assert.equal(placeMini({ x: 700, y: 850, ...bar }, 460, 371, wa).y, 1040 - 371);
+});

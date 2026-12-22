@@ -273,36 +273,48 @@ for (const el of [...document.querySelectorAll('.deck'), companion]) el.addEvent
 // A small window that stays on top; the controls appear when you move the mouse.
 const miniBtn = $('miniBtn');
 let miniOn = false;
-let miniBusy = false;
+let windowBusy = false;
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// (The timer is for a hidden window, which gets no frames.)
+const nextFrame = () => new Promise((ok) => { requestAnimationFrame(ok); setTimeout(ok, 100); });
 async function toggleMini() {
-  if (!window.driftwave?.setMini || miniBusy) return;
-  miniBusy = true;
+  if (!window.driftwave?.setMini || windowBusy) return;
+  await switchWindow(() => changeMini(!miniOn));
+}
+/** Between mini, regular and fullscreen: fade out, change the window while it's dark, fade back in. */
+async function switchWindow(change) {
+  if (windowBusy) return;
+  windowBusy = true;
   try {
     closeSettings();
-    // Fade out, let the window glide to its new size, fade back in.
+    closeMenu();
     document.body.classList.add('morph');
-    await wait(90);
-    if (!miniOn) {
-      // The mini bar has no room for the link box, Save menu or shortcut sheet.
-      if (!els.urlBox.classList.contains('hidden')) closeUrlBox();
-      $('dlMenu').classList.add('hidden');
-      toggleKeys(false);
-      closeMenu();
-      showInfo(false);
-    }
-    miniOn = await window.driftwave.setMini(!miniOn, miniKind());
-    document.body.classList.toggle('mini', miniOn);
-    if (miniOn && current !== -1) $('miniTime').textContent = `${fmt(audio.currentTime)} / ${durText()}`;
-    requestAnimationFrame(updateMarquee);
-    miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
-    document.body.classList.remove('morph');
-    resizeCanvas();
+    await wait(130);
+    await change();
+    // Lay out and draw once at the new size before anything shows again.
+    await nextFrame();
+    resizeCanvas(true);
+    await nextFrame();
+    await nextFrame();
     wake();
   } finally {
     document.body.classList.remove('morph');
-    miniBusy = false;
+    windowBusy = false;
   }
+}
+async function changeMini(on) {
+  if (on) {
+    // The mini bar has no room for the link box, Save menu or shortcut sheet.
+    if (!els.urlBox.classList.contains('hidden')) closeUrlBox();
+    $('dlMenu').classList.add('hidden');
+    toggleKeys(false);
+    showInfo(false);
+  }
+  miniOn = await window.driftwave.setMini(on, miniKind());
+  document.body.classList.toggle('mini', miniOn);
+  if (miniOn && current !== -1) $('miniTime').textContent = `${fmt(audio.currentTime)} / ${durText()}`;
+  requestAnimationFrame(updateMarquee);
+  miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
 }
 miniBtn.addEventListener('click', toggleMini);
 $('miniFullBtn').addEventListener('click', toggleMini);

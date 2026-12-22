@@ -10,18 +10,18 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
-- **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, with auto-switch and your own rotation.
+- **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, with auto-switch, favorites and your own rotation.
 - **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
 - **Gapless playback and crossfade**, a 10-band **EQ** (presets or your own) and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
-- **Right-click the visuals** to step through them, jump to one, set auto-switch or skip one. Every right-click menu also has **Add**: files, a folder or a link.
+- **Right-click the visuals** to step through them, jump to one, favorite it (♥), set auto-switch (all visuals or only your favorites) or skip one. Every right-click menu also has **Add**: files, a folder or a link.
 - **Right-click a video** for a compact menu: Fit / Fill / Stretch, zoom up to 4× (then drag the picture to look around, or Ctrl+scroll over it), speed, audio language, subtitles, snapshot and fullscreen.
 - **Private mode** (Windows, ⚙ › App): Windows doesn't keep track of what you play in Driftwave (no recent files, no taskbar list, no song names in the window title or media overlay), and **clear traces** removes what's already there.
 - **Editor link** (off by default, ⚙ › App): lets a video editor or another app on the same computer use Driftwave as its player, opening files at a time, playing, pausing, seeking and following the playhead. You can also start a file at a time from the command line with `--at=1:23`. See [docs/editor-link.md](docs/editor-link.md).
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
-- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. The time sits on the right and lights up while you move through the song; the volume shows right above its slider. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
+- **Mini player**: a small Driftwave widget that stays on top, with cover art that glows to the beat (or a tiny live visualizer), a soft moving aurora, and a picture above the bar (the video, or a visualizer for music; ✦ switches visuals) that one button hides to keep just the bar. Drag it by the bar or the picture. Right-click it for visuals, size, see-through, corners and always on top. The time sits on the right and lights up while you move through the song; the volume shows right above its slider. Also **snapshots** of any video frame or visualizer, a **sleep timer** and **volume levelling**.
 
 ## Download
 Grab the latest version from [Releases](https://github.com/HungrySkull64/driftwave-media-player/releases):
@@ -78,7 +78,7 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
 - **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.
 - **Subtitles:** pick a track, or Off. Files named like the video (`Movie.srt`, `Movie.en.srt`, or in a `Subs` folder) show up automatically; once you choose a language, later videos use it too.
-- **Visuals:** choose which visualizers are in rotation and auto-switch every song, every minute or every 5 minutes.
+- **Visuals:** choose which visualizers are in rotation, auto-switch every song, every minute or every 5 minutes (from all of them or only your favorites), and turn on **Lighter visuals** if your computer struggles. Driftwave offers that by itself when its visuals strain the computer for a while.
 
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. **Playlist links** (YouTube playlists, SoundCloud sets, Bandcamp albums) add every track to Up next; each one is looked up when its turn comes. Sites with copy protection (Spotify, Netflix…) can't work. 
@@ -109,6 +109,7 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/main.js` | Starts the app and connects the window's requests to the modules below |
 | `src/main/window.js` | The window, its size and place, mini player, files opened from Explorer |
 | `src/main/menu.js`, `src/menu/` | Right-click menus, shown in a small window of their own so they can reach past the player's edges |
+| `src/main/load.js` | How busy the computer is, and how much of that is Driftwave |
 | `src/main/links.js` | Links: YouTube, Twitch, Bandcamp… via yt-dlp, playlists, captions, the local stream relay |
 | `src/main/media.js` | Local files: tags, folders, FFmpeg probing and live sound, subtitles |
 | `src/main/saving.js` | Saving links, snapshots |
@@ -128,6 +129,9 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/app/subtitles.js` | Finding, choosing and showing subtitles |
 | `src/app/features.js` | Sleep timer, snapshots, mini player, playlist links, chapters, shortcut sheet |
 | `src/app/input.js` | Media keys and drag and drop |
+| `src/app/strain.js` | Deciding when the visuals strain the computer (unit-tested) |
+| `src/app/lighter.js` | Lighter visuals: the setting and the offer |
+| `src/app/minimenu.js` | The mini player's right-click menu |
 | `src/app/visuals.js` | Visualizer switching, rotation, fullscreen, Milkdrop frame, the draw loop |
 | `src/app/extras.js` | Update checks, Open a link (Ctrl+L), saving links, Private mode, the editor link |
 | `src/visualizers.js` | The visualizers themselves |

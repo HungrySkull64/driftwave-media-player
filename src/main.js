@@ -3,6 +3,7 @@
 // the window's requests to the modules in src/main/:
 //   window.js   the window, its size and place, mini player, files from Explorer
 //   menu.js     right-click menus, in a small window of their own
+//   load.js     how hard Driftwave is working this computer (for Lighter visuals)
 //   links.js    links: YouTube/Twitch/Bandcamp via yt-dlp, playlists, captions, stream relay
 //   media.js    local files: tags, folders, FFmpeg probing and live sound, subtitles
 //   saving.js   saving links, snapshots
@@ -15,7 +16,7 @@ process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const { BrowserWindow, app, dialog, ipcMain, nativeImage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl } = require('./main/window');
+const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniOptions, setMiniOption, snapMini, miniDrag, winControl } = require('./main/window');
 const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
@@ -23,6 +24,7 @@ const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
+const { appLoad } = require('./main/load');
 const { argsForLog, log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
 const { setupEditorLink } = require('./main/editorlink');
@@ -112,6 +114,10 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle('set-mini', (_e, on, kind) => setMini(!!on, kind));
   ipcMain.handle('set-mini-kind', (_e, kind) => setMiniKind(kind));
+  ipcMain.handle('mini-options', () => miniOptions());
+  ipcMain.handle('set-mini-option', (_e, key, value) => setMiniOption(String(key), value));
+  ipcMain.handle('snap-mini', (_e, corner) => snapMini(String(corner)));
+  ipcMain.handle('app-load', () => appLoad(getWin()));
   ipcMain.on('win-ctl', (_e, action) => winControl(String(action)));
   ipcMain.on('mini-drag', (_e, phase, dx, dy) => miniDrag(String(phase), Number(dx) || 0, Number(dy) || 0));
   ipcMain.handle('set-fullscreen', (_e, on) => setFullscreen(typeof on === 'boolean' ? on : undefined));

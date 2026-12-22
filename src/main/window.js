@@ -6,6 +6,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { loadConfig, saveConfig } = require('./config');
 const { log, watchWindow } = require('./startup');
+const { MINI_WIDTH, cornerSpot, miniInner, placeMini } = require('./util');
 
 // The window's files live one folder up, in src/.
 const SRC = path.join(__dirname, '..');
@@ -94,9 +95,19 @@ function createWindow() {
       }
     } catch { /* ignore */ }
   });
+  // Windows: a right-click on a part you can drag the window by goes to the
+  // system, not the page. In the mini player that's most of the bar, so open
+  // Driftwave's own menu there instead of the system one.
+  win.on('system-context-menu', (e) => {
+    if (!win || !mini) return;
+    e.preventDefault();
+    if (!win.isFocused()) win.focus(); // so clicking another window closes the menu
+    const p = screen.getCursorScreenPoint(), b = win.getContentBounds(), z = win.webContents.getZoomFactor() || 1;
+    win.webContents.send('mini-menu', (p.x - b.x) / z, (p.y - b.y) / z);
+  });
   win.on('maximize', () => win?.webContents.send('maximized', true));
   win.on('unmaximize', () => win?.webContents.send('maximized', false));
-  win.on('closed', () => { watchCursor(false); win = null; rendererReady = false; mini = false; normalBounds = null; });
+  win.on('closed', () => { watchCursor(false); win = null; rendererReady = false; mini = false; normalBounds = null; faded = false; });
 }
 
 // In fullscreen the control bar hides until the mouse moves. The page's own
@@ -131,8 +142,10 @@ function onScreen(b) {
   const wa = screen.getDisplayMatching(b).workArea;
   return b.x + 60 < wa.x + wa.width && b.x + b.width - 60 > wa.x && b.y >= wa.y - 10 && b.y + 40 < wa.y + wa.height;
 }
-// The window glides between sizes instead of jumping (Windows has no built-in
-// animation for this). A new glide cancels the one still running.
+// Small moves while mini (another size, a corner, the picture opening) glide
+// instead of jumping. Going in and out of mini is one single step, hidden by the
+// page's fade: resizing a big window frame by frame stutters on Windows.
+// A new glide cancels the one still running.
 let glide = null;
 function glideTo(to, ms = 200) {
   if (glide) glide.stop();
@@ -151,7 +164,6 @@ function glideTo(to, ms = 200) {
     glide = me;
   });
 }
-/** Fullscreen on or off (or flip it). */
 // Windows sometimes leaves a frameless fullscreen window at the wrong size,
 // e.g. on a rotated or differently scaled monitor, which pushes the control
 // bar off the bottom of the screen. Snap it to the monitor it's on.
@@ -160,6 +172,7 @@ function fitFullscreen() {
   const b = win.getBounds(), d = screen.getDisplayMatching(b).bounds;
   if (b.x !== d.x || b.y !== d.y || b.width !== d.width || b.height !== d.height) win.setBounds(d);
 }
+/** Fullscreen on or off (or flip it). */
 function setFullscreen(on) {
   if (!win) return false;
   const want = typeof on === 'boolean' ? on : !win.isFullScreen();
@@ -169,18 +182,56 @@ function setFullscreen(on) {
 }
 // The mini player is a slim control bar; with a video playing it keeps a small
 // picture above the bar. Sizes are for the inside of the window (no frame).
-const MINI_SIZE = { audio: { width: 460, height: 112 }, video: { width: 460, height: 371 } };
 let miniKind = 'audio';
 function miniBounds(kind, at) {
   const outer = win.getBounds(), inner = win.getContentBounds();
-  const fw = outer.width - inner.width, fh = outer.height - inner.height;
-  const size = MINI_SIZE[kind] || MINI_SIZE.audio;
-  const b = { x: at.x, y: at.y, width: size.width + fw, height: size.height + fh };
-  // Keep it on screen, e.g. when it grows for a video near the bottom edge.
-  const wa = screen.getDisplayMatching(b).workArea;
-  b.x = Math.max(wa.x, Math.min(b.x, wa.x + wa.width - b.width));
-  b.y = Math.max(wa.y, Math.min(b.y, wa.y + wa.height - b.height));
-  return b;
+  const size = miniInner(kind, miniOptions().size);
+  return placeMini(at, size.width + outer.width - inner.width, size.height + outer.height - inner.height,
+    screen.getDisplayMatching(at).workArea);
+}
+
+// How the mini player looks, chosen in its right-click menu and remembered:
+// its size, how see-through it is, and whether it stays on top.
+function miniOptions() {
+  const c = loadConfig();
+  return {
+    size: Object.hasOwn(MINI_WIDTH, c.miniSize) ? c.miniSize : 'medium',
+    opacity: Number.isFinite(c.miniOpacity) ? Math.max(0.3, Math.min(1, c.miniOpacity)) : 1,
+    top: c.miniTop !== false,
+    canFade: process.platform !== 'linux', // Linux windows can't be see-through this way
+  };
+}
+let faded = false;
+/** Windows treats a window differently once its opacity is set, so leave it alone until it's needed. */
+function fadeWindow(opacity) {
+  if (opacity === 1 && !faded) return;
+  faded = true;
+  win.setOpacity(opacity);
+}
+async function setMiniOption(key, value) {
+  if (!win || !mini) return miniOptions();
+  if (key === 'size' && Object.hasOwn(MINI_WIDTH, value)) {
+    saveConfig({ miniSize: value });
+    await glideTo(miniBounds(miniKind, win.getBounds()));
+    saveMiniSpot();
+  } else if (key === 'opacity' && Number.isFinite(value)) {
+    saveConfig({ miniOpacity: Math.max(0.3, Math.min(1, value)) });
+    fadeWindow(miniOptions().opacity);
+  } else if (key === 'top' && typeof value === 'boolean') {
+    saveConfig({ miniTop: value });
+    win.setAlwaysOnTop(value, 'floating');
+  }
+  return miniOptions();
+}
+/** Send the mini player to a corner of the screen it's on: 'tl', 'tr', 'bl' or 'br'. */
+async function snapMini(corner) {
+  if (!win || !mini || !['tl', 'tr', 'bl', 'br'].includes(corner)) return;
+  const b = win.getBounds();
+  await glideTo(cornerSpot(corner, b, screen.getDisplayMatching(b).workArea));
+  saveMiniSpot();
+}
+function saveMiniSpot() {
+  try { if (win && mini) saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
 }
 async function setMini(on, kind) {
   if (!win || on === mini) return mini;
@@ -191,9 +242,8 @@ async function setMini(on, kind) {
       await new Promise((ok) => { win.once('leave-full-screen', ok); win.setFullScreen(false); setTimeout(ok, 1000); });
     }
     if (!win) return false;
-    const start = win.getBounds();
     normalBounds = { bounds: win.getNormalBounds(), max: win.isMaximized() };
-    if (win.isMaximized()) { win.unmaximize(); win.setBounds(start); }
+    if (win.isMaximized()) win.unmaximize();
     win.setMinimumSize(200, 60);
     // First time: the top-left corner. After that, wherever you left it.
     let at = loadConfig().miniSpot;
@@ -201,28 +251,24 @@ async function setMini(on, kind) {
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
       at = { x: wa.x + 24, y: wa.y + 24, width: 480, height: 120 };
     }
-    await glideTo(miniBounds(miniKind, at));
-    if (win && mini) {
-      win.setResizable(false);
-      win.setMaximizable(false);
-      win.setAlwaysOnTop(true, 'floating');
-    }
+    win.setBounds(miniBounds(miniKind, at));
+    win.setResizable(false);
+    win.setMaximizable(false);
+    const look = miniOptions();
+    win.setAlwaysOnTop(look.top, 'floating');
+    fadeWindow(look.opacity);
   } else {
+    if (glide) glide.stop();
     try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
     win.setAlwaysOnTop(false);
+    fadeWindow(1);
     win.setResizable(true);
     win.setMaximizable(true);
     const nb = normalBounds;
     normalBounds = null;
-    if (nb) {
-      // Glide to the full size (or the whole screen, if it was maximized).
-      const to = nb.max ? screen.getDisplayMatching(nb.bounds).workArea : nb.bounds;
-      await glideTo(to);
-      if (win && !mini) {
-        win.setMinimumSize(520, 380);
-        if (nb.max) { win.setBounds(nb.bounds); win.maximize(); }
-      }
-    } else if (win) win.setMinimumSize(520, 380);
+    if (nb) win.setBounds(nb.bounds);
+    win.setMinimumSize(520, 380);
+    if (nb?.max) win.maximize();
   }
   return mini;
 }
@@ -243,10 +289,7 @@ function miniDrag(phase, dx, dy) {
   if (!win || !mini) return;
   if (phase === 'start') dragFrom = win.getPosition();
   else if (phase === 'move' && dragFrom) win.setPosition(Math.round(dragFrom[0] + dx), Math.round(dragFrom[1] + dy));
-  else if (phase === 'end') {
-    dragFrom = null;
-    try { saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
-  }
+  else if (phase === 'end') { dragFrom = null; saveMiniSpot(); }
 }
 function winControl(action) {
   if (!win) return;
@@ -276,4 +319,4 @@ function rendererIsReady() {
   }
 }
 
-module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniDrag, winControl };
+module.exports = { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniOptions, setMiniOption, snapMini, miniDrag, winControl };

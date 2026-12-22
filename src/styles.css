@@ -35,9 +35,10 @@ body.fullscreen, body.fullscreen * { -webkit-app-region: no-drag !important; }
 body:not(.mini) .mini-only { display: none; }
 
 #stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; }
-/* Mini player in / out: the player fades while the window glides. */
-#app { transition: opacity .09s ease-out; }
-body.morph #app { opacity: 0; transition-duration: .07s; }
+/* Mini, regular, fullscreen: the player fades out, the window changes in one
+   step while it's dark, and the player fades back in. */
+#app { transition: opacity .24s ease-out; }
+body.morph #app { opacity: 0; transition: opacity .12s ease-in; }
 #viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -283,6 +284,8 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #settings { position: fixed; right: 18px; bottom: 78px; z-index: 15; width: 400px; max-height: calc(100vh - 110px); overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+#settings::-webkit-scrollbar { width: 8px; }
+#settings::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
 #settings .section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 4px; }
 #settings .section:first-child { margin-top: 0; }
@@ -466,6 +469,15 @@ body.mini #right > :not(#mute):not(#volume):not(.mini-only) { display: none; }
 #miniVidBtn.flip svg path { transform: rotate(180deg); transform-origin: 12px 12.75px; }
 /* The volume slider takes the spare room, so the buttons sit close together. */
 body.mini #volume { flex: 1 1 auto; width: auto; min-width: 48px; max-width: 120px; margin-right: auto; }
+/* Small size: everything a touch tighter, so every button still fits. */
+@media (max-width: 430px) {
+  body.mini #bar { grid-template-columns: 70px auto minmax(0, 1fr); column-gap: 6px; padding-left: 10px; padding-right: 10px; }
+  body.mini #thumb, body.mini #miniViz { width: 70px; height: 70px; }
+  body.mini .controls, body.mini #right { gap: 0; }
+  body.mini .icon, body.mini .icon.mode { width: 26px; }
+  body.mini .icon.big { width: 38px; height: 38px; margin: 0 3px; }
+  body.mini #volume { min-width: 32px; }
+}
 /* The timebar is a glowing line along the bottom edge; it thickens on hover. */
 body.mini .seek { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; gap: 0; z-index: 2; align-items: flex-end; }
 body.mini #cur, body.mini #dur { display: none; }
@@ -510,14 +522,14 @@ body.video-mode.fullscreen #queuePanel { background: rgba(19, 19, 29, .95); }
 body.video-mode.mini #winCtl { background: rgba(11, 11, 18, .8); }
 
 /* First launch: a one-time offer to make Driftwave the default player. */
-#defCard { position: fixed; left: 50%; top: 56px; z-index: 30; display: flex; align-items: center; gap: 14px;
+#defCard, #lightCard { position: fixed; left: 50%; top: 56px; z-index: 30; display: flex; align-items: center; gap: 14px;
   width: min(560px, calc(100vw - 32px)); padding: 14px 16px; border-radius: 14px;
   background: rgba(19, 19, 29, .96); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
   transform: translateX(-50%); animation: defIn .35s ease-out; }
 @keyframes defIn { from { opacity: 0; transform: translate(-50%, -8px); } }
 #defCard .def-icon { width: 40px; height: 40px; flex: none; }
-#defCard .def-text { flex: 1; min-width: 0; }
-#defTitle { font-size: 14px; font-weight: 600; }
-#defCard .def-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
-#defCard .def-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
-body.mini #defCard { display: none; }
+#defCard .def-text, #lightCard .def-text { flex: 1; min-width: 0; }
+#defTitle, #lightTitle { font-size: 14px; font-weight: 600; }
+#defCard .def-sub, #lightCard .def-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+#defCard .def-btns, #lightCard .def-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+body.mini #defCard, body.mini #lightCard { display: none; }

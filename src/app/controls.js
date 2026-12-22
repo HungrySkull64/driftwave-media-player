@@ -360,7 +360,8 @@ els.settingsBtn.addEventListener('click', (e) => {
   } else closeSettings();
 });
 document.addEventListener('click', (e) => {
-  if (!els.settings.classList.contains('hidden') && !els.settings.contains(e.target)) closeSettings();
+  // (A button that redraws itself when clicked, like a visual's name, is already gone from the page here.)
+  if (!els.settings.classList.contains('hidden') && e.target.isConnected && !els.settings.contains(e.target)) closeSettings();
 });
 
 // ---------- Keyboard ----------

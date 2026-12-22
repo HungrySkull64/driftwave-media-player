@@ -254,7 +254,7 @@ function onTrackChanged(goingBack = false) {
   if (t) { if (t.subsList) { if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); } else prepareSubs(t); }
   levelFast = 15;
   prefetchNext();
-  if (autoVis === 'song' && current > 0) randomVis();
+  if (autoVis === 'song' && current > 0) autoSwitchVis();
   else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
   setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);

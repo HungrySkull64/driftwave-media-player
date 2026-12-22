@@ -113,6 +113,17 @@
       <button id="defNo" class="upd-btn">Not now</button>
     </div>
   </div>
+  <!-- Only shows when the visuals are straining this computer (src/app/lighter.js). -->
+  <div id="lightCard" class="hidden" role="dialog" aria-labelledby="lightTitle">
+    <div class="def-text">
+      <div id="lightTitle">The visuals are running slowly here</div>
+      <div class="def-sub">Lighter visuals draw with less detail, so they stay smooth. You can switch this any time in ⚙ › Visuals.</div>
+    </div>
+    <div class="def-btns">
+      <button id="lightYes" class="upd-btn go">Use lighter visuals</button>
+      <button id="lightNo" class="upd-btn">Not now</button>
+    </div>
+  </div>
   <div id="volOsd" aria-hidden="true"><div class="vol-track"><div class="vol-fill"></div><div class="vol-mark"></div></div><span class="vol-num"></span></div>
 
     <div id="infoCard" aria-hidden="true">
@@ -230,6 +241,20 @@
           <button data-v="song">Each song</button>
           <button data-v="60">1 min</button>
           <button data-v="300">5 min</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="label">Switch between</span>
+        <div id="autoFrom" class="seg" title="Which visuals auto-switch picks from. To add a favorite, right-click a visual while it plays, or right-click its name below.">
+          <button data-v="all">All in rotation</button>
+          <button data-v="fav">♥ Favorites</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="label">Lighter visuals</span>
+        <div id="lightSeg" class="seg" title="Draws the visuals with less detail, for computers that struggle with them. Driftwave offers this by itself if it notices them running slowly.">
+          <button data-v="on">On</button>
+          <button data-v="off">Off</button>
         </div>
       </div>
       <div class="row">
@@ -358,8 +383,11 @@
   <script src="app/subparse.js"></script>
   <script src="app/subtitles.js"></script>
   <script src="app/features.js"></script>
+  <script src="app/strain.js"></script>
+  <script src="app/lighter.js"></script>
   <script src="app/input.js"></script>
   <script src="app/visuals.js"></script>
+  <script src="app/minimenu.js"></script>
   <script src="app/extras.js"></script>
 </body>
 </html>

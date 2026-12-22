@@ -216,4 +216,36 @@ function atFromArgv(argv) {
   return parts.reduce((sum, p) => sum * 60 + Number(p), 0);
 }
 
-module.exports = { networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+// ---------------------------------------------------------------- Mini player sizes
+// The bar is always the same height; a picture above it is 16:9. Inside sizes.
+const MINI_WIDTH = { small: 400, medium: 460, large: 640 };
+const MINI_BAR = 112;
+function miniInner(kind, size) {
+  const width = MINI_WIDTH[size] || MINI_WIDTH.medium;
+  return { width, height: MINI_BAR + (kind === 'video' ? Math.round(width * 9 / 16) : 0) };
+}
+const MINI_EDGE = 24; // this close to the right or bottom of the screen counts as "at" it
+const MINI_GAP = 16;  // room left around it in a corner
+/**
+ * Where the mini player goes when it becomes `width` x `height` from the spot
+ * `from`: it grows down and to the right, but one sitting at the right or bottom
+ * of the screen (work area `wa`) keeps that edge. Always fully on screen.
+ */
+function placeMini(from, width, height, wa) {
+  const right = wa.x + wa.width, bottom = wa.y + wa.height;
+  const keepRight = Math.abs(from.x + from.width - right) <= MINI_EDGE && from.x - wa.x > MINI_EDGE;
+  const keepBottom = Math.abs(from.y + from.height - bottom) <= MINI_EDGE && from.y - wa.y > MINI_EDGE;
+  const x = keepRight ? from.x + from.width - width : from.x;
+  const y = keepBottom ? from.y + from.height - height : from.y;
+  return { x: Math.max(wa.x, Math.min(x, right - width)), y: Math.max(wa.y, Math.min(y, bottom - height)), width, height };
+}
+/** The same window in a corner of the work area: 'tl', 'tr', 'bl' or 'br'. */
+function cornerSpot(corner, { width, height }, wa) {
+  return {
+    x: corner[1] === 'l' ? wa.x + MINI_GAP : wa.x + wa.width - width - MINI_GAP,
+    y: corner[0] === 't' ? wa.y + MINI_GAP : wa.y + wa.height - height - MINI_GAP,
+    width, height,
+  };
+}
+
+module.exports = { MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
