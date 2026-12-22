@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "test": "node --test test/*.test.js",
     "ffmpeg": "node scripts/fetch-ffmpeg.js",
-    "package:win": "node scripts/fetch-ffmpeg.js --platform=win32 --arch=x64 && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=^/test --ignore=^/eslint\\.config\\.js --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 HungrySkull Media\" --win32metadata.CompanyName=\"HungrySkull Media\" --extra-resource=build/ffmpeg",
+    "package:win": "node scripts/fetch-ffmpeg.js --platform=win32 --arch=x64 && electron-packager . \"Driftwave Media Player\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --ignore=^/dist --ignore=^/build --ignore=^/test --ignore=^/eslint\\.config\\.js --icon=build/icon.ico --app-copyright=\"Copyright (c) 2026 HungrySkullMedia\" --win32metadata.CompanyName=\"HungrySkullMedia\" --extra-resource=build/ffmpeg",
     "dist:win": "node scripts/fetch-ffmpeg.js --platform=win32 --arch=x64 && electron-builder --win nsis --x64",
     "dist:linux": "node scripts/fetch-ffmpeg.js --platform=linux --arch=x64 && electron-builder --linux AppImage deb --x64",
     "dist:mac": "node scripts/fetch-ffmpeg.js --platform=darwin --arch=arm64 --force && electron-builder --mac dmg --arm64 && node scripts/fetch-ffmpeg.js --platform=darwin --arch=x64 --force && electron-builder --mac dmg --x64"
@@ -27,7 +27,7 @@
   },
   "build": {
     "appId": "io.github.blurp64.driftwave",
-    "copyright": "Copyright (c) 2026 HungrySkull Media",
+    "copyright": "Copyright (c) 2026 HungrySkullMedia",
     "productName": "Driftwave Media Player",
     "extraResources": [
       {
@@ -104,7 +104,7 @@
         }
       ],
       "synopsis": "Minimal music and video player with trippy visualizers",
-      "maintainer": "HungrySkull Media <HungrySkull64@users.noreply.github.com>",
+      "maintainer": "HungrySkullMedia <HungrySkull64@users.noreply.github.com>",
       "mimeTypes": [
         "audio/aac",
         "audio/flac",
@@ -311,7 +311,7 @@
     ],
     "publish": null
   },
-  "author": "HungrySkull Media",
+  "author": "HungrySkullMedia",
   "dependencies": {
     "music-metadata": "^13.6.1"
   },

@@ -144,7 +144,7 @@ Done so far: player, 20 visualizers plus Milkdrop and two calm ones, video, inst
 Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues).
 
 ## License
-Copyright (c) 2026 HungrySkull Media. All rights not expressly granted are reserved.
+Copyright (c) 2026 HungrySkullMedia. All rights not expressly granted are reserved.
 
 Driftwave is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, copy, modify and distribute it for noncommercial purposes only. **Commercial use, including selling Driftwave or any copy or derivative work of it, is prohibited without the prior written permission of the copyright holder.** Any copy you distribute must include the license and its copyright notice. If this summary and the [LICENSE](LICENSE) differ, the LICENSE governs.
 
