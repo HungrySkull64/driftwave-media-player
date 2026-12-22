@@ -20,3 +20,13 @@ test('Uninstall removes the Private mode flag from every file type', () => {
     assert.ok(nsh.includes(`DeleteRegValue HKCU "Software\\Classes\\${name}" "NoRecentDocs"`), `uninstaller keeps NoRecentDocs on ${name}`);
   }
 });
+
+test('The desktop shortcut is a choice, and updates keep it', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const nsh = fs.readFileSync(path.join(root, pkg.build.nsis.include), 'utf8');
+  // The last page only adjusts the shortcut that electron-builder makes and uninstalls
+  assert.equal(pkg.build.nsis.createDesktopShortcut, true);
+  assert.match(nsh, /MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"/);
+  const install = nsh.slice(nsh.indexOf('!macro customInstall'));
+  assert.match(install.slice(0, install.indexOf('!macroend')), /driftwaveNoShortcut == "true"/);
+});

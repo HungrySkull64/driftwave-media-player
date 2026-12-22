@@ -13,6 +13,85 @@ AllowRootDirInstall true
   FunctionEnd
 !macroend
 
+; Updating replaces the old version and makes a new desktop shortcut every time,
+; silent in-app updates included. Note here if Driftwave is installed without one
+; (unticked on the last page, or deleted since), so customInstall can leave it out.
+!macro customInit
+  Var /GLOBAL driftwaveNoShortcut
+  StrCpy $driftwaveNoShortcut "false"
+  ${If} "$perUserInstallationFolder$perMachineInstallationFolder" != ""
+    StrCpy $driftwaveNoShortcut "true"
+    SetShellVarContext all
+    ${If} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      StrCpy $driftwaveNoShortcut "false"
+    ${EndIf}
+    SetShellVarContext current
+    ${If} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      StrCpy $driftwaveNoShortcut "false"
+    ${EndIf}
+    ${If} $installMode == "all"
+      SetShellVarContext all
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro driftwaveRemoveShortcut
+  WinShell::UninstShortcut "$newDesktopLink"
+  Delete "$newDesktopLink"
+  ClearErrors
+!macroend
+
+; Last page: "Run Driftwave" plus a "Create a desktop shortcut" box. The install
+; step has already made the shortcut by then (or left it out, see customInit), so
+; the box starts as things are and Finish makes the desktop match it. Silent
+; installs and in-app updates never show this page.
+; It uses the finish page's spare "Show readme" checkbox. StartApp is
+; electron-builder's own, which a custom finish page has to bring along.
+!macro customFinishPage
+  Function StartApp
+    ${If} ${isUpdated}
+      StrCpy $1 "--updated"
+    ${Else}
+      StrCpy $1 ""
+    ${EndIf}
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+  FunctionEnd
+
+  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
+  !define MUI_FINISHPAGE_SHOWREADME
+  !define MUI_FINISHPAGE_SHOWREADME_TEXT "Create a desktop shortcut"
+  !define MUI_FINISHPAGE_SHOWREADME_FUNCTION "driftwaveFinishNothing"
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW "driftwaveFinishShow"
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE "driftwaveFinishLeave"
+  !insertmacro MUI_PAGE_FINISH
+
+  ; After the page: its variables don't exist before it
+  Function driftwaveFinishShow
+    ${IfNot} ${FileExists} "$newDesktopLink"
+      ${NSD_Uncheck} $mui.FinishPage.ShowReadme
+    ${EndIf}
+  FunctionEnd
+
+  Function driftwaveFinishLeave
+    ${NSD_GetState} $mui.FinishPage.ShowReadme $0
+    ${If} $0 == ${BST_CHECKED}
+      ${IfNot} ${FileExists} "$newDesktopLink"
+        CreateShortCut "$newDesktopLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+        WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+      ${EndIf}
+    ${ElseIf} ${FileExists} "$newDesktopLink"
+      !insertmacro driftwaveRemoveShortcut
+    ${EndIf}
+    ClearErrors
+    System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)'
+  FunctionEnd
+
+  ; The box is handled in driftwaveFinishLeave, ticked or not
+  Function driftwaveFinishNothing
+  FunctionEnd
+!macroend
+
 ; Windows allows one Driftwave setup at a time. If another one is still running
 ; (often hidden, e.g. a stuck update), electron-builder's setup would just close
 ; without a word. Say what is going on instead. Skipped for the elevated copy
@@ -33,6 +112,10 @@ AllowRootDirInstall true
 ; itself the default; the app only opens that page. The ProgIDs match the
 ; fileAssociations names in package.json (test/installer.test.js checks this).
 !macro customInstall
+  ${If} $driftwaveNoShortcut == "true"
+    !insertmacro driftwaveRemoveShortcut
+  ${EndIf}
+
   WriteRegStr SHELL_CONTEXT "Software\Driftwave Media Player\Capabilities" "ApplicationName" "Driftwave Media Player"
   WriteRegStr SHELL_CONTEXT "Software\Driftwave Media Player\Capabilities" "ApplicationDescription" "A minimal music and video player with trippy visualizers"
   WriteRegStr SHELL_CONTEXT "Software\Driftwave Media Player\Capabilities" "ApplicationIcon" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"

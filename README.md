@@ -25,7 +25,7 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 
 ## Download
 Grab the latest version from [Releases](https://github.com/HungrySkull64/driftwave-media-player/releases):
-- **Driftwave-Media-Player-Setup-x.y.z.exe** installs the app, adds Start menu and desktop shortcuts, and adds Driftwave to **Open with** for music and video files.
+- **Driftwave-Media-Player-Setup-x.y.z.exe** installs the app, adds a Start menu shortcut and, if you like, a desktop one (a checkbox on the last page), and adds Driftwave to **Open with** for music and video files.
 - Or unzip the portable build and run **Driftwave Media Player.exe**.
 - **Linux:** the **.AppImage** runs without installing (make it executable, then open it), or install the **.deb** with `sudo apt install ./Driftwave-Media-Player-x.y.z-linux-amd64.deb`.
 - **Mac:** the **.dmg** (`mac-arm64` for Apple Silicon, `mac-x64` for Intel). Drag Driftwave into Applications.
