@@ -105,8 +105,13 @@ function makePalette(opts = {}) {
   const hold = opts.hold || [12, 20];
   const st = { cur: null, nxt: null, k: 1, timer: 0, shift: Math.random(), hist: [], wasHome: false };
   // opts.home: a palette to keep coming back to between side trips
+  // opts.only: stick to these palettes (no random ones, no rainbow)
   const holdFor = (p) => (p === opts.home && opts.homeHold ? lerp(opts.homeHold[0], opts.homeHold[1], Math.random()) : lerp(hold[0], hold[1], Math.random()));
   const pick = () => {
+    if (opts.only) {
+      const rest = opts.only.filter((p) => p !== st.cur);
+      return rest[Math.floor(Math.random() * rest.length)];
+    }
     if (opts.home && !st.wasHome) { st.wasHome = true; return opts.home; }
     st.wasHome = false;
     const r = Math.random();
@@ -1833,8 +1838,220 @@ const driftwaveVis = {
   },
 };
 
+// ------------------------------------------------------------ Calm visuals
+// Two quiet ones for podcasts and audiobooks. They follow the voice, not the
+// beat: nothing here reads beat, kick or pulse, everything eases in and out,
+// and the brightness barely moves, so nothing can flash.
+const CALM_PALETTES = [
+  ['#4a63c8', '#5fa0d8', '#8f7fd0'],   // blue hour
+  ['#2f8f96', '#62bda4', '#4a78b8'],   // sea glass
+  ['#7f58c0', '#c878a4', '#5f6fd0'],   // dusk
+  ['#9a5a86', '#d8905c', '#6a5aa8'],   // last light
+  ['#6a5ad0', '#46b8aa', '#6f86dc'],   // Driftwave, softly
+].map((p) => p.map(hexRgb));
+
+/**
+ * A slow follower of the voice. now: how much is being said (0-1), swelling
+ * over about a third of a second and settling over about one. ago(s): the
+ * same, s seconds back, so a phrase can travel through the picture.
+ */
+function makeVoice() {
+  const STEP = 0.05, KEEP = 260; // 13 seconds
+  const v = { now: 0, near: 0, past: new Float32Array(KEEP), head: 0, acc: 0 };
+  v.reset = () => { v.now = v.near = v.acc = 0; v.past.fill(0); };
+  v.update = (a) => {
+    // relative loudness, but only as far as there's really something to hear
+    const said = a.nm * Math.min(1, a.mid * 5);
+    const ease = (from, to, up, down) => lerp(from, to, 1 - Math.exp(-a.dt / (to > from ? up : down)));
+    v.near = ease(v.near, said ** 1.5, 0.15, 0.3);
+    v.now = ease(v.now, v.near, 0.25, 0.7);
+    for (v.acc += a.dt; v.acc >= STEP; v.acc -= STEP) {
+      v.head = (v.head + 1) % KEEP;
+      v.past[v.head] = v.now;
+    }
+  };
+  v.ago = (s) => {
+    const x = Math.min(KEEP - 2, Math.max(0, (s + v.acc) / STEP)), i = Math.floor(x);
+    const at = (k) => v.past[(v.head - k + KEEP) % KEEP];
+    return lerp(at(i), at(i + 1), x - i);
+  };
+  return v;
+}
+
+// Fine still grain over the dark gradients: without it they show as bands.
+let calmGrain = null;
+function drawGrain(g, W, H) {
+  if (!calmGrain) {
+    calmGrain = document.createElement('canvas');
+    calmGrain.width = calmGrain.height = 256;
+    const c = calmGrain.getContext('2d'), im = c.createImageData(256, 256);
+    for (let i = 0; i < im.data.length; i += 4) {
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.random() < 0.5 ? 0 : 255;
+      im.data[i + 3] = Math.random() * 7;
+    }
+    c.putImageData(im, 0, 0);
+  }
+  g.fillStyle = g.createPattern(calmGrain, 'repeat');
+  g.fillRect(0, 0, W, H);
+}
+
+// Moonlight: a lake at night. The voice travels toward you over the water as
+// slow swells that widen the moon's reflection.
+const moonlight = {
+  name: 'Moonlight',
+  voice: makeVoice(), ph: 0, stars: null,
+  pal: makePalette({ flow: 0.002, hold: [50, 80], only: CALM_PALETTES }),
+  reset() { this.voice.reset(); this.pal.reset(); this.ph = Math.random() * 100; },
+  /** Outline of far hills, 0-1, never repeating within the screen. */
+  hill(x, k) {
+    return 0.5 + 0.28 * Math.sin(x * 3.1 + k * 2.3) + 0.15 * Math.sin(x * 7.3 + k * 5.1) + 0.07 * Math.sin(x * 17 + k);
+  },
+  /** A streak of light on the water, fading out toward both ends. */
+  streak(g, x, y, rx, ry, [r, gr, b], alpha) {
+    const c = `${r | 0},${gr | 0},${b | 0}`, k = g.createLinearGradient(x - rx, 0, x + rx, 0);
+    k.addColorStop(0, `rgba(${c},0)`); k.addColorStop(0.3, `rgba(${c},${alpha * 0.55})`);
+    k.addColorStop(0.5, `rgba(${c},${alpha})`);
+    k.addColorStop(0.7, `rgba(${c},${alpha * 0.55})`); k.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = k;
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill();
+  },
+  draw(g, W, H, a) {
+    const { voice, pal } = this;
+    voice.update(a); pal.update(a);
+    this.ph += a.dt;
+    const t = this.ph, S = Math.min(W, H), hy = H * 0.58;
+    const mx = W * 0.5, my = H * 0.27, mr = S * 0.06;
+    this.stars ??= Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random() ** 1.4, r: 0.5 + Math.random(), p: Math.random() * TAU }));
+
+    const sky = g.createLinearGradient(0, 0, 0, hy);
+    sky.addColorStop(0, pal.css(0, 1, -0.93));
+    sky.addColorStop(0.6, pal.css(0.12, 1, -0.8));
+    sky.addColorStop(1, pal.css(0.25, 1, -0.52));
+    g.fillStyle = sky; g.fillRect(0, 0, W, hy + 1);
+    for (const s of this.stars) {
+      g.fillStyle = `rgba(225,232,255,${(0.28 + 0.14 * Math.sin(t * 0.35 + s.p)) * (1 - s.y * 0.8)})`;
+      g.beginPath(); g.arc(s.x * W, s.y * hy * 0.9, s.r * S * 0.0013, 0, TAU); g.fill();
+    }
+
+    // the moon, with a halo that opens a little while someone speaks
+    const R = S * (0.5 + voice.now * 0.12);
+    const halo = g.createRadialGradient(mx, my, mr * 0.9, mx, my, R);
+    halo.addColorStop(0, pal.css(0.3, 0.42, 0.45));
+    halo.addColorStop(0.25, pal.css(0.3, 0.16, 0.25));
+    halo.addColorStop(1, pal.css(0.3, 0));
+    g.fillStyle = halo; g.fillRect(mx - R, my - R, R * 2, Math.min(R * 2, hy - my + R));
+    const disc = g.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.1, mx, my, mr);
+    disc.addColorStop(0, '#fbf6ea'); disc.addColorStop(0.93, '#e6dfd6'); disc.addColorStop(1, 'rgba(230,223,214,0)');
+    g.fillStyle = disc; g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.fill();
+
+    // two rows of far hills
+    for (let k = 0; k < 2; k++) {
+      g.fillStyle = pal.css(0.2, 1, k ? -0.86 : -0.72);
+      g.beginPath(); g.moveTo(0, hy + 1);
+      for (let i = 0; i <= 120; i++) {
+        g.lineTo(i / 120 * W, hy - H * (k ? 0.055 : 0.1) * this.hill(i / 120 * W / H + k * 4, k));
+      }
+      g.lineTo(W, hy + 1); g.fill();
+    }
+
+    const sea = g.createLinearGradient(0, hy, 0, H);
+    sea.addColorStop(0, pal.css(0.25, 1, -0.62));
+    sea.addColorStop(0.3, pal.css(0.15, 1, -0.8));
+    sea.addColorStop(1, pal.css(0, 1, -0.94));
+    g.fillStyle = sea; g.fillRect(0, hy, W, H - hy);
+
+    // the water, far to near: long soft streaks, brightest under the moon
+    const rows = 64, tint = pal.rgb(0.3).map((c) => lerp(c, 255, 0.25));
+    for (let i = 0; i < rows; i++) {
+      const d = (i + 0.5) / rows, y = hy + (H - hy) * d ** 1.7 + S * 0.006 * d * Math.sin(i * 2.4);
+      const said = voice.ago(0.2 + d * 6);
+      const thick = S * (0.0013 + 0.0065 * d) * (1 + 0.3 * Math.sin(i * 5.3));
+      const sway = Math.sin(t * 0.5 - i * 0.62) * 0.6 + Math.sin(t * 0.31 + i * 1.7) * 0.4;
+      const wide = S * (0.05 + 0.17 * d) * (0.72 + 0.22 * sway + said * 1.15);
+      const x = mx + S * 0.03 * d * Math.sin(t * 0.42 + i * 0.9);
+      this.streak(g, x, y, wide * 2.6, thick * 1.5, tint, 0.3 + 0.08 * sway);
+      this.streak(g, x, y, wide * 1.15, thick * 0.85, [246, 238, 224], (0.55 + 0.12 * sway) * (1 - d * 0.45));
+      // fainter glints out to the sides
+      for (let k = 0; k < 3; k++) {
+        const f = Math.sin(i * 12.9 + k * 78.2) * 43758.5, u = f - Math.floor(f);
+        const lit = 0.5 + 0.5 * Math.sin(t * 0.4 + u * 40);
+        this.streak(g, u * W + S * 0.02 * Math.sin(t * 0.2 + i), y, S * (0.06 + 0.18 * d), thick, tint, (0.09 + said * 0.16) * lit);
+      }
+    }
+    // mist lying on the far shore
+    const mist = g.createLinearGradient(0, hy - H * 0.05, 0, hy + H * 0.05);
+    mist.addColorStop(0, pal.css(0.3, 0)); mist.addColorStop(0.5, pal.css(0.3, 0.2, 0.2)); mist.addColorStop(1, pal.css(0.3, 0));
+    g.fillStyle = mist; g.fillRect(0, hy - H * 0.05, W, H * 0.1);
+    drawGrain(g, W, H);
+  },
+};
+
+// Hush: a soft light that breathes on its own and leans into the voice, with
+// each phrase rolling outward through thin rings.
+const hush = {
+  name: 'Hush',
+  voice: makeVoice(), ph: 0,
+  pal: makePalette({ flow: 0.004, hold: [40, 70], only: CALM_PALETTES }),
+  reset() { this.voice.reset(); this.pal.reset(); this.ph = Math.random() * 100; },
+  /** A closed, slightly uneven circle. bend: how far from round (0-1). */
+  ring(g, cx, cy, r, bend, seed) {
+    const t = this.ph, n = 90;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const th = i / n * TAU;
+      const k = 1 + bend * (0.5 * Math.sin(th * 2 + t * 0.21 + seed) + 0.32 * Math.sin(th * 3 - t * 0.17 + seed * 1.7) + 0.18 * Math.sin(th * 5 + t * 0.13 + seed * 2.3));
+      g.lineTo(cx + Math.cos(th) * r * k, cy + Math.sin(th) * r * k);
+    }
+    g.closePath();
+  },
+  draw(g, W, H, a) {
+    const { voice, pal } = this;
+    voice.update(a); pal.update(a);
+    this.ph += a.dt;
+    const t = this.ph, S = Math.min(W, H), cx = W / 2, cy = H / 2, far = Math.hypot(W, H) / 2;
+    const breath = 0.5 + 0.5 * Math.sin(t * TAU / 9); // one breath every nine seconds
+
+    const bg = g.createRadialGradient(cx, cy, 0, cx, cy, far);
+    bg.addColorStop(0, pal.css(0.1, 1, -0.72));
+    bg.addColorStop(0.5, pal.css(0.25, 1, -0.86));
+    bg.addColorStop(1, pal.css(0.4, 1, -0.95));
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+
+    // rings: the voice leaves the middle and rolls out to the edges
+    const R = S * (0.17 + 0.012 * breath + 0.045 * voice.now);
+    const rings = 22;
+    g.lineWidth = Math.max(1, S * 0.0016);
+    for (let i = rings; i >= 1; i--) {
+      const d = i / rings, said = voice.ago(d * 5.5);
+      const r = R + (far - R) * d ** 1.25 + S * 0.03 * said;
+      g.strokeStyle = pal.css(0.1 + d * 0.5, (0.1 + 0.42 * said) * (1 - d) ** 0.8, 0.15);
+      this.ring(g, cx, cy, r, 0.05 + 0.05 * said, i * 0.16);
+      g.stroke();
+    }
+
+    // the light itself: soft shells that slide over each other
+    const glow = g.createRadialGradient(cx, cy, R * 0.4, cx, cy, R * 2.3);
+    glow.addColorStop(0, pal.css(0.1, 0.5 + 0.1 * voice.now));
+    glow.addColorStop(0.45, pal.css(0.15, 0.17 + 0.05 * voice.now));
+    glow.addColorStop(1, pal.css(0.2, 0));
+    g.fillStyle = glow; g.fillRect(cx - R * 2.3, cy - R * 2.3, R * 4.6, R * 4.6);
+    for (let i = 0; i < 5; i++) {
+      const x = cx + R * 0.1 * Math.sin(t * 0.23 + i * 1.9), y = cy + R * 0.1 * Math.cos(t * 0.19 + i * 2.4);
+      const r = R * (1.06 - i * 0.13);
+      const sh = g.createRadialGradient(x, y - r * 0.3, r * 0.05, x, y, r * 1.15);
+      sh.addColorStop(0, pal.css(0.08 + i * 0.09, 0.44, 0.42));
+      sh.addColorStop(0.6, pal.css(0.12 + i * 0.09, 0.27, 0.08));
+      sh.addColorStop(1, pal.css(0.16 + i * 0.09, 0.03));
+      g.fillStyle = sh;
+      this.ring(g, x, y, r, 0.07 + 0.07 * voice.now, i * 1.3);
+      g.fill();
+    }
+    drawGrain(g, W, H);
+  },
+};
+
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, driftwaveVis, milkdrop];
+  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, driftwaveVis, milkdrop, moonlight, hush];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.
