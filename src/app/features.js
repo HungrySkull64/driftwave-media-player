@@ -480,10 +480,11 @@ function playPending(i, autoplay, goingBack = false) {
   const t = tracks[i];
   ensureAudioGraph();
   cancelFade();
+  holdPicture();
   decks.forEach(unloadDeck);
   setCompanion(null);
   current = i;
-  setVideoMode(false);
+  setVideoMode(isVideo && expectsVideo(t));
   renderQueue();
   updateNowPlaying();
   updatePlayButton();
@@ -493,6 +494,7 @@ function playPending(i, autoplay, goingBack = false) {
     if (tracks[current] !== t) return;
     if (ok) return playIndex(current, autoplay, goingBack);
     els.subtitle.textContent = `Can't play this one (${t.failed}), skipping…`;
+    pictureFailed();
     setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2000);
   });
 }

@@ -220,6 +220,12 @@ body.video-mode .deck.active { display: block; }
   background: #000; display: none; cursor: default; }
 body.video-mode.has-companion .companion { display: block; }
 body.video-mode.has-companion .deck.active { display: none; }
+/* Between two videos: the last frame stays up until the next picture is ready
+   (and eases to black if that takes a while, e.g. a link being looked up). */
+#heldFrame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: translate(var(--vpanx, 0px), var(--vpany, 0px)) scale(var(--vzoom, 1));
+  background: #000; pointer-events: none; }
+#heldFrame[hidden] { display: none; }
+#heldFrame.stale { opacity: 0; transition: opacity .5s; }
 body.fullscreen:not(.awake) .companion { cursor: none; }
 body.video-mode #viz { display: none; }
 body.video-mode #visBtn { opacity: .3; pointer-events: none; }

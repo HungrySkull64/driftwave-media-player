@@ -254,14 +254,17 @@ function onTrackChanged(goingBack = false) {
   if (t) { if (t.subsList) { if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); } else prepareSubs(t); }
   levelFast = 15;
   prefetchNext();
-  if (autoVis === 'song' && current > 0) autoSwitchVis();
+  const toVideo = expectsVideo(t);
+  if (toVideo) { /* the visualizer is about to be covered: leave it as it is */ }
+  else if (autoVis === 'song' && current > 0) autoSwitchVis();
   else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
-  setVideoMode(VIDEO_EXT.test(tracks[current]?.filename || '') && audio.videoWidth > 0);
+  // Video to video: stay on the picture. After music, the visualizer stays until the video has loaded.
+  setVideoMode(isVideo && toVideo);
   updateNowPlaying();
   updateMediaSession();
   renderQueue();
-  showNowCard(4000);
+  if (!toVideo) showNowCard(4000);
   if (audio.readyState >= 1) els.dur.textContent = durText();
   preloadNext();
 }
@@ -397,11 +400,12 @@ for (const d of decks) {
       if (t.resumed) showToast(`Resuming at ${fmt(t.start)}`);
     }
     els.dur.textContent = durText();
-    setVideoMode(el.videoWidth > 0);
+    // A video whose picture the engine can't decode (plays as sound only): convert it.
+    const convert = !!t && !t.stream && !t.soundFix && !t.noPicture && el.videoWidth === 0 && VIDEO_EXT.test(t.filename || '');
+    if (!convert) setVideoMode(el.videoWidth > 0);
     updateNowPlaying();
     refreshLang();
-    // A video whose picture the engine can't decode (plays as sound only): convert it.
-    if (t && !t.stream && !t.soundFix && el.videoWidth === 0 && VIDEO_EXT.test(t.filename || '')) tryConvert(t, el, true);
+    if (convert && !tryConvert(t, el, true)) { setVideoMode(false); updateNowPlaying(); }
   });
   el.addEventListener('timeupdate', (e) => {
     if (!isActive(e) || seeking) return;
@@ -453,6 +457,7 @@ for (const d of decks) {
       t.retries = (t.retries || 0) + 1;
       keepPlace();
       els.subtitle.textContent = 'Reconnecting…';
+      holdPicture();
       if (t.videoUrl) { companion.src = t.videoUrl; }
       loadDeck(active, t);
       active.el.play().catch(() => {});
@@ -495,6 +500,7 @@ for (const d of decks) {
         if (!res?.ok) {
           if (tracks[current] === t) {
             els.subtitle.textContent = `Can't play this link (${res?.error || 'unknown error'}), skipping…`;
+            pictureFailed();
             setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2500);
           }
           return;
@@ -509,7 +515,7 @@ for (const d of decks) {
       });
       return;
     }
-    setVideoMode(false);
+    pictureFailed();
     const name = tracks[current]?.filename || '';
     els.subtitle.textContent = VIDEO_EXT.test(name)
       ? "This video format isn't supported yet, skipping…"
@@ -523,7 +529,8 @@ for (const d of decks) {
 
 /** Videos fill the stage; audio-only files get the visualizer. */
 function setVideoMode(on) {
-  if (companionFor && companion.videoWidth > 0) on = true;
+  if (companionFor && (companion.videoWidth > 0 || holding)) on = true;
+  if (!on && holding) releasePicture();
   const was = isVideo;
   isVideo = on;
   document.body.classList.toggle('video-mode', on);

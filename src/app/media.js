@@ -17,6 +17,7 @@ function showQuality() {
 
 /** Points a deck at a track, using hls.js for HLS (.m3u8) streams. */
 function loadDeck(d, t, pos = 0) {
+  if (d === active) holdPicture();
   if (d.hls) { d.hls.destroy(); d.hls = null; }
   setQuality(d, t.url && t.url === t.safeUrl ? 'Backup stream, lower quality' : null, true);
   detachSound(d);
@@ -196,9 +197,11 @@ function tryConvert(t, el, pictureOnly = false) {
   window.driftwave.probeMedia(t.path).then((p) => {
     t.converting = false;
     if (tracks[current] !== t) return;
-    if (pictureOnly && !p?.hasVideo) { els.subtitle.textContent = ''; updateNowPlaying(); return; } // just a sound file
+    if (p?.ok && !p.hasVideo) t.noPicture = true;
+    if (pictureOnly && !p?.hasVideo) { els.subtitle.textContent = ''; setVideoMode(false); updateNowPlaying(); return; } // just a sound file
     if (!p?.ok || (!p.hasVideo && !p.hasAudio)) {
       els.subtitle.textContent = `Can't play this file (${p?.error || 'unknown format'}), skipping…`;
+      pictureFailed();
       setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2500);
       return;
     }
@@ -319,7 +322,7 @@ window.driftwave?.onSound?.((kind, id, payload) => {
       if (s.t.convert === 'full') {
         s.t.soundFix = 'failed';
         detachSound(s.d);
-        if (s.d === active) setTimeout(() => { if (current < tracks.length - 1) next(); }, 2500);
+        if (s.d === active) { pictureFailed(); setTimeout(() => { if (current < tracks.length - 1) next(); }, 2500); }
         return;
       }
       // Couldn't decode: go back to the silent original so the picture still plays.
@@ -344,10 +347,12 @@ let companionFor = null;
 function setCompanion(t) {
   if (t && t.videoUrl) {
     if (companionFor === t) return;
+    holdPicture();
     companionFor = t;
     companion.src = t.videoUrl;
     document.body.classList.add('has-companion');
   } else if (companionFor) {
+    holdPicture();
     companionFor = null;
     companion.pause();
     companion.removeAttribute('src');
@@ -377,6 +382,62 @@ companion.addEventListener('error', () => {
 });
 companion.addEventListener('dblclick', videoDblClick);
 companion.addEventListener('click', videoClick);
+
+// ---------- From one video to the next ----------
+// A new video needs a moment before it has a picture. Until then the last frame
+// of the old one stays up, so the visualizer (or a black gap) never shows between
+// two videos.
+const heldFrame = $('heldFrame');
+let holding = false;   // waiting for the next picture
+let holdSince = 0, holdReady = 0;
+const pictureEl = () => (companionFor ? companion : audio);
+const hasFrame = (el) => el.readyState >= 2 && el.videoWidth > 0;
+
+/** Will this one have a picture? Used before it has loaded, so it's a best guess. */
+function expectsVideo(t) {
+  if (!t || t.noPicture) return false;
+  if (t.videoUrl || VIDEO_EXT.test(t.filename || '')) return true;
+  return !!t.stream && isVideo; // a link after a video is most likely a video too
+}
+
+/** Call before changing what plays: keeps the current frame on screen. */
+function holdPicture() {
+  if (!isVideo) return;
+  holdSince = performance.now();
+  holdReady = 0;
+  if (holding) return; // skipping quickly: the frame that's up stays up
+  holding = true;
+  const el = pictureEl();
+  if (hasFrame(el)) {
+    heldFrame.width = el.videoWidth;
+    heldFrame.height = el.videoHeight;
+    heldFrame.getContext('2d').drawImage(el, 0, 0);
+    heldFrame.hidden = false;
+  }
+  requestAnimationFrame(watchHold);
+}
+function releasePicture() {
+  holding = false;
+  heldFrame.hidden = true;
+  heldFrame.classList.remove('stale');
+  heldFrame.width = heldFrame.height = 1; // give the memory back
+}
+function watchHold() {
+  if (!holding) return;
+  const el = pictureEl();
+  // A few frames' grace, so the new picture is really on screen by then.
+  holdReady = hasFrame(el) && !el.seeking ? holdReady + 1 : 0;
+  if (holdReady > 3) return releasePicture();
+  const waited = performance.now() - holdSince;
+  if (waited > 800) heldFrame.classList.add('stale');
+  // Sound is playing but the picture never came: show the visualizer after all.
+  if (waited > 8000 && !audio.paused && audio.currentTime > 3) { releasePicture(); setVideoMode(false); return; }
+  requestAnimationFrame(watchHold);
+}
+/** This one can't be played. If another follows, stay dark until it starts. */
+function pictureFailed() {
+  if (current >= tracks.length - 1) setVideoMode(false);
+}
 
 // ---------- Crossfade / gapless ----------
 let fadeTimer = null;
