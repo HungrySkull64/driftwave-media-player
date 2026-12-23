@@ -255,17 +255,17 @@ function onTrackChanged(goingBack = false) {
   if (t) { if (t.subsList) { if (t.subIdx >= 0) chooseSub(t, t.subIdx, false); } else prepareSubs(t); }
   levelFast = 15;
   prefetchNext();
-  const toVideo = expectsVideo(t);
-  if (toVideo) { /* the visualizer is about to be covered: leave it as it is */ }
+  const toVideo = expectsVideo(t), covered = toVideo && !visOverVideo;
+  if (covered) { /* the visualizer is about to be covered: leave it as it is */ }
   else if (autoVis === 'song' && current > 0) autoSwitchVis();
   else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
   // Video to video: stay on the picture. After music, the visualizer stays until the video has loaded.
-  setVideoMode(isVideo && toVideo);
+  setVideoMode(hasVideo && toVideo);
   updateNowPlaying();
   updateMediaSession();
   renderQueue();
-  if (!toVideo) showNowCard(4000);
+  if (!covered) showNowCard(4000);
   if (audio.readyState >= 1) els.dur.textContent = durText();
   preloadNext();
 }
@@ -337,7 +337,7 @@ function updateNowPlaying() {
   }
   const t = tracks[current];
   const ext = (t.filename.split('.').pop() || '').toUpperCase();
-  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : `${ext}${isVideo ? ' video' : ''}`;
+  const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : `${ext}${hasVideo ? ' video' : ''}`;
   els.title.textContent = t.name;
   const artistLine = [t.tags?.artist, t.tags?.album].filter(Boolean).join(' · ');
   els.subtitle.textContent = artistLine || `${label} · ${current + 1} of ${tracks.length}`;
@@ -538,11 +538,14 @@ function setVideoMode(on) {
   if (pcOn) on = false; // the visuals are up; the video comes back when listening stops
   else if (companionFor && (companion.videoWidth > 0 || holding)) on = true;
   if (!on && holding) releasePicture();
+  hasVideo = on;
+  if (visOverVideo) on = false;
   const was = isVideo;
   isVideo = on;
   document.body.classList.toggle('video-mode', on);
   if (on !== was && document.body.classList.contains('mini')) window.driftwave?.setMiniKind?.(miniKind());
   if (on) els.nowCard.classList.remove('show');
   syncMiniPicBtn();
+  $('vidBtn').classList.toggle('hidden', !(hasVideo && visOverVideo));
 }
 

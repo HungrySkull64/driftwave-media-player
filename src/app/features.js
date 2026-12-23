@@ -241,6 +241,7 @@ function openVideoMenu(e) {
   const t = tracks[current];
   items.push('sep',
     ...(t?.subsList?.length ? [{ label: t.subIdx !== null && t.subIdx >= 0 ? 'Subtitles off' : 'Subtitles on', key: 'C', action: toggleSubs }] : []),
+    { label: 'Show visualizer', key: 'V', tip: 'Watch the visuals react to this instead of the picture', action: () => showVisOverVideo(true) },
     { label: 'Snapshot', key: 'S', action: takeSnapshot },
     { label: isFullscreen ? 'Leave fullscreen' : 'Fullscreen', key: 'F', action: () => toggleFullscreen() },
     { label: 'Mini player', key: 'P', action: toggleMini },
@@ -364,7 +365,7 @@ function showMiniVideo(on) {
 }
 miniVidBtn.addEventListener('click', () => (isVideo ? showMiniVideo(!miniVideo) : showMiniVis(!miniVis)));
 // ✦: next visual; if the visualizer is hidden, show it first.
-miniVisBtn.addEventListener('click', () => { if (isVideo) return; if (!miniVis) showMiniVis(true); else nextVis(); });
+miniVisBtn.addEventListener('click', () => { if (isVideo) return showVisOverVideo(true); if (!miniVis) showMiniVis(true); else nextVis(); });
 showMiniVis(miniVis);
 showMiniVideo(miniVideo);
 
@@ -436,10 +437,10 @@ function fillInfo() {
   const ext = (t.filename.split('.').pop() || '').toUpperCase();
   const v = companionFor && companion.videoWidth ? companion : audio;
   const facts = [
-    ['Type', t.live ? 'Live stream' : `${t.stream ? 'Link' : ext}${isVideo ? ' video' : ' audio'}`],
+    ['Type', t.live ? 'Live stream' : `${t.stream ? 'Link' : ext}${hasVideo ? ' video' : ' audio'}`],
     ['Length', audio.duration === Infinity ? 'Live' : fmt(audio.duration)],
   ];
-  if (isVideo && v.videoWidth) facts.push(['Picture', `${v.videoWidth} × ${v.videoHeight}`]);
+  if (hasVideo && v.videoWidth) facts.push(['Picture', `${v.videoWidth} × ${v.videoHeight}`]);
   if (t.chapters?.length) facts.push(['Chapters', String(t.chapters.length)]);
   facts.push(['In Up next', `${current + 1} of ${tracks.length}`]);
   if (t.pageUrl) { try { facts.push(['From', new URL(t.pageUrl).hostname.replace(/^www\./, '')]); } catch { /* ignore */ } }
@@ -499,7 +500,7 @@ function playPending(i, autoplay, goingBack = false) {
   decks.forEach(unloadDeck);
   setCompanion(null);
   current = i;
-  setVideoMode(isVideo && expectsVideo(t));
+  setVideoMode(hasVideo && expectsVideo(t));
   renderQueue();
   updateNowPlaying();
   updatePlayButton();

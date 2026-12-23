@@ -389,7 +389,7 @@ document.addEventListener('keydown', (e) => {
   else if (k.toLowerCase() === 's' && !e.ctrlKey) takeSnapshot();
   else if (k.toLowerCase() === 'p' && !e.ctrlKey) toggleMini();
   else if (k.toLowerCase() === 'c' && !e.ctrlKey) toggleSubs();
-  else if (k.toLowerCase() === 'v' && !e.ctrlKey && !isVideo) { e.shiftKey ? prevVis() : nextVis(); }
+  else if (k.toLowerCase() === 'v' && !e.ctrlKey) { if (isVideo) showVisOverVideo(true); else if (e.shiftKey) prevVis(); else nextVis(); }
   else if (k.toLowerCase() === 'f' || k === 'F11') { e.preventDefault(); toggleFullscreen(); }
   else if (k === 'Escape' && isFullscreen && $('keys').classList.contains('hidden') && els.settings.classList.contains('hidden')) toggleFullscreen(false);
   else if (k.toLowerCase() === 'o' && e.ctrlKey && e.shiftKey) { e.preventDefault(); openFolder(); }

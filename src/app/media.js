@@ -397,7 +397,7 @@ const hasFrame = (el) => el.readyState >= 2 && el.videoWidth > 0;
 function expectsVideo(t) {
   if (!t || t.noPicture) return false;
   if (t.videoUrl || VIDEO_EXT.test(t.filename || '')) return true;
-  return !!t.stream && isVideo; // a link after a video is most likely a video too
+  return !!t.stream && hasVideo; // a link after a video is most likely a video too
 }
 
 /** Call before changing what plays: keeps the current frame on screen. */

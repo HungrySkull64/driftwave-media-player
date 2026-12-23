@@ -147,7 +147,18 @@ function setAutoVis(v) {
   renderSeg(els.autoVis, v);
   restartAutoTimer();
 }
-els.visBtn.addEventListener('click', nextVis);
+/** A video (or a link with a picture): visuals instead of the picture, or the picture back. */
+function showVisOverVideo(on) {
+  if (on === visOverVideo) return;
+  visOverVideo = on;
+  setVideoMode(hasVideo);
+  if (!on) return;
+  if (miniOn && !miniVis) showMiniVis(true);
+  resizeCanvas();
+  showToast(VIS[visIndex].name);
+}
+$('vidBtn').addEventListener('click', () => showVisOverVideo(false));
+els.visBtn.addEventListener('click', () => (isVideo ? showVisOverVideo(true) : nextVis()));
 // Right-click ✦: jump straight to any visual (ones switched off in ⚙ are dimmed).
 // From the right-click menu on the visuals, it opens where you clicked.
 function openVisPicker(at, picked) {
@@ -158,7 +169,7 @@ function openVisPicker(at, picked) {
 }
 els.visBtn.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (!isVideo) openVisPicker();
+  openVisPicker(undefined, () => { if (isVideo) showVisOverVideo(true); });
 });
 
 // The part about visuals that the right-click menus of the full and the mini
@@ -191,6 +202,7 @@ function openVisMenu(e) {
   const at = { x: e.clientX, y: e.clientY };
   const parts = visMenuParts(at, refresh);
   openMenu(els.canvas, [
+    ...(hasVideo ? [{ label: 'Back to the video', action: () => showVisOverVideo(false) }, 'sep'] : []),
     ...parts.step,
     { title: 'Auto-switch' },
     { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },

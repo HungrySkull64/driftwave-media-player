@@ -17,6 +17,7 @@ async function openMiniMenu(at) {
   const parts = visMenuParts(at, null, () => { if (!miniVis) showMiniVis(true); });
   const visuals = isVideo ? [] : shown ? [...parts.step, parts.pick, parts.fav, 'sep'] : [parts.pick, 'sep'];
   openMenu(els.bar, [
+    ...(hasVideo ? [{ label: isVideo ? 'Visualizer instead of the video' : 'Back to the video', action: () => showVisOverVideo(isVideo) }, 'sep'] : []),
     ...visuals,
     { label: `${shown ? 'Hide' : 'Show'} the ${isVideo ? 'video' : 'visualizer'}`, action: () => (isVideo ? showMiniVideo(!shown) : showMiniVis(!shown)) },
     'sep',

@@ -37,7 +37,9 @@ let current = -1;
 let seeking = false;
 let volume = 0.8;
 let lastVolume = 0.8;
-let isVideo = false;
+let isVideo = false;           // a video's picture is showing
+let hasVideo = false;          // what plays has a picture, showing or not
+let visOverVideo = false;      // visualizers instead of the picture, until switched back
 let crossfade = Math.max(0, +(localStorage.getItem('crossfade') ?? 0)) || 0;
 
 // Shuffle and repeat (buttons beside ⏮ ⏭). Repeat: 'off' | 'all' | 'one'.
