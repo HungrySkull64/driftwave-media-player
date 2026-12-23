@@ -34,6 +34,9 @@ Grab the latest version from [Releases](https://github.com/HungrySkull64/driftwa
 
 The app isn't code-signed yet. On Windows, SmartScreen may say "Unknown publisher": click **More info → Run anyway**. On a Mac, the first launch says macOS can't verify it: click **Done**, then **System Settings → Privacy & Security → Open Anyway** (once).
 
+## Found a bug?
+**[Report it here](https://github.com/HungrySkull64/driftwave-media-player/issues/new?template=bug_report.yml)**. It takes a minute and needs a free GitHub account. Reports are public, so please leave out anything private. You can also [see what others have reported](https://github.com/HungrySkull64/driftwave-media-player/issues).
+
 ## Use it
 - Drag music, videos or whole folders onto the window, or click **Open files** / **＋** (Ctrl+O). Ctrl+Shift+O plays a folder.
 - Anything the built-in engine can't open (AVI, WMV, DivX, WMA, AIFF…) is converted live with FFmpeg as it plays, seeking included.
@@ -145,7 +148,7 @@ The files in `src/app/` are plain scripts loaded in order by `index.html` and sh
 ## Roadmap
 Done so far: player, 20 visualizers plus Milkdrop and two calm ones, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.
 
-Maybe next: more visualizers, lyrics. Ideas and bug reports are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues).
+Maybe next: more visualizers, lyrics. Ideas are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues), and bugs go in the [bug report form](https://github.com/HungrySkull64/driftwave-media-player/issues/new?template=bug_report.yml).
 
 ## License
 Copyright (c) 2026 HungrySkullMedia. All rights not expressly granted are reserved.
