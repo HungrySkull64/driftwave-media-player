@@ -2051,7 +2051,7 @@ const hush = {
 };
 
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, moonlight, hush, driftwaveVis, milkdrop];
+  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, moonlight, hush, milkdrop, driftwaveVis];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.

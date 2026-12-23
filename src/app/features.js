@@ -289,7 +289,8 @@ async function sizeLanded(w, h) {
 /**
  * Between mini, regular and fullscreen: a blink of a fade, just enough to hide
  * the window changing size. It has to feel instant, so nothing here waits
- * longer than it must. The 45 ms covers the .04s fade out in styles.css.
+ * longer than it must: the picture cuts out at once, and only the way back in
+ * is a (very short) fade.
  */
 async function switchWindow(change) {
   if (windowBusy) return;
@@ -298,14 +299,15 @@ async function switchWindow(change) {
     closeSettings();
     closeMenu();
     document.body.classList.add('morph');
-    await wait(45);
+    // Two frames: one draws the empty player, the next means it's on screen.
+    await nextFrame();
+    await nextFrame();
     const w = innerWidth, h = innerHeight;
     await change();
     await sizeLanded(w, h);
     // Lay out and draw once at the new size before anything shows again.
     resizeCanvas(true);
     fitFsBar();
-    await nextFrame();
     await nextFrame();
     wake();
   } finally {

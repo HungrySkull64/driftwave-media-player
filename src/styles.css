@@ -37,8 +37,8 @@ body:not(.mini) .mini-only { display: none; }
 #stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; }
 /* Mini, regular, fullscreen: a quick blink hides the window changing size
    in one step. Keep it this short: the switch has to feel instant. */
-#app { transition: opacity .09s ease-out; }
-body.morph #app { opacity: 0; transition: opacity .04s linear; }
+#app { transition: opacity .06s ease-out; }
+body.morph #app { opacity: 0; transition: none; }
 #viz { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column;
