@@ -10,7 +10,7 @@ function Say($o) { $out.WriteLine((ConvertTo-Json $o -Compress)) }
 
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
-[void][Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
+[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $asTask = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 } | Select-Object -First 1
@@ -38,18 +38,22 @@ function Get-Session {
   }
 }
 
+# (PowerShell can't call a Windows stream directly, so it goes through .NET's wrapper.)
+$asStream = [IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1
+} | Select-Object -First 1
 function Get-Cover($thumb) {
   if (-not $thumb) { return $null }
-  $stream = Await ($thumb.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+  $source = Await ($thumb.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+  $stream = $asStream.Invoke($null, @($source))
+  $picture = New-Object IO.MemoryStream
   try {
-    $size = [uint32]$stream.Size
-    if ($size -lt 1 -or $size -gt 4MB) { return $null }
-    $reader = New-Object Windows.Storage.Streams.DataReader($stream.GetInputStreamAt(0))
-    [void](Await ($reader.LoadAsync($size)) ([uint32]))
-    $bytes = New-Object byte[] $size
-    $reader.ReadBytes($bytes)
-    $reader.Dispose()
-    [Convert]::ToBase64String($bytes)
+    $part = New-Object byte[] 65536
+    while (($n = $stream.Read($part, 0, $part.Length)) -gt 0) {
+      $picture.Write($part, 0, $n)
+      if ($picture.Length -gt 4MB) { return $null }
+    }
+    if ($picture.Length) { [Convert]::ToBase64String($picture.ToArray()) }
   } finally { $stream.Dispose() }
 }
 
@@ -96,7 +100,7 @@ function Show-State {
   $age = ((Get-Date) - $script:songAt).TotalSeconds
   if ($script:looks -lt 3 -and $age -ge @(0, 1.2, 4)[$script:looks]) {
     $script:looks++
-    try { $state.cover = Get-Cover $media.Thumbnail } catch { $state.cover = $null }
+    try { $state.cover = Get-Cover $media.Thumbnail } catch { $state.coverError = [string]$_.Exception.Message }
   }
   Say $state
 }

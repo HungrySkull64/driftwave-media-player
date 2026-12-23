@@ -21,6 +21,7 @@ let helper = null;
 let shown = null;       // what the page was last told
 let shownAt = 0;
 let restarts = 0;
+let lastProblem = '';   // logged once, not on every look
 
 /** The one thing the page may ever capture, and only while `armed`: the PC's sound. */
 function setupListening(getWin) {
@@ -75,6 +76,9 @@ function startHelper(wc) {
 function tell(wc, line) {
   let m;
   try { m = JSON.parse(line); } catch { return; }
+  const problem = m.error || m.coverError;
+  if (problem && problem !== lastProblem) { lastProblem = problem; log(`Listen to my PC: ${m.error ? 'song info' : 'cover art'}: ${problem}`); }
+  delete m.coverError;
   if (m.error || wc.isDestroyed()) return;
   const now = Date.now();
   const cover = typeof m.cover === 'string' ? coverUrl(m.cover) : undefined;

@@ -8,4 +8,11 @@ on('play', () => a.play()); on('pause', () => a.pause()); on('nexttrack', () => 
 on('seekto', (d) => { a.currentTime = d.seekTime; });
 a.ontimeupdate = () => { if (a.duration) ms.setPositionState({ duration: a.duration, position: a.currentTime, playbackRate: 1 }); };
 async function go() { a.volume = 0.3; await a.play(); meta(); console.log('playing'); }
+
+async function level(stream) { const c = new AudioContext(); await c.resume(); const an = c.createAnalyser(); c.createMediaStreamSource(stream).connect(an); const b = new Float32Array(2048); let m = 0;
+  for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 60)); an.getFloatTimeDomainData(b); for (const v of b) m = Math.max(m, Math.abs(v)); } c.close(); return m.toFixed(5); }
+async function mics() { const d = await navigator.mediaDevices.enumerateDevices(); console.log('devices ' + d.map((x) => x.kind + ':' + x.label).join(' | '));
+  for (const x of d.filter((y) => y.kind === 'audioinput')) try { const s = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: x.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); console.log('mic ' + x.label + ' ' + await level(s)); s.getTracks().forEach((t) => t.stop()); } catch (e) { console.log('mic ' + x.label + ' ' + e.message); } }
+async function cap(keep) { const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); if (!keep) s.getVideoTracks().forEach((t) => t.stop());
+  const l = await level(new MediaStream(s.getAudioTracks())); const st = s.getAudioTracks().map((t) => t.label + ' ' + t.readyState + ' muted ' + t.muted).join(); s.getTracks().forEach((t) => t.stop()); return l + ' ' + st; }
 </script>

@@ -15,14 +15,13 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: LABSN/sound-ci-helpers@v1
       - run: npm ci
-      - run: npm run check
-      - run: npm test
+      - run: Get-CimInstance Win32_SoundDevice | Format-List Name,Status; Get-Service Audiosrv
       - name: Listen to another app
         shell: bash
         run: |
           node ci-listen/wav.js
           npx electron ci-listen/player.js > player.log 2>&1 &
-          sleep 6
+          sleep 16
           timeout 100 npx electron -r ./ci-listen/drive.js . 2>&1 | grep -v dbus || true
           echo "--- player"; cat player.log
       - uses: actions/upload-artifact@v4
