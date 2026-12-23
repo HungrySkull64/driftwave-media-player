@@ -1897,27 +1897,32 @@ function drawGrain(g, W, H) {
 
 /**
  * What the lake hears: quicker than makeVoice, so the water moves with each
- * word and note, but still eased both ways so nothing jumps. The sound of the
+ * phrase and note, but eased both ways so it only ever swells. The sound of the
  * last few seconds is kept, because a ripple further out is an older sound.
  *   loud: everything together, 0-1; voice: ~250 Hz-4 kHz; low: the bass
+ *   high: the bright, airy top
+ *   lift: how far the sound has just opened up above the last few seconds
  */
 function makeLakeEar() {
   const STEP = 1 / 60, KEEP = 512; // 8.5 seconds
   const past = () => new Float32Array(KEEP);
-  const v = { loud: 0, voice: 0, low: 0, turn: 0, head: 0, acc: 0, voices: past(), lows: past(), turns: past() };
+  const v = { loud: 0, voice: 0, low: 0, high: 0, lift: 0, slow: 0, turn: 0, head: 0, acc: 0, voices: past(), lows: past(), turns: past() };
   v.reset = () => {
-    v.loud = v.voice = v.low = v.turn = v.acc = 0;
+    v.loud = v.voice = v.low = v.high = v.lift = v.slow = v.turn = v.acc = 0;
     v.voices.fill(0); v.lows.fill(0); v.turns.fill(0);
   };
   v.update = (a) => {
     const ease = (from, to, up, down) => lerp(from, to, 1 - Math.exp(-a.dt / (to > from ? up : down)));
     // relative loudness, but only as far as there's really something to hear
     const mid = a.nm * Math.min(1, a.mid * 5), low = a.nb * Math.min(1, a.bass * 3);
-    v.voice = ease(v.voice, mid ** 1.3, 0.05, 0.22);
-    v.low = ease(v.low, low ** 1.3, 0.09, 0.35);
-    v.loud = ease(v.loud, Math.max(mid, low * 0.8), 0.12, 0.6);
+    v.voice = ease(v.voice, mid ** 1.3, 0.16, 0.6);
+    v.low = ease(v.low, low ** 1.3, 0.2, 0.7);
+    v.loud = ease(v.loud, Math.max(mid, low * 0.8), 0.25, 0.9);
+    v.high = ease(v.high, a.nt * Math.min(1, a.treble * 6), 0.15, 0.8);
+    v.slow = ease(v.slow, v.loud, 2.5, 1.5);
+    v.lift = v.loud > 0.3 ? v.loud - v.slow : 0;
     // brighter sounds make tighter ripples
-    const turn = a.dt * (10 + 6 * a.nt);
+    const turn = a.dt * (5 + 1.6 * v.high);
     for (v.acc += a.dt, v.turn += turn; v.acc >= STEP; v.acc -= STEP) {
       v.head = (v.head + 1) % KEEP;
       v.voices[v.head] = v.voice; v.lows[v.head] = v.low; v.turns[v.head] = v.turn;
@@ -1935,12 +1940,72 @@ function makeLakeEar() {
 // Moonlight: a lake at night, moved by the sound. What's heard sets
 // out from under the moon and rolls toward you as waves, and the moonlight on
 // them is as wide as the sound was loud, so its outline is the sound itself.
-// Silence lets it all settle.
+// Silence lets it all settle. In the sky, high notes make the stars glimmer,
+// and now and then one falls when the sound opens up.
 const moonlight = {
   name: 'Moonlight',
-  ear: makeLakeEar(), ph: 0, stars: null, water: null,
+  ear: makeLakeEar(), ph: 0, stars: null, water: null, clouds: null, meteor: null, rest: 6,
   pal: makePalette({ flow: 0.002, hold: [50, 80], only: CALM_PALETTES }),
-  reset() { this.ear.reset(); this.pal.reset(); this.ph = Math.random() * 100; },
+  reset() { this.ear.reset(); this.pal.reset(); this.ph = Math.random() * 100; this.meteor = null; this.rest = 6; },
+  /**
+   * Now and then, when the sound opens up after a calmer moment, a star falls.
+   * Never two close together, and none while it's quiet.
+   */
+  shootingStar(g, W, hy, S, dt) {
+    this.rest -= dt;
+    // the longer the wait, the smaller the cue it takes, so steady songs get one too
+    if (!this.meteor && this.rest <= 0 && this.ear.lift > Math.max(0.03, 0.14 + this.rest * 0.006)) {
+      const way = Math.random() < 0.5 ? -1 : 1, tilt = 0.22 + Math.random() * 0.3;
+      this.meteor = {
+        age: 0, life: 1.3 + Math.random() * 0.6, dx: way * Math.cos(tilt), dy: Math.sin(tilt),
+        x: 0.5 - way * (0.12 + Math.random() * 0.3), y: 0.08 + Math.random() * 0.22, far: 0.45 + Math.random() * 0.25,
+      };
+      this.rest = 14 + Math.random() * 16;
+    }
+    const m = this.meteor;
+    if (!m) return;
+    m.age += dt;
+    const k = m.age / m.life;
+    if (k >= 1) { this.meteor = null; return; }
+    // it slows as it burns out, and its tail catches up
+    const at = (q) => 1 - (1 - q) ** 2, head = at(k) * m.far * S, tail = at(Math.max(0, k - 0.3)) * m.far * S;
+    const glow = Math.sin(Math.PI * k ** 0.7) * 0.75, x0 = m.x * W, y0 = m.y * hy;
+    const hx = x0 + m.dx * head, hY = y0 + m.dy * head, tx = x0 + m.dx * tail, ty = y0 + m.dy * tail;
+    const line = g.createLinearGradient(tx, ty, hx, hY);
+    line.addColorStop(0, 'rgba(214,226,255,0)'); line.addColorStop(1, `rgba(240,244,255,${glow})`);
+    g.strokeStyle = line; g.lineCap = 'round'; g.lineWidth = Math.max(1, S * 0.0022);
+    g.beginPath(); g.moveTo(tx, ty); g.lineTo(hx, hY); g.stroke();
+    const r = S * 0.008, dot = g.createRadialGradient(hx, hY, 0, hx, hY, r);
+    dot.addColorStop(0, `rgba(240,244,255,${glow * 0.6})`); dot.addColorStop(1, 'rgba(214,226,255,0)');
+    g.fillStyle = dot; g.fillRect(hx - r, hY - r, r * 2, r * 2);
+  },
+  /** Thin clouds crossing the moon, lit a little more as the sound swells. */
+  drawClouds(g, W, hy) {
+    if (!this.clouds) {
+      // a strip that joins up with itself, so it can drift forever
+      const cv = document.createElement('canvas');
+      cv.width = 1024; cv.height = 256;
+      const c = cv.getContext('2d');
+      for (let i = 0; i < 9; i++) {
+        const cx = (i + Math.random() * 0.7) / 9 * 1024, cy = 60 + Math.random() * 140;
+        for (let k = 0; k < 26; k++) {
+          const u = Math.random() * 2 - 1, x = cx + u * 130, y = cy + (Math.random() - 0.5) * 26 + u * 8;
+          const rx = (30 + Math.random() * 60) * (1.1 - Math.abs(u) * 0.6);
+          for (const off of [-1024, 0, 1024]) {
+            c.setTransform(rx, 0, 0, rx * 0.13, x + off, y);
+            const p = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+            p.addColorStop(0, 'rgba(205,214,240,0.075)'); p.addColorStop(0.5, 'rgba(205,214,240,0.03)'); p.addColorStop(1, 'rgba(205,214,240,0)');
+            c.fillStyle = p; c.fillRect(-1, -1, 2, 2);
+          }
+        }
+      }
+      this.clouds = cv;
+    }
+    const wide = Math.max(W, hy * 3), x = -((this.ph * 0.0035 % 1) * wide);
+    g.globalAlpha = 0.5 + 0.35 * this.ear.loud;
+    for (let at = x; at < W; at += wide) g.drawImage(this.clouds, at, hy * 0.12, wide, hy * 0.72);
+    g.globalAlpha = 1;
+  },
   /** Outline of far hills, 0-1, never repeating within the screen. */
   hill(x, k) {
     return 0.5 + 0.28 * Math.sin(x * 3.1 + k * 2.3) + 0.15 * Math.sin(x * 7.3 + k * 5.1) + 0.07 * Math.sin(x * 17 + k);
@@ -1963,30 +2028,33 @@ const moonlight = {
     }
     const { cv, c, im } = this.water, px = im.data, N = 1024, across = W / w / high;
     const sin = (this.sinBuf ??= Float32Array.from({ length: N }, (_, i) => Math.sin(i / N * TAU)));
-    const K = N / TAU, chop = 0.2 + 0.25 * ear.loud;
+    const K = N / TAU, chop = 0.2 + 0.12 * ear.loud;
     const deep = pal.rgb(0), midc = pal.rgb(0.15), far = pal.rgb(0.25), [tint0, tint1, tint2] = pal.rgb(0.3).map((v) => lerp(v, 255, 0.2));
     for (let j = 0; j < h; j++) {
       const d = (j + 0.5) / h, z = 2 / d, foot = z / d / h; // foot: how much lake one row covers
       const see = (k) => 1 / (1 + (foot * k * 0.55) ** 4);         // waves finer than a row blur out
       const s1 = see(5) * 0.22 * chop, s2 = see(9) * 0.2 * chop, s3 = see(16) * 0.16 * chop, s4 = d > 0.3 ? see(36) * 0.2 * chop : 0;
       // the sound sets out from under the moon and rolls toward you
-      const lag = 4.2 * d ** 0.7, heard = ear.ago(ear.voices, lag), low = ear.ago(ear.lows, lag);
-      const said = Math.min(1, Math.max(heard, low * 0.7)), wave = said * 0.95 * Math.min(1, d * 14);
+      const lag = 5.4 * d ** 0.75, heard = ear.ago(ear.voices, lag), low = ear.ago(ear.lows, lag);
+      const said = Math.min(1, Math.max(heard, low * 0.7)), wave = said * 0.6 * Math.min(1, d * 14);
       const crest = ear.ago(ear.turns, lag) * K, p1 = (z * 5 + t * 1.9) * K, p2 = (z * 8.5 + t * 2.6) * K, p3 = (z * 15 + t * 3.7) * K, p4 = (z * 36 + t * 5.1) * K;
       // flat-water colour for this row, and how the moon's path widens
       const f = Math.min(1, d / 0.3), n = Math.max(0, (d - 0.3) / 0.7);
       const [b0, b1, b2] = [0, 1, 2].map((q) => lerp(lerp(far[q] * 0.36, midc[q] * 0.19, f), deep[q] * 0.07, n));
-      const path = (0.035 + 0.13 * d) * (0.7 + 0.25 * ear.loud + 3.8 * said ** 1.5), bright = 0.88 - 0.36 * d;
+      const path = (0.035 + 0.13 * d) * (0.8 + 0.25 * ear.loud + 2.8 * said ** 1.4), bright = 0.7 - 0.3 * d;
       for (let i = 0, o = j * w * 4; i < w; i++, o += 4) {
         const u = (i + 0.5 - w / 2) * across, x = u / d;
-        let sx = 0, sz = wave * sin[(crest + u * u * 90 + sin[(x * 70 + p1 * 0.2) & 1023] * 70) & 1023];
+        // two long waves crossing at a slight angle, stronger here and softer
+        // there, so the crests come and go along their length
+        const bend = sin[(u * 210 + d * 300 + t * 26) & 1023], patch = 0.68 + 0.32 * sin[(u * 330 - d * 420 - t * 38 + bend * 90) & 1023];
+        let sx = 0, sz = wave * (patch * sin[(crest + u * u * 60 + bend * 95) & 1023] + 0.45 * (1.3 - patch) * sin[(crest * 1.6 + u * 260 - bend * 70) & 1023]);
         const c1 = s1 * sin[(p1 + x * 260) & 1023], c2 = s2 * sin[(p2 - x * 620) & 1023], c3 = s3 * sin[(p3 + x * 900 + c1 * 900) & 1023];
         const c4 = s4 && s4 * sin[(p4 - x * 1500 + c2 * 1400) & 1023];
         sz += c1 + c2 + c3 + c4; sx += c1 * 0.4 - c2 * 0.6 + c3 * 0.5;
         // faces tilted toward the moon catch it; sideways tilt bends its path
         const e = (u + sx * 0.1) / path, core = 1 / (1 + e * e * e * e * 0.6 + e * e * 0.5);
         const lit = Math.max(0, Math.min(1, 0.42 + sz * 1.15)), spark = lit * lit * (3 - 2 * lit);
-        const wide = 1 / (1 + u * u * 0.45), sheen = Math.max(-0.06, sz * 0.5) * wide + 0.14 * wide;
+        const wide = 1 / (1 + u * u * 0.45), sheen = sz * 0.26 * wide + 0.14 * wide;
         const m = core * spark * bright, side = sheen + core * 0.13;
         px[o] = b0 + tint0 * side + 246 * m;
         px[o + 1] = b1 + tint1 * side + 236 * m;
@@ -2010,9 +2078,13 @@ const moonlight = {
     sky.addColorStop(1, pal.css(0.25, 1, -0.52));
     g.fillStyle = sky; g.fillRect(0, 0, W, hy + 1);
     for (const s of this.stars) {
-      g.fillStyle = `rgba(225,232,255,${(0.28 + 0.14 * Math.sin(t * 0.35 + s.p)) * (1 - s.y * 0.8)})`;
+      // high notes make some of them glimmer a little
+      const glim = ear.high * 0.45 * Math.max(0, Math.sin(t * 0.8 + s.p * 5));
+      g.fillStyle = `rgba(225,232,255,${(0.28 + 0.14 * Math.sin(t * 0.35 + s.p) + glim) * (1 - s.y * 0.8)})`;
       g.beginPath(); g.arc(s.x * W, s.y * hy * 0.9, s.r * S * 0.0013, 0, TAU); g.fill();
     }
+
+    this.shootingStar(g, W, hy, S, a.dt);
 
     // the moon, with a halo that opens a little with the sound
     const R = S * (0.5 + ear.loud * 0.14);
@@ -2024,6 +2096,8 @@ const moonlight = {
     const disc = g.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.1, mx, my, mr);
     disc.addColorStop(0, '#fbf6ea'); disc.addColorStop(0.93, '#e6dfd6'); disc.addColorStop(1, 'rgba(230,223,214,0)');
     g.fillStyle = disc; g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.fill();
+
+    this.drawClouds(g, W, hy);
 
     // two rows of far hills
     for (let k = 0; k < 2; k++) {
