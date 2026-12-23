@@ -6,7 +6,8 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl } = require('./util');
+const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl, isProtected, protectedText } = require('./util');
+const { canListen } = require('./listen');
 const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
 
 // ---------------------------------------------------------------- Open URL
@@ -295,6 +296,7 @@ async function resolveUrl(url, sharpest) {
     try {
       return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) };
     } catch (first) {
+      if (isProtected(first.message)) throw new Error(protectedText(u.href, canListen())); // nothing to retry
       // YouTube's "confirm you're not a bot": try the other ways in (no sign-in).
       if (isBotCheck(first.message) && isYouTube(u)) {
         let low = null; // got in, but only to the 360p file: see if another way does better

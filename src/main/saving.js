@@ -6,6 +6,8 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
 const { helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
+const { isProtected, protectedText } = require('./util');
+const { canListen } = require('./listen');
 
 // ---------------------------------------------------------------- Snapshots
 const snapDir = getSnapDir;
@@ -171,8 +173,9 @@ async function downloadLink(sender, pageUrl, mode) {
     send({ state: 'done', file, dir });
     return { ok: true, file };
   } catch (err) {
-    send({ state: 'error', error: err.message || String(err) });
-    return { ok: false, error: err.message || String(err) };
+    const error = isProtected(err.message) ? protectedText(pageUrl, canListen()) : err.message || String(err);
+    send({ state: 'error', error });
+    return { ok: false, error };
   }
 }
 

@@ -248,6 +248,18 @@ function cornerSpot(corner, { width, height }, wa) {
   };
 }
 
+// ---------------------------------------------------------------- Copy-protected links
+/** Did a site refuse because what it plays is copy-protected (DRM)? */
+const isProtected = (msg) => /\bDRM\b/.test(String(msg));
+/** What to say about a copy-protected link, in place of yt-dlp's own words. */
+function protectedText(url, canListen) {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* not a link */ }
+  if (!/(^|\.)spotify\.(com|link)$/.test(host)) return "it's copy-protected, so it only works on its own site or app.";
+  return `Spotify's music is copy-protected, so it only plays in Spotify.${canListen
+    ? ' To see visuals with it, play it there and press the monitor button in the bar below.' : ''}`;
+}
+
 // ---------------------------------------------------------------- Listen to my PC
 /** Cover art from another app (base64) as a data URL, if it really is a picture. */
 function coverUrl(base64) {
@@ -262,4 +274,4 @@ function mediaChanged(before, now, secs) {
   return Math.abs((now.at || 0) - ((before.at || 0) + (before.playing ? secs : 0))) > 1.2;
 }
 
-module.exports = { coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

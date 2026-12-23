@@ -165,3 +165,13 @@ test('the mini player stays on screen and keeps the edge it sits at', () => {
   assert.deepEqual(placeMini({ x: 700, y: 400, ...bar }, 640, 112, wa), { x: 700, y: 400, width: 640, height: 112 });
   assert.equal(placeMini({ x: 700, y: 850, ...bar }, 460, 371, wa).y, 1040 - 371);
 });
+
+test('copy-protected links get a plain explanation', () => {
+  const { isProtected, protectedText } = require('../src/main/util');
+  assert.ok(isProtected('Please DO NOT open an issue, unless you have evidence that the video is not DRM protected'));
+  assert.ok(isProtected('[DRM] The requested site is known to use DRM protection.'));
+  assert.ok(!isProtected('Video unavailable'));
+  assert.match(protectedText('https://open.spotify.com/track/abc?si=1', true), /Spotify.*monitor button/);
+  assert.doesNotMatch(protectedText('https://open.spotify.com/track/abc', false), /monitor button/);
+  assert.doesNotMatch(protectedText('https://notspotify.com/a', true), /Spotify/);
+});
