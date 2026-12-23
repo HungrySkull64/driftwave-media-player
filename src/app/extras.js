@@ -132,7 +132,7 @@ async function streamLink() {
   els.urlStatus.classList.remove('error');
   els.urlStatus.textContent = 'Finding the stream… (the first YouTube/Twitch link takes a little longer)';
   els.urlInput.disabled = true;
-  const res = await window.driftwave.resolveUrl(link);
+  const res = await lookUpLink(link);
   els.urlInput.disabled = false;
   if (!res.ok) {
     els.urlStatus.textContent = `Couldn't play that link: ${res.error}`;

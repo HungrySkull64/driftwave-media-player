@@ -469,20 +469,40 @@ infoCard.addEventListener('mouseleave', () => showInfo(false));
 // Each video in a playlist joins Up next straight away; its stream is only
 // looked up when it's about to play (stream links expire after a few hours).
 const LINK_TTL = 4 * 3600e3;
+/**
+ * The sharpest picture worth asking for: 1080p, or 1440p/4K when the screen
+ * shows that many pixels and the graphics card plays it without effort.
+ */
+async function sharpestPicture() {
+  const lines = Math.min(screen.width, screen.height) * (window.devicePixelRatio || 1);
+  for (const [res, width, from] of [[2160, 3840, 1600], [1440, 2560, 1200]]) {
+    if (lines <= from) continue;
+    try {
+      const r = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: {
+        contentType: 'video/webm; codecs="vp09.00.51.08"', width, height: res, bitrate: 2e7, framerate: 60 } });
+      if (r.supported && r.smooth && r.powerEfficient) return res;
+    } catch { /* can't tell: stay at 1080p */ }
+  }
+  return 1080;
+}
+const lookUpLink = async (link) => window.driftwave.resolveUrl(link, await sharpestPicture());
 function linkFields(res, link) {
   return {
     url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null,
     stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0, subs: res.subs || [],
-    origLang: res.origLang || null,
+    origLang: res.origLang || null, hlsUrls: res.hlsUrls || [], maxRes: res.maxRes || 1080,
+    res: res.res || 0, safeRes: res.safeRes || 0, limited: !!res.limited, readyAt: res.readyAt || 0,
     resolvedAt: Date.now(),
   };
 }
+// A link that was just looked up hasn't tried anything yet.
+const FRESH_LINK = { triedFallback: false, triedSafe: false, triedCache: false, waited: false, retries: 0, picRetries: 0 };
 function resolveLater(t) {
   if (!t.resolving) {
-    t.resolving = window.driftwave.resolveUrl(t.pageUrl).then((res) => {
+    t.resolving = lookUpLink(t.pageUrl).then((res) => {
       t.resolving = null;
       if (!res?.ok || res.playlist) { t.failed = res?.error || 'not a single video'; return false; }
-      Object.assign(t, linkFields(res, t.pageUrl), { pending: false, triedFallback: false, triedSafe: false, triedCache: false, retries: 0, playedOk: false });
+      Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { pending: false, playedOk: false });
       if (res.title) { t.name = res.title; t.filename = res.title; }
       delete t.subsList; delete t.subIdx;
       renderQueue();
@@ -490,6 +510,20 @@ function resolveLater(t) {
     });
   }
   return t.resolving;
+}
+/** A link that played fine and then broke for good: look it up again and carry on from the same spot. */
+async function lookUpAgain(t, at) {
+  t.lookedAgain = Date.now();
+  t.lookingAgain = true;
+  const res = await lookUpLink(t.pageUrl).catch(() => null);
+  t.lookingAgain = false;
+  if (res?.ok && !res.playlist) Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { start: at, startDone: false, resumed: false });
+  if (tracks[current] !== t || active.track !== t) return;
+  if (!res?.ok || res.playlist) { audio.dispatchEvent(new Event('error')); return; } // on to the simple stream
+  setCompanion(null);
+  setCompanion(t);
+  loadDeck(active, t);
+  audio.play().catch(() => {});
 }
 /** Play a playlist entry: look it up first, then start it. */
 function playPending(i, autoplay, goingBack = false) {

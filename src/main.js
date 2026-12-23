@@ -69,7 +69,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('renderer-ready', rendererIsReady);
   setupMenuIpc(getWin);
 
-  ipcMain.handle('resolve-url', (_e, url) => resolveUrl(url));
+  ipcMain.handle('resolve-url', (_e, url, maxRes) => resolveUrl(url, maxRes));
   ipcMain.handle('read-tags', (_e, file, cover) => readTags(file, cover === true));
   ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
   ipcMain.handle('read-playlist', (_e, file) => readPlaylist(file));

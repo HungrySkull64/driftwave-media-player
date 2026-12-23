@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Signals that the window is ready to receive files. */
   ready: () => ipcRenderer.send('renderer-ready'),
   /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
-  resolveUrl: (url) => ipcRenderer.invoke('resolve-url', url),
+  resolveUrl: (url, maxRes) => ipcRenderer.invoke('resolve-url', url, maxRes),
   /** Playlists (.m3u / .m3u8): read one, or save Up next as one. */
   readPlaylist: (file) => ipcRenderer.invoke('read-playlist', file),
   savePlaylist: (entries) => ipcRenderer.invoke('save-playlist', entries),

@@ -217,8 +217,8 @@ function playIndex(i, autoplay = true, goingBack = false) {
   const t = tracks[i];
   if (pcOn && autoplay) stopListening();
   // Playlist entries (and links resolved hours ago, whose streams have expired)
-  // are looked up first.
-  if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && Date.now() - t.resolvedAt > LINK_TTL) t.pending = true;
+  // are looked up first. So are links that ended on the low-quality stream last time.
+  if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && (t.triedSafe || Date.now() - t.resolvedAt > LINK_TTL)) t.pending = true;
   if (t.pending) return playPending(i, autoplay, goingBack);
   ensureAudioGraph();
   cancelFade();
@@ -419,7 +419,7 @@ for (const d of decks) {
     els.cur.textContent = fmt(el.currentTime);
     if (document.body.classList.contains('mini')) $('miniTime').textContent = `${fmt(el.currentTime)} / ${durText()}`;
     const tt = tracks[current];
-    if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) tt.retries = 0; }
+    if (tt && el.currentTime > 0.5) { tt.playedOk = true; tt.lastPos = el.currentTime; if (el.currentTime - (tt.start || 0) > 20) { tt.retries = 0; if (companion.readyState >= 3) tt.picRetries = 0; } }
     saveResume(el);
     els.seek.value = isFinite(el.duration) && el.duration ? (el.currentTime / el.duration) * 1000 : 0;
     setFill(els.seek);
@@ -456,6 +456,20 @@ for (const d of decks) {
     // Keep your place when switching streams.
     const here = isFinite(el.currentTime) && el.currentTime > 1 ? el.currentTime : (t?.lastPos || 0);
     const keepPlace = () => { if (here > 1) { t.start = here; t.startDone = false; t.resumed = false; } };
+    if (t?.lookingAgain) return; // already being looked up
+    // Refused because it's too early (see readyAt in main/streams.js): the same
+    // good streams open in a few seconds, so wait rather than settle for less.
+    if (t?.stream && !t.playedOk && !t.waited && t.readyAt > Date.now()) {
+      t.waited = true;
+      els.subtitle.textContent = 'Starting in a moment…';
+      setTimeout(() => {
+        if (tracks[current] !== t || active.track !== t) return;
+        if (t.videoUrl && companionFor === t) companion.src = t.videoUrl;
+        loadDeck(active, t);
+        active.el.play().catch(() => {});
+      }, t.readyAt - Date.now() + 500);
+      return;
+    }
     // A link that was already playing fine and then hiccups (often right after
     // skipping ahead): reload the same full-quality streams at the same spot,
     // twice at most, before settling for a backup stream.
@@ -479,6 +493,13 @@ for (const d of decks) {
       els.subtitle.textContent = 'Trying another stream…';
       loadDeck(active, t);
       active.el.play().catch(() => {});
+      return;
+    }
+    // Its streams may simply have expired: fetch fresh ones before giving up quality.
+    if (t?.stream && t.pageUrl && t.playedOk && !t.live && !t.triedSafe && !t.triedCache && Date.now() - (t.lookedAgain || 0) > 600e3) {
+      els.subtitle.textContent = 'Reconnecting…';
+      holdPicture();
+      lookUpAgain(t, here);
       return;
     }
     // YouTube: then the simple all-in-one stream (lower quality, very reliable).

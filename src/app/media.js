@@ -15,11 +15,18 @@ function showQuality() {
   if (q) { qualBadge.textContent = q.text; qualBadge.classList.toggle('backup', q.backup); }
 }
 
+/** Say so when this link plays below what it should. */
+function lowNote(t) {
+  if (t.url && t.url === t.safeUrl && !(t.safeRes && t.safeRes >= t.res)) return `Backup stream, lower quality${t.safeRes ? ` (${t.safeRes}p)` : ''}`;
+  if (t.limited) return `YouTube only gave ${t.res ? `${t.res}p` : 'a low quality'} this time`;
+  return null;
+}
+
 /** Points a deck at a track, using hls.js for HLS (.m3u8) streams. */
 function loadDeck(d, t, pos = 0) {
   if (d === active) holdPicture();
   if (d.hls) { d.hls.destroy(); d.hls = null; }
-  setQuality(d, t.url && t.url === t.safeUrl ? 'Backup stream, lower quality' : null, true);
+  setQuality(d, lowNote(t), true);
   detachSound(d);
   if (!t.url) t.url = URL.createObjectURL(t.file);
   d.track = t;
@@ -32,7 +39,7 @@ function loadDeck(d, t, pos = 0) {
   const remote = /^https?:/i.test(t.url);
   // Remote streams must be fetched in CORS mode so the visualizer can hear them.
   if (remote) d.el.crossOrigin = 'anonymous'; else d.el.removeAttribute('crossorigin');
-  if (remote && /\.m3u8(\?|$)|\/hls_(playlist|variant)\//i.test(t.url) && window.Hls?.isSupported()) {
+  if (remote && (t.hlsUrls?.includes(t.url) || /\.m3u8(\?|$)|\/hls_(playlist|variant)\//i.test(t.url)) && window.Hls?.isSupported()) {
     d.hls = new Hls({ enableWorker: false, lowLatencyMode: !!t.live, abrEwmaDefaultEstimate: 8e6 }); // start sharp, not at the lowest quality
     d.hls.on(Hls.Events.ERROR, (_e, data) => {
       if (!data.fatal || d !== active) return;
@@ -56,20 +63,22 @@ function loadDeck(d, t, pos = 0) {
       if (i >= 0 && d.hls.audioTrack !== i) d.hls.audioTrack = i;
       if (d === active) refreshLang();
     });
-    // Start at the sharpest picture (up to 1080p) and show a note while it's lower.
+    // Start at the sharpest picture (up to 1080p, or what the screen shows) and show a note while it's lower.
+    const lines = (l) => Math.min(l?.width || Infinity, l?.height || 0); // the shorter side: vertical videos count the same
     const topLevel = () => {
       let best = -1;
-      (d.hls?.levels || []).forEach((l, i) => { if ((l.height || 0) <= 1080 && (best < 0 || (l.height || 0) >= (d.hls.levels[best].height || 0))) best = i; });
+      const most = (t.maxRes || 1080) * 1.05;
+      (d.hls?.levels || []).forEach((l, i) => { if (lines(l) <= most && (best < 0 || lines(l) >= lines(d.hls.levels[best]))) best = i; });
       return best;
     };
     d.hls.on(Hls.Events.MANIFEST_PARSED, () => {
       const top = topLevel();
-      if (!t.live && top >= 0) d.hls.startLevel = top;
+      if (!t.live && top >= 0) { d.hls.startLevel = top; d.hls.autoLevelCapping = top; }
     });
     d.hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
       const top = topLevel();
-      const h = d.hls?.levels?.[data.level]?.height || 0;
-      const topH = d.hls?.levels?.[top]?.height || 0;
+      const h = lines(d.hls?.levels?.[data.level]);
+      const topH = lines(d.hls?.levels?.[top]);
       setQuality(d, h && topH && h < topH ? `Loading HD… ${h}p` : null);
     });
     d.hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => { if (d === active) refreshLang(); });
@@ -365,9 +374,24 @@ function syncCompanion() {
   if (audio.paused && !companion.paused) companion.pause();
   if (!audio.paused && companion.paused) companion.play().catch(() => {});
   if (companion.playbackRate !== audio.playbackRate) companion.playbackRate = audio.playbackRate;
-  if (Math.abs(companion.currentTime - audio.currentTime) > 0.3) companion.currentTime = audio.currentTime;
+  if (!companion.seeking && Math.abs(companion.currentTime - audio.currentTime) > 0.3) companion.currentTime = audio.currentTime;
 }
 setInterval(syncCompanion, 250);
+// The sound keeps playing while the picture stream hangs: after 10 seconds of
+// that, switch to a stream that follows the connection's speed.
+let picStuckSince = 0;
+setInterval(() => {
+  const stuck = companionFor && !document.hidden && !audio.paused && audio.readyState >= 3 && companion.readyState < 3;
+  if (!stuck) { picStuckSince = 0; return; }
+  picStuckSince ||= performance.now();
+  if (performance.now() - picStuckSince > 10000) { picStuckSince = 0; pictureStreamFailed(companionFor); }
+}, 1000);
+/** The separate picture won't play: use the next stream, which has picture and sound together. */
+function pictureStreamFailed(t) {
+  if (t !== tracks[current] || t.lookingAgain || !((t.fallbackUrl && !t.triedFallback) || (t.safeUrl && !t.triedSafe))) return;
+  t.retries = 2; // the same streams again won't help
+  audio.dispatchEvent(new Event('error'));
+}
 companion.addEventListener('loadedmetadata', () => {
   if (companionFor) { setVideoMode(companion.videoWidth > 0); updateNowPlaying(); syncCompanion(); }
 });
@@ -377,8 +401,10 @@ companion.addEventListener('error', () => {
   const t = companionFor;
   if (!t || !t.videoUrl) return;
   t.picRetries = (t.picRetries || 0) + 1;
-  if (t.picRetries > 3) return;
-  setTimeout(() => { if (companionFor === t) { companion.src = t.videoUrl; } }, 300);
+  if (t.picRetries > 3) return pictureStreamFailed(t);
+  // Too early (see readyAt in main/streams.js): try again when it opens.
+  const wait = Math.max(300, (t.readyAt || 0) - Date.now() + 500);
+  setTimeout(() => { if (companionFor === t) { companion.src = t.videoUrl; } }, wait);
 });
 companion.addEventListener('dblclick', videoDblClick);
 companion.addEventListener('click', videoClick);

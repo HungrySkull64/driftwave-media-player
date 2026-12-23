@@ -6,7 +6,8 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { audioRank, isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl } = require('./util');
+const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl } = require('./util');
+const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
 
 // ---------------------------------------------------------------- Open URL
 // Experimental: play links. Direct media/stream links play as-is; pages like
@@ -63,21 +64,6 @@ function dressStreamRequests() {
   });
 }
 
-async function ytPrint(bin, url, format, extra = []) {
-  const out = await run(bin, [
-    '--no-playlist', '--no-warnings', ...(await jsRuntimeFor(url)), ...extra,
-    '-f', format,
-    '--print', 'title', '--print', 'is_live', '--print', '%(http_headers)j', '--print', '%(cookies)j', '--print', 'urls',
-    url,
-  ]);
-  const [title, isLive, headersJson, cookiesJson, ...urls] = out.trim().split(/\r?\n/);
-  if (!webUrl(urls[0])) throw new Error('No playable stream found');
-  let headers = null, cookies = null;
-  try { headers = JSON.parse(headersJson); } catch { /* none */ }
-  try { cookies = JSON.parse(cookiesJson); } catch { /* none */ }
-  return { title: title || url, live: isLive === 'True', url: viaProxy(urls[0], headers, cookies) };
-}
-
 // ---------------------------------------------------------------- Stream relay
 /**
  * Some sites (TikTok, many others) only hand their video files to requests that
@@ -118,7 +104,7 @@ new Promise((resolve) => {
   srv.on('error', () => resolve());
 });
 function viaProxy(url, headers, cookies) {
-  if (!relayPort || /\.m3u8(\?|$)/i.test(url) || !/^https?:/i.test(url)) return url;
+  if (!url || !relayPort || /\.m3u8(\?|$)/i.test(url) || !/^https?:/i.test(url)) return url;
   const cookie = cookieHeader(cookies);
   if (!cookie && !headers?.Referer) return url; // plain links play directly
   const h = { ...(headers || {}) };
@@ -129,71 +115,110 @@ function viaProxy(url, headers, cookies) {
   return `http://127.0.0.1:${relayPort}/s/${id}/video`;
 }
 
-/**
- * YouTube: one call for all the details, then pick the best picture (up to
- * 1080p, preferring H.264 for smooth playback) and the best sound ourselves.
- */
+// ---------------------------------------------------------------- Choosing the streams
+/** What the window needs to play a link: the best way, and what to fall back on. */
+function playable(json, ways, wrap = (url) => url) {
+  const [best, ...rest] = ways;
+  const urlOf = (w) => (w ? wrap(w.url, w.sound || w.format) : null);
+  // The backup is a single stream (separate files that refuse once would refuse again); the
+  // simple file comes last.
+  const backup = rest.find((w) => w.kind === 'master' || w.kind === 'variant');
+  const safe = rest.find((w) => w.kind === 'file');
+  const out = {
+    title: json.title || '', live: !!json.is_live,
+    url: urlOf(best), videoUrl: best.videoUrl ? wrap(best.videoUrl, best.format) : null,
+    fallbackUrl: urlOf(backup), safeUrl: urlOf(safe),
+    res: best.res, safeRes: safe?.res || 0, readyAt: readyAt(json),
+  };
+  out.hlsUrls = [[best, out.url], [backup, out.fallbackUrl]].filter(([w]) => w && (w.kind === 'master' || w.kind === 'variant')).map(([, url]) => url);
+  return out;
+}
 
-// Without a working JavaScript runtime YouTube only hands out a low-quality
-// (360p) stream, so check what we got and retry with the built-in runtime.
-const bestHeight = (json) => Math.max(0, ...(json.formats || []).filter((f) => f.url && f.vcodec && f.vcodec !== 'none').map((f) => f.height || 0));
+const askYtDlp = async (bin, url, args, timeout) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...args, '-J', url], timeout));
+
+/**
+ * YouTube doesn't always unlock its good streams, and then hands out one 360p
+ * file without any error. So check what came back, and try the other ways.
+ */
+const bestRes = (json) => Math.max(0, ...(json.formats || []).filter((f) => f.url && f.vcodec && f.vcodec !== 'none').map(resOf));
+let updatedForQuality = false;
 async function youTubeInfo(bin, url) {
-  const ask = async (runtime) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...runtime, ...ytWorkaround(url), '-J', url], 90000));
+  const ask = (runtime) => askYtDlp(bin, url, [...runtime, ...ytWorkaround(url)], 90000);
   const runtime = await jsRuntimeFor(url);
   let json = await ask(runtime);
   const first = json;
-  if (!json.is_live && bestHeight(json) < 480 && runtime !== NODE_RUNTIME) {
+  /** Ask again; keep the answer if it's sharper. */
+  const better = async (again) => {
     try {
-      const again = await ask(NODE_RUNTIME);
-      if (bestHeight(again) > bestHeight(json)) {
-        console.warn('Deno could not unlock YouTube streams; using the built-in runtime from now on');
-        markDenoFailed();
-        json = again;
-      }
-    } catch { /* keep what we have */ }
+      const next = await again();
+      if (bestRes(next) <= bestRes(json)) return false;
+      json = next;
+      return true;
+    } catch { return false; } // keep what we have
+  };
+  if (!json.is_live && bestRes(json) < 480 && runtime !== NODE_RUNTIME && await better(() => ask(NODE_RUNTIME))) {
+    console.warn('Deno could not unlock YouTube streams; using the built-in runtime from now on');
+    markDenoFailed();
+  }
+  // A way around an earlier "are you a bot" check can be what's holding the quality back.
+  const workaround = ytWorkaround(url);
+  if (isLocked(json) && workaround.length) {
+    setYtWorkaround([]);
+    if (!await better(async () => ask(await jsRuntimeFor(url)))) setYtWorkaround(workaround);
+  }
+  // Usually YouTube changed something and yt-dlp has already caught up.
+  if (isLocked(json) && !updatedForQuality) {
+    updatedForQuality = true;
+    await better(async () => { await run(bin, ['-U'], 90000); return ask(await jsRuntimeFor(url)); });
   }
   return { json, first };
 }
 
-// A single stream with picture and sound together: lower quality, but the
-// most reliable thing YouTube hands out. The last resort before a download.
-const safeStream = (json) => (json.formats || [])
-  .filter((f) => f.url && /^https?$/.test(f.protocol || '') && f.vcodec && f.vcodec !== 'none' && f.acodec && f.acodec !== 'none')
-  .sort((a, b) => (b.height || 0) - (a.height || 0))[0]?.url || null;
-
-async function extractYouTube(bin, url) {
+async function extractYouTube(bin, url, maxRes) {
   const { json, first } = await youTubeInfo(bin, url);
-  const safeUrl = safeStream(first) || safeStream(json);
   const title = json.title || url;
   const live = !!json.is_live;
-  const fmts = (json.formats || []).filter((f) => webUrl(f.url)).map((f) => ({ ...f, manifest_url: webUrl(f.manifest_url) }));
-  const direct = (f) => /^https?$/.test(f.protocol || '');
   if (live) {
-    const hls = fmts.filter((f) => /m3u8/.test(f.protocol || '') && f.vcodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0));
-    if (hls[0]) { rememberStreamHeaders(hls[0].http_headers); return { title, live, url: hls[0].acodec && hls[0].acodec !== 'none' ? hls[0].url : (hls[0].manifest_url || hls[0].url) }; }
+    const hls = (json.formats || []).filter((f) => webUrl(f.url) && /m3u8/.test(f.protocol || '') && f.vcodec !== 'none').sort((a, b) => resOf(b) - resOf(a))[0];
+    if (hls) {
+      rememberStreamHeaders(hls.http_headers);
+      return { title, live, url: hls.acodec && hls.acodec !== 'none' ? hls.url : (webUrl(hls.manifest_url) || hls.url) };
+    }
   }
-  const score = (f) => (f.height || 0) * 10 + (/^avc1/.test(f.vcodec || '') ? 5 : /^vp0?9/.test(f.vcodec || '') ? 3 : 0) + (f.fps > 30 ? 1 : 0);
-  const video = fmts.filter((f) => direct(f) && f.vcodec && f.vcodec !== 'none' && (!f.acodec || f.acodec === 'none') && (f.height || 0) <= 1080)
-    .sort((a, b) => score(b) - score(a))[0];
-  const audio = fmts.filter((f) => direct(f) && f.acodec && f.acodec !== 'none' && (!f.vcodec || f.vcodec === 'none'))
-    .sort((a, b) => audioRank(b, json.language) - audioRank(a, json.language) || (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
-  // A ready-made HLS stream (picture + sound together) is the backup if the
-  // separate streams refuse to play.
-  // YouTube's HLS variants are often picture-only; the master playlist
-  // (manifest_url) carries the sound track too, and hls.js picks both.
-  const hlsFmts = fmts.filter((f) => /m3u8/.test(f.protocol || ''));
-  const hlsMuxed = hlsFmts.filter((f) => f.vcodec && f.vcodec !== 'none' && f.acodec && f.acodec !== 'none' && (f.height || 0) <= 1080)
-    .sort((a, b) => score(b) - score(a))[0];
-  const master = hlsFmts.find((f) => f.manifest_url)?.manifest_url;
-  const hls = hlsMuxed || (master ? { url: master, http_headers: hlsFmts[0].http_headers } : null);
-  rememberStreamHeaders((audio || video || hls || {}).http_headers || json.http_headers);
   const subs = live ? [] : youTubeSubs(json);
-  const origLang = json.language || audio?.language || null;
-  if (audio) return { title, live, url: audio.url, videoUrl: video?.url || null, fallbackUrl: hls?.url || null, safeUrl, subs, origLang };
-  if (hls) return { title, live, url: hls.url, safeUrl, subs, origLang };
-  const muxed = fmts.filter((f) => direct(f) && f.vcodec !== 'none' && f.acodec !== 'none').sort((a, b) => (b.height || 0) - (a.height || 0))[0];
-  if (muxed) return { title, live, url: muxed.url };
-  throw new Error('YouTube gave no playable stream for this video');
+  const origLang = json.language || null;
+  const ways = waysToPlay(json, { maxRes, youtube: true });
+  if (!ways.length) {
+    const sound = bestSound((json.formats || []).filter((f) => webUrl(f.url) && /^https?$/.test(f.protocol || '')), json.language);
+    if (!sound) throw new Error('YouTube gave no playable stream for this video');
+    rememberStreamHeaders(sound.http_headers);
+    return { title, live, url: sound.url, subs, origLang, readyAt: readyAt(json) };
+  }
+  rememberStreamHeaders(ways[0].format.http_headers || json.http_headers);
+  const out = { ...playable(json, ways), title, subs, origLang: origLang || ways[0].sound?.language || null, limited: isLocked(json) };
+  // The first answer's simple file is the most dependable one, if there were two.
+  const firstFile = first !== json && waysToPlay(first, { maxRes, youtube: true }).find((w) => w.kind === 'file');
+  if (firstFile && out.safeUrl) { out.safeUrl = firstFile.url; out.safeRes = firstFile.res; }
+  return out;
+}
+
+/** Every other site: the sharpest way it offers, whether that's one stream or two. */
+async function extractOther(bin, url, maxRes) {
+  let json = await askYtDlp(bin, url, [...(await jsRuntimeFor(url)), '--playlist-items', '1']);
+  while (json && !json.formats && Array.isArray(json.entries)) json = json.entries.find(Boolean); // a post with several videos
+  const formats = (json?.formats || []).filter((f) => webUrl(f.url));
+  if (!formats.length) throw new Error('No playable stream found');
+  const wrap = (u, f) => viaProxy(u, f.http_headers || json.http_headers, f.cookies || json.cookies);
+  const ways = waysToPlay(json, { maxRes });
+  if (ways.length) return { ...playable(json, ways, wrap), title: json.title || url };
+  // Sound only (SoundCloud, Bandcamp…): yt-dlp lists the best last. Anything else is
+  // handed over as it is; if it won't stream, the player loads a copy instead.
+  const sound = formats.filter((f) => f.vcodec === 'none' && f.acodec !== 'none');
+  const list = sound.length ? sound : formats;
+  const f = list.filter((x) => /^m3u8/.test(x.protocol || '')).pop() || list[list.length - 1];
+  const out = { title: json.title || url, live: !!json.is_live, url: wrap(f.url, f) };
+  if (/^m3u8/.test(f.protocol || '')) out.hlsUrls = [out.url];
+  return out;
 }
 
 // ---------------------------------------------------------------- Captions (YouTube)
@@ -236,24 +261,11 @@ async function listPlaylist(bin, pl) {
   return { title: json.title || 'Playlist', entries: entries.map(({ title, url }) => ({ title, url })) };
 }
 
-async function extract(bin, url) {
+async function extract(bin, url, maxRes) {
   const u = new URL(url);
-  if (isYouTube(u)) {
-    const { url: clean, start } = cleanYouTubeUrl(u);
-    return { ...(await extractYouTube(bin, clean)), start, pageUrl: clean };
-  }
-  // 1) A single stream with both audio and video (HLS for live sites like Twitch).
-  try {
-    return await ytPrint(bin, url, 'b[protocol^=m3u8]/b[vcodec^=avc]/b[vcodec^=h264]/b');
-  } catch (err) {
-    if (!/format is not available|No playable stream/i.test(err.message)) throw err;
-  }
-  // 2) Some sites serve video and audio separately: fetch both, play in sync.
-  const [video, audio] = await Promise.all([
-    ytPrint(bin, url, 'bv*[height<=1080][vcodec!=none]/bv*').catch(() => null),
-    ytPrint(bin, url, 'ba/bestaudio'),
-  ]);
-  return { ...audio, url: audio.url, videoUrl: video?.url || null };
+  if (!isYouTube(u)) return extractOther(bin, url, maxRes);
+  const { url: clean, start } = cleanYouTubeUrl(u);
+  return { ...(await extractYouTube(bin, clean, maxRes)), start, pageUrl: clean };
 }
 
 /** The file name in a link (a stray % in it is fine). */
@@ -262,12 +274,13 @@ function linkName(u) {
   try { return decodeURIComponent(name); } catch { return name; }
 }
 
-async function resolveUrl(url) {
+async function resolveUrl(url, sharpest) {
+  const maxRes = cleanMaxRes(sharpest);
   try {
     const u = new URL(url.trim());
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
     if (DIRECT_MEDIA.test(u.pathname)) {
-      return { ok: true, url: u.href, title: linkName(u), live: false };
+      return { ok: true, maxRes, url: u.href, title: linkName(u), live: false };
     }
     const bin = await ensureYtDlp();
     // Playlists (and albums/sets on other sites): hand back the list; each
@@ -280,27 +293,33 @@ async function resolveUrl(url) {
       } catch { /* not a list after all: play it as one link */ }
     }
     try {
-      return { ok: true, ...(await extract(bin, u.href)) };
+      return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) };
     } catch (first) {
       // YouTube's "confirm you're not a bot": try the other ways in (no sign-in).
       if (isBotCheck(first.message) && isYouTube(u)) {
+        let low = null; // got in, but only to the 360p file: see if another way does better
         for (const step of YT_BOT_STEPS) {
           setYtWorkaround(step);
-          try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* next way */ }
+          try {
+            const r = await extract(bin, u.href, maxRes);
+            if (!r.limited) return { ok: true, maxRes, ...r };
+            low ??= { r, step };
+          } catch { /* next way */ }
         }
+        if (low) { setYtWorkaround(low.step); return { ok: true, maxRes, ...low.r }; }
         setYtWorkaround([]);
         try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
-        try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* still blocked */ }
+        try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { /* still blocked */ }
         throw new Error('YouTube wants to check this connection isn’t a bot. Driftwave tried a few other ways in; please try again in a few minutes.');
       }
       // Blocked by a bot check: try again looking like Firefox.
       if (/client challenge/i.test(first.message) && !impersonateHosts.has(u.hostname.toLowerCase())) {
         impersonateHosts.add(u.hostname.toLowerCase());
-        try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { /* fall through */ }
+        try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { /* fall through */ }
       }
       // Sites change often; a fresh yt-dlp usually fixes it.
       try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
-      try { return { ok: true, ...(await extract(bin, u.href)) }; } catch { throw first; }
+      try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { throw first; }
     }
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
@@ -313,6 +332,9 @@ async function resolveUrl(url) {
  * their own player): let yt-dlp fetch a copy into a small cache, then play that.
  * Quick for short clips (TikTok, Instagram, X…). Keeps the 5 most recent.
  */
+// Codecs the player can always show go first (some sites also offer HEVC, which it often can't).
+const SHOWS = "[vcodec~='^(avc|h264|vp0?9|av01)']";
+const COPY_FORMAT = ['-f', `bv*${SHOWS}+ba/b${SHOWS}/bv*+ba/b`];
 async function cacheLink(sender, pageUrl) {
   const send = (text) => { if (!sender.isDestroyed()) sender.send('cache-status', text); };
   try {
@@ -326,14 +348,11 @@ async function cacheLink(sender, pageUrl) {
       '-P', dir, '-o', '%(id)s.%(ext)s', '--print', 'after_move:FILE:%(filepath)s'];
     const onProgress = (pct) => send(`Loading a copy… ${Math.round(pct)}%`);
     send('Loading a copy…');
-    let file;
-    try {
-      file = await ytDownload(bin, [...common, '-f', 'b[vcodec^=avc]/b[vcodec^=h264]/b', u.href], onProgress);
-    } catch (err) {
-      if (!/format is not available/i.test(err.message)) throw err;
-      const ff = await ensureFfmpeg(send);
-      file = await ytDownload(bin, [...common, ...(ff ? ['--ffmpeg-location', ff] : []), '-f', 'bv*[height<=1080]+ba/b', '--merge-output-format', 'mp4', u.href], onProgress);
-    }
+    // Picture and sound are usually separate files, joined here. The ready-made
+    // file with both is often only 360p.
+    const ff = await ensureFfmpeg(send);
+    const res = isYouTube(u) ? 720 : 1080; // YouTube videos can be hours long, and this waits for all of it
+    const file = await ytDownload(bin, [...common, ...(ff ? ['--ffmpeg-location', ff] : []), ...COPY_FORMAT, '-S', `res:${res},vcodec:h264,acodec:aac`, '--merge-output-format', 'mp4', u.href], onProgress);
     if (!file || !fs.existsSync(file)) throw new Error("Couldn't load a copy");
     const old = fs.readdirSync(dir).map((f) => path.join(dir, f)).filter((f) => f !== file && fs.statSync(f).isFile())
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(4);

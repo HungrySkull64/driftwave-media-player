@@ -123,13 +123,14 @@ function ytDownloadOnce(bin, args, onProgress) {
   });
 }
 
-// Video choices: [yt-dlp format, container]. "Best" takes the top picture
+// Video choices: [container, yt-dlp sorting]. "Best" takes the top picture
 // (4K/8K, often VP9/AV1) and saves MP4 when it can, MKV otherwise. 1080p and
-// 720p prefer H.264 + AAC so the MP4 plays everywhere.
+// 720p prefer H.264 + AAC so the MP4 plays everywhere. "res" is the shorter
+// side, so vertical videos get their full quality too.
 const VIDEO_FORMATS = {
-  video: ['bv*+ba/b', 'mp4/mkv'],
-  video1080: ['bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b', 'mp4'],
-  video720: ['bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b', 'mp4'],
+  video: ['mp4/mkv', []],
+  video1080: ['mp4', ['-S', 'res:1080,vcodec:h264,acodec:aac']],
+  video720: ['mp4', ['-S', 'res:720,vcodec:h264,acodec:aac']],
 };
 
 async function downloadLink(sender, pageUrl, mode) {
@@ -161,8 +162,8 @@ async function downloadLink(sender, pageUrl, mode) {
       // file with both is often only 360p), so fetch both and join them with FFmpeg.
       const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
       const extra = ff ? ['--ffmpeg-location', ff] : [];
-      const [format, container] = VIDEO_FORMATS[mode];
-      file = await ytDownload(bin, [...common, ...extra, '-f', format, '--merge-output-format', container, u.href], onProgress);
+      const [container, sort] = VIDEO_FORMATS[mode];
+      file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*+ba/b', ...sort, '--merge-output-format', container, u.href], onProgress);
     } else {
       throw new Error('Unknown download type');
     }
