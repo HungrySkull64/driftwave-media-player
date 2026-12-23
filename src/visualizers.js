@@ -207,17 +207,20 @@ function makeBands(n, lowHz, highHz, up, down) {
  *   energy: 0-1, against the loudest this song has been lately; 0 is silence
  *   low / mid / high: { hit, env }, for drums and bass / snares, notes and
  *       voices / hats and sparkle. hit is how hard it struck (0-1) on the frame
- *       it struck and 0 otherwise; env jumps to that and then dies away.
+ *       it struck and 0 otherwise; env jumps to that and then dies away; swell is
+ *       env with a soft start.
+ * On a busy song hits come many times a second, so let them move, grow or
+ * recolour things, never brighten the picture: that turns into strobing.
  */
 function makeEar() {
-  const part = (from, to, gap, fall) => ({ from, to, gap, fall, hit: 0, env: 0, avg: 0, top: 0.1, wait: 0 });
+  const part = (from, to, gap, fall) => ({ from, to, gap, fall, hit: 0, env: 0, swell: 0, avg: 0, top: 0.1, wait: 0 });
   const e = { energy: 0, peak: 0.28, before: null, low: part(1, 8, 0.16, 0.2), mid: part(9, 185, 0.14, 0.16), high: part(230, 700, 0.09, 0.09) };
   const parts = [e.low, e.mid, e.high];
   e.reset = () => {
     // start by expecting a full song, so a soft intro looks soft; a recording
     // that stays quiet is given more room within half a minute
     e.energy = 0; e.peak = 0.28; e.before = null;
-    for (const p of parts) { p.hit = p.env = p.avg = p.wait = 0; p.top = 0.1; }
+    for (const p of parts) { p.hit = p.env = p.swell = p.avg = p.wait = 0; p.top = 0.1; }
   };
   e.update = (a) => {
     let sum = 0;
@@ -240,6 +243,7 @@ function makeEar() {
       }
       p.avg = easeTo(p.avg, rise, a.dt, 0.25, 0.25);
       p.env = Math.max(p.hit, p.env * Math.exp(-a.dt / p.fall));
+      p.swell = easeTo(p.swell, p.env, a.dt, 0.06, 0.12);
     }
     e.before.set(a.freq);
   };
@@ -360,24 +364,26 @@ const tunnel = {
 };
 
 // --------------------------------------------------------------- Particles
-// Each hit is its own burst: kicks throw a ring, snares and notes a star, hats
-// a pinch of quick glitter. Everything surges on the hit and glides in between,
-// and quiet parts are only a little drifting dust.
+// The music moves the sparks: the flow surges on kicks and glides in between,
+// snares bend it into turning arms, hats add quick fine sparks, and quiet parts
+// are only a little drifting dust. Hits never change the brightness: sparks are
+// painted over each other rather than added up, and leave the centre a few at a
+// time, so nothing can pile up into a flash.
 const particles = {
   name: 'Starburst',
-  list: [], ear: makeEar(), due: 0, turn: 0,
-  reset() { this.list = []; this.ear.reset(); this.due = 0; },
+  list: [], ear: makeEar(), due: 0, dueFine: 0, turn: 0, hue: 0,
+  reset() { this.list = []; this.ear.reset(); this.due = this.dueFine = 0; this.hue = Math.random() * 360; },
   resize(kx, ky) { for (const p of this.list) { p.x *= kx; p.y *= ky; } }, // speeds already follow the size
   /** speed(ang): how fast a spark thrown in that direction flies. */
-  spawn(W, H, a, count, speed, size = 1, hue = 0) {
-    const scale = Math.min(W, H) / 600, r0 = scale * 5;
+  spawn(W, H, count, speed, size, hue) {
+    const m = Math.min(W, H);
     for (let i = 0; i < count; i++) {
-      const ang = Math.random() * TAU, v = speed(ang), r = r0 + v * scale * Math.random() * 0.07;
+      const ang = Math.random() * TAU, v = speed(ang), r = m * (0.012 + Math.random() * 0.07);
       this.list.push({
-        // born a little apart instead of in one point, so the middle stays calm
+        // born spread around the middle, never in one spot
         x: W / 2 + Math.cos(ang) * r, y: H / 2 + Math.sin(ang) * r,
         vx: Math.cos(ang) * v, vy: Math.sin(ang) * v,
-        life: 1, hue: (a.t * 50 + hue + Math.random() * 60) % 360,
+        life: 1, age: 0, hue: (hue + Math.random() * 60) % 360,
         size: (1 + Math.random() * 2.5) * size,
       });
     }
@@ -386,43 +392,39 @@ const particles = {
     const ear = this.ear, frames = a.dt * 60;
     ear.update(a);
     const { energy: e, low, mid, high } = ear;
-    fade(g, W, H, 1 - 0.82 ** frames);
+    fade(g, W, H, 1 - 0.84 ** frames);
     const scale = Math.min(W, H) / 600;
-    this.due += a.dt * (10 + e * e * 240);
-    this.spawn(W, H, a, Math.floor(this.due), () => (0.4 + Math.random()) * (50 + e * 260));
+    // each snare nudges the colour on and swings the arms round
+    this.hue = (this.hue + a.dt * (30 + mid.swell * 160)) % 360;
+    this.turn += a.dt * (0.1 + mid.swell * 1.6);
+    const turn = this.turn, arms = 0.25 + mid.swell * 0.75;
+    this.due += a.dt * (12 + e * e * 380 + low.swell * 260);
+    this.spawn(W, H, Math.floor(this.due), (ang) => (0.5 + Math.random() * 0.8) * (60 + e * 250) * (1 + arms * Math.cos((ang + turn) * 5)), 1, this.hue);
     this.due %= 1;
-    if (low.hit) {
-      const v = 200 + low.hit * 420;
-      this.spawn(W, H, a, Math.round(20 + low.hit * 190), () => v * (0.82 + Math.random() * 0.3), 0.8 + low.hit * 0.6);
-    }
-    if (mid.hit) {
-      this.turn += 0.7;
-      const v = 160 + mid.hit * 420, turn = this.turn;
-      this.spawn(W, H, a, Math.round(8 + mid.hit * 110), (ang) => v * (0.3 + 0.9 * Math.abs(Math.cos((ang + turn) * 3)) ** 3), 0.9, 80);
-    }
-    if (high.hit) this.spawn(W, H, a, Math.round(3 + high.hit * 30), () => (0.7 + Math.random() * 0.6) * 640, 0.45, 160);
+    this.dueFine += a.dt * high.swell * 110;
+    this.spawn(W, H, Math.floor(this.dueFine), () => (0.7 + Math.random() * 0.6) * 480, 0.5, this.hue + 150);
+    this.dueFine %= 1;
 
-    g.globalCompositeOperation = 'lighter';
-    const flow = (0.35 + e * 0.75 + low.env * 1.7 + mid.env * 0.5) * a.dt * scale, speedUp = 1.01 ** frames;
-    const swell = 0.85 + e * 0.35 + low.env * 0.9, light = 56 + e * 6 + low.env * 14;
-    const cx = W / 2, cy = H / 2, calm = Math.min(W, H) * 0.1;
+    const flow = (0.35 + e * 0.7 + low.swell * 2.6) * a.dt * scale, speedUp = 1.01 ** frames;
+    const swell = 0.9 + e * 0.35 + low.swell * 0.5;
+    const cx = W / 2, cy = H / 2, calm = Math.min(W, H) * 0.24;
     const next = [];
     for (const p of this.list) {
       p.x += p.vx * flow;
       p.y += p.vy * flow;
       p.vx *= speedUp; p.vy *= speedUp;
+      p.age += a.dt;
       p.life -= a.dt * 0.45;
       if (p.life <= 0 || p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20) continue;
-      // fade in as they leave the centre, and grow with distance
+      // fade in gently, and grow with distance
       const d = Math.min(1, Math.hypot(p.x - cx, p.y - cy) / calm);
-      g.fillStyle = `hsla(${p.hue},100%,${light}%,${p.life * (0.12 + 0.88 * d)})`;
+      g.fillStyle = `hsla(${p.hue},95%,62%,${p.life * Math.min(1, p.age / 0.2) * (0.25 + 0.75 * d)})`;
       g.beginPath();
-      g.arc(p.x, p.y, p.size * scale * (0.4 + 0.8 * d) * swell, 0, TAU);
+      g.arc(p.x, p.y, p.size * scale * (0.35 + 0.85 * d) * swell, 0, TAU);
       g.fill();
       next.push(p);
     }
     this.list = next.length > 4000 ? next.slice(-4000) : next;
-    g.globalCompositeOperation = 'source-over';
   },
 };
 
@@ -1230,14 +1232,16 @@ const halo = {
 // music, then mirrored edge to edge. Breathes in and out with the beat.
 const kgrid = {
   name: 'Kaleido Grid',
-  tile: null, size: 0, rot: 0, zoom: 1, rings: [], ear: makeEar(), bands: makeBands(5, 60, 9000, 0.03, 0.2), pal: makePalette(),
-  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.drift = Math.random() * 100; this.pal.reset(); this.rings = []; this.ear.reset(); this.bands.reset(); },
+  tile: null, size: 0, rot: 0, zoom: 1, glow: 0, rings: [], ear: makeEar(), bands: makeBands(5, 60, 9000, 0.09, 0.4), pal: makePalette(),
+  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.glow = 0; this.drift = Math.random() * 100; this.pal.reset(); this.rings = []; this.ear.reset(); this.bands.reset(); },
   draw(g, W, H, a) {
     const pal = this.pal;
     pal.update(a);
     const { ear, bands } = this;
     ear.update(a); bands.update(a, 0.3 + 0.7 * ear.energy);
-    const { energy: e, low, mid, high } = ear;
+    const { low, mid, high } = ear;
+    // brightness only follows the song's loudness, slowly; hits just move things
+    const e = this.glow = easeTo(this.glow, ear.energy, a.dt, 0.5, 0.8);
     const T = Math.round(Math.min(W, H) / 3);
     if (!this.tile || this.size !== T) {
       this.tile = document.createElement('canvas');
@@ -1250,8 +1254,8 @@ const kgrid = {
     c.save();
     c.globalAlpha = 0.9;
     c.translate(T / 2, T / 2);
-    c.rotate(0.003 + e * 0.006 + mid.env * 0.03);
-    const fz = 1.008 + e * 0.01 + low.env * 0.05;
+    c.rotate(0.003 + e * 0.006 + mid.swell * 0.02);
+    const fz = 1.008 + e * 0.01 + low.swell * 0.02;
     c.scale(fz, fz);
     c.drawImage(this.tile, -T / 2, -T / 2);
     c.restore();
@@ -1268,8 +1272,8 @@ const kgrid = {
         const q = ph * (k % 2 ? -1 : 1) + k * 1.9;
         pts.push([T / 2 + Math.cos(q) * T * (0.3 + 0.34 * v), T / 2 + Math.sin(q * 1.3) * T * (0.3 + 0.34 * v)]);
       }
-      c.strokeStyle = pal.css(i / 5, 0.1 + v * 0.55, v * 0.3 - 0.12);
-      c.lineWidth = T * (0.006 + v * 0.036 + low.env * 0.012);
+      c.strokeStyle = pal.css(i / 5, 0.16 + e * 0.2 + v * 0.08, -0.08);
+      c.lineWidth = T * (0.009 + e * 0.01 + v * 0.008);
       c.beginPath();
       c.moveTo(pts[0][0], pts[0][1]);
       c.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
@@ -1280,35 +1284,35 @@ const kgrid = {
     if (low.hit > 0.12) this.rings.push({ age: 0, power: low.hit, f: Math.random() });
     this.rings = this.rings.filter((q) => (q.age += a.dt / 0.5) < 1);
     for (const q of this.rings) {
-      c.strokeStyle = pal.css(q.f, (1 - q.age) ** 1.5 * q.power * 0.8, 0.25);
-      c.lineWidth = T * (0.008 + 0.03 * (1 - q.age) * q.power);
+      c.strokeStyle = pal.css(q.f, Math.sin(Math.PI * Math.sqrt(q.age)) * q.power * 0.22);
+      c.lineWidth = T * 0.012;
       c.beginPath(); c.arc(T / 2, T / 2, T * (0.08 + 0.6 * (1 - (1 - q.age) ** 2)), 0, TAU); c.stroke();
     }
     // snares and notes open petals from the middle; hats scatter glints
-    if (mid.env > 0.05) {
-      c.strokeStyle = pal.css(0.75, mid.env * 0.5, 0.2);
+    if (mid.swell > 0.05) {
+      c.strokeStyle = pal.css(0.75, mid.swell * 0.25);
       c.lineWidth = T * 0.008;
       c.beginPath();
       for (let i = 0; i <= 96; i++) {
-        const th = (i / 96) * TAU, r = T * (0.12 + 0.34 * mid.env * Math.abs(Math.cos(th * 4 + a.t * 0.4)));
+        const th = (i / 96) * TAU, r = T * (0.12 + 0.34 * mid.swell * Math.abs(Math.cos(th * 4 + a.t * 0.4)));
         c.lineTo(T / 2 + Math.cos(th) * r, T / 2 + Math.sin(th) * r);
       }
       c.stroke();
     }
     if (high.hit) {
-      c.fillStyle = pal.css(0.3, 0.35 + high.hit * 0.6, 0.6);
+      c.fillStyle = pal.css(0.3, 0.2 + high.hit * 0.3, 0.3);
       for (let i = 0; i < 5; i++) {
         c.beginPath(); c.arc(Math.random() * T, Math.random() * T, T * (0.004 + 0.008 * high.hit), 0, TAU); c.fill();
       }
     }
     // the waveform as a ring in the middle of the tile
-    c.strokeStyle = pal.css(0.5, 0.15 + e * 0.5, 0.15);
+    c.strokeStyle = pal.css(0.5, 0.15 + e * 0.3, 0.1);
     c.lineWidth = Math.max(1, T * 0.006);
     c.beginPath();
     const n = a.wave.length;
     for (let i = 0; i <= 64; i++) {
       const sV = (a.wave[(i % 64) * (n / 64) | 0] - 128) / 128;
-      const th = (i / 64) * TAU, r = T * (0.08 + e * 0.05 + low.env * 0.07) * (1 + sV * 0.7);
+      const th = (i / 64) * TAU, r = T * (0.08 + e * 0.05 + low.swell * 0.07) * (1 + sV * 0.7);
       const x = T / 2 + Math.cos(th) * r, y = T / 2 + Math.sin(th) * r;
       i ? c.lineTo(x, y) : c.moveTo(x, y);
     }
@@ -1316,11 +1320,11 @@ const kgrid = {
     c.globalCompositeOperation = 'source-over';
     // mirror the tile across the screen
     this.rot += a.dt * (0.015 + e * 0.06);
-    this.zoom = easeTo(this.zoom, 1 + e * 0.05 + low.env * 0.17, a.dt, 0.035, 0.12);
+    this.zoom = easeTo(this.zoom, 1 + e * 0.05 + low.swell * 0.14, a.dt, 0.07, 0.2);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     g.save();
     // wander: drift across the pattern, turn and zoom on slow, uneven waves
-    this.drift = (this.drift || 0) + a.dt * (0.35 + e * 1.3 + low.env * 1.6);
+    this.drift = (this.drift || 0) + a.dt * (0.35 + e * 1.3 + low.swell * 1.2);
     const d = this.drift;
     const ox = (Math.sin(d * 0.31) + Math.sin(d * 0.17 + 1.3) * 0.6) * T * 1.5;
     const oy = (Math.cos(d * 0.23 + 0.7) + Math.sin(d * 0.11) * 0.6) * T * 1.5;
