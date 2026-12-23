@@ -16,17 +16,12 @@ jobs:
       - uses: LABSN/sound-ci-helpers@v1
       - run: npm ci
       - run: Get-CimInstance Win32_SoundDevice | Format-List Name,Status; Get-Service Audiosrv
-      - run: pip install -q soundcard numpy
       - name: Listen to another app
         shell: bash
         run: |
           node ci-listen/wav.js
           npx electron ci-listen/player.js > player.log 2>&1 &
           sleep 6
-          python ci-listen/probe.py || true
-          timeout 60 npx electron ci-listen/variants.js 2>&1 | grep '^T' || true
-          FEAT=no-sandbox timeout 60 npx electron ci-listen/variants.js 2>&1 | grep '^T' || true
-          FEAT=disable-features=AudioServiceSandbox timeout 60 npx electron ci-listen/variants.js 2>&1 | grep '^T' || true
           timeout 100 npx electron -r ./ci-listen/drive.js . 2>&1 | grep -v dbus || true
           echo "--- player"; cat player.log
       - uses: actions/upload-artifact@v4

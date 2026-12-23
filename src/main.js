@@ -121,7 +121,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('snap-mini', (_e, corner) => snapMini(String(corner)));
   ipcMain.handle('listen-available', () => canListen());
   ipcMain.handle('listen-start', (e) => startListening(e.sender));
-  ipcMain.handle('listen-sound', (e) => listenSound(e.sender));
+  ipcMain.handle('listen-sound', (e, plain) => listenSound(e.sender, plain === true));
   ipcMain.on('listen-stop', () => stopListening());
   ipcMain.on('listen-cmd', (_e, cmd, value) => mediaCommand(String(cmd), Number(value)));
   ipcMain.handle('app-load', () => appLoad(getWin()));

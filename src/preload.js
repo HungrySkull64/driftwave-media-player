@@ -77,7 +77,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** "Listen to my PC": the PC's sound for the visuals, what's playing, and play/pause/skip for it. */
   canListen: () => ipcRenderer.invoke('listen-available'),
   listenStart: () => ipcRenderer.invoke('listen-start'),
-  listenSound: () => ipcRenderer.invoke('listen-sound'),
+  listenSound: (plain) => ipcRenderer.invoke('listen-sound', !!plain),
   listenStop: () => ipcRenderer.send('listen-stop'),
   listenCmd: (cmd, value) => ipcRenderer.send('listen-cmd', cmd, value),
   onPcMedia: (cb) => ipcRenderer.on('pc-media', (_e, media, cover) => cb(media, cover)),

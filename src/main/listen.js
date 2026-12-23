@@ -38,13 +38,22 @@ function setupListening(getWin) {
 /** For the window's permission handlers. */
 const captureAllowed = (wc, permission) => armed && !!wc && (permission === 'display-capture' || permission === 'media');
 
-/** Start (or restart, after the speakers change) the sound capture in the page. */
-async function listenSound(wc) {
-  armed = true;
-  // Run as if clicked: the engine only allows a capture right after a click.
-  try { return await wc.executeJavaScript('pcCapture()', true); }
-  catch (err) { log(`Listen to my PC: ${err.message}`); return { ok: false, error: 'capture failed' }; }
-  finally { armed = false; }
+/**
+ * Start (or restart) the sound capture in the page. Normally it hears every app but
+ * Driftwave, on any speakers. Older versions of Windows 10 can't do that: there, or
+ * with `plain`, it hears the main speakers as a whole.
+ */
+async function listenSound(wc, plain = false) {
+  let r = { ok: false, error: 'capture failed' };
+  for (const others of plain ? [false] : [true, false]) {
+    armed = true;
+    // Run as if clicked: the engine only allows a capture right after a click.
+    try { r = await wc.executeJavaScript(`pcCapture(${others})`, true); } catch (err) { r = { ok: false, error: err.message }; }
+    armed = false;
+    if (r.ok) return r;
+    log(`Listen to my PC: no sound (${others ? 'other apps' : 'speakers'}): ${r.error}`);
+  }
+  return r;
 }
 
 function startHelper(wc) {

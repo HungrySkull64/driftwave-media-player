@@ -11,6 +11,7 @@ let pcStream = null, pcGain = null, pcMeter = null;
 let pcAt = 0, pcAtTime = 0;             // where the song was, and when we heard that
 let pcTicker = null, pcLevelDb = null;
 let pcQuiet = 0, pcRetries = 0;         // silence although something plays
+let pcPlain = false;                    // hear the main speakers instead of each app
 
 async function toggleListening() {
   if (pcOn) return stopListening();
@@ -20,6 +21,9 @@ async function toggleListening() {
     const r = await window.driftwave.listenStart();
     if (!r?.ok) { showToast(`Couldn't listen to your PC's sound${r?.error ? ` (${r.error})` : ''}`, 3500); dropPcSound(); return; }
     pause();
+    pcPlain = false;
+    pcQuiet = pcRetries = 0;
+    pcLevelDb = null;
     pcTrack = PC_IDLE;
     pcAt = 0; pcAtTime = performance.now();
     pcOn = true;
@@ -64,12 +68,12 @@ function stopListening() {
 }
 
 // ---------- The sound ----------
-/** Called by the app process (as if clicked), which only then allows it. */
-async function pcCapture() {
+/** Called by the app process (as if clicked), which only then allows it. `others`: every app but Driftwave. */
+async function pcCapture(others) {
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: true, // required, but it's only this page, and it's dropped right here
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: others },
     });
     for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); }
     const [sound] = stream.getAudioTracks();
@@ -105,7 +109,7 @@ function dropPcSound() {
 async function pcRecapture() {
   if (!pcOn || pcBusy) return;
   pcBusy = true;
-  try { await window.driftwave.listenSound(); } finally { pcBusy = false; }
+  try { await window.driftwave.listenSound(pcPlain); } finally { pcBusy = false; }
   if (!pcOn) dropPcSound();
 }
 let pcDeviceTimer = null;
@@ -126,9 +130,10 @@ function pcTick() {
     const want = Math.max(-10, Math.min(36, LEVEL_TARGET - pcLevelDb));
     pcGain.gain.setTargetAtTime(Math.pow(10, want / 20), ctx.currentTime, 0.2);
   } else if (pcTrack !== PC_IDLE && pcTrack.playing && ++pcQuiet > 50 && pcRetries < 3) {
-    // Something plays but nothing is heard: the sound may have moved to other speakers.
+    // Something plays but nothing is heard: start over, the other way of listening.
     pcQuiet = 0;
     pcRetries++;
+    pcPlain = !pcPlain;
     pcRecapture();
   }
   if (!seeking) showPcTime(pcTime());
