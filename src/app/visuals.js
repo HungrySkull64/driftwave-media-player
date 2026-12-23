@@ -231,7 +231,6 @@ function toggleFullscreen(on) {
     const done = new Promise((ok) => { fullscreenDone = ok; });
     window.driftwave.setFullscreen(want);
     await Promise.race([done, wait(1000)]);
-    await wait(60); // Windows can settle the size a moment later
   });
 }
 els.fsBtn.addEventListener('click', () => toggleFullscreen());

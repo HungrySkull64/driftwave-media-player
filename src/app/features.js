@@ -281,7 +281,16 @@ async function toggleMini() {
   if (!window.driftwave?.setMini || windowBusy) return;
   await switchWindow(() => changeMini(!miniOn));
 }
-/** Between mini, regular and fullscreen: fade out, change the window while it's dark, fade back in. */
+/** The page has its new size (the window's own report can come a moment earlier), or 60 ms went by. */
+async function sizeLanded(w, h) {
+  const until = performance.now() + 60;
+  while (innerWidth === w && innerHeight === h && performance.now() < until) await wait(4);
+}
+/**
+ * Between mini, regular and fullscreen: a blink of a fade, just enough to hide
+ * the window changing size. It has to feel instant, so nothing here waits
+ * longer than it must. The 45 ms covers the .04s fade out in styles.css.
+ */
 async function switchWindow(change) {
   if (windowBusy) return;
   windowBusy = true;
@@ -289,11 +298,13 @@ async function switchWindow(change) {
     closeSettings();
     closeMenu();
     document.body.classList.add('morph');
-    await wait(130);
+    await wait(45);
+    const w = innerWidth, h = innerHeight;
     await change();
+    await sizeLanded(w, h);
     // Lay out and draw once at the new size before anything shows again.
-    await nextFrame();
     resizeCanvas(true);
+    fitFsBar();
     await nextFrame();
     await nextFrame();
     wake();
