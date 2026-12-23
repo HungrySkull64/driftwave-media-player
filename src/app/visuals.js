@@ -279,9 +279,12 @@ function wake() {
 document.addEventListener('mousemove', wake);
 document.addEventListener('pointerdown', wake);
 // The app also reports cursor moves itself, in case the page stops getting
-// mouse events (seen in fullscreen on Windows), and any key shows the bar too.
+// mouse events (seen in fullscreen on Windows), and keys show the bar too.
+// Except V / Shift+V: switching visuals keeps the picture clear. (Shift on its
+// own counts as a key press, so it has to stay quiet for Shift+V to work.)
+const isVisKey = (e) => e.key === 'Shift' || (e.key.toLowerCase() === 'v' && !e.ctrlKey);
 window.driftwave?.onCursorMoved?.(() => { if (isFullscreen) wake(); });
-document.addEventListener('keydown', () => { if (isFullscreen) wake(); });
+document.addEventListener('keydown', (e) => { if (isFullscreen && !isVisKey(e)) wake(); });
 
 // ---------- Milkdrop ----------
 // Milkdrop presets need eval, which the player's own page never allows, so they
