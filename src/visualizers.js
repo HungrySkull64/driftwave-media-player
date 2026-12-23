@@ -171,6 +171,81 @@ function makePalette(opts = {}) {
   return pal;
 }
 
+// ------------------------------------------------------------------- Ears
+// Closer listening, for visuals that should follow the music hit by hit.
+
+/** Ease toward a value over a time in seconds, the same at any frame rate. */
+const easeTo = (from, to, dt, up, down) => lerp(from, to, 1 - Math.exp(-dt / (to > from ? up : down)));
+
+/**
+ * The spectrum as n levels (0-1) from lowHz to highHz. Each is measured against
+ * its own recent range, so every part of the sound moves as much as the bass.
+ */
+function makeBands(n, lowHz, highHz, up, down) {
+  const lv = new Float32Array(n), hi = new Float32Array(n), lo = new Float32Array(n).fill(1);
+  const edge = (i) => lowHz * (highHz / lowHz) ** (i / n) / 21.5;
+  return {
+    lv,
+    reset() { lv.fill(0); hi.fill(0); lo.fill(1); },
+    update(a, gate) {
+      for (let i = 0; i < n; i++) {
+        const from = edge(i), to = Math.max(from + 1, edge(i + 1));
+        let sum = 0, c = 0;
+        for (let k = Math.floor(from); k < to; k++) { sum += a.freq[k]; c++; }
+        const x = sum / c / 255;
+        hi[i] = Math.max(x, hi[i] - a.dt * 0.04);
+        lo[i] = Math.min(x, lo[i] + a.dt * 0.04);
+        const v = Math.max(0, x - lo[i]) / Math.max(0.25, hi[i] - lo[i]);
+        lv[i] = easeTo(lv[i], v ** 1.5 * gate, a.dt, up, down);
+      }
+    },
+  };
+}
+
+/**
+ * Hears each hit on its own, and how loud the song is right now.
+ *   energy: 0-1, against the loudest this song has been lately; 0 is silence
+ *   low / mid / high: { hit, env }, for drums and bass / snares, notes and
+ *       voices / hats and sparkle. hit is how hard it struck (0-1) on the frame
+ *       it struck and 0 otherwise; env jumps to that and then dies away.
+ */
+function makeEar() {
+  const part = (from, to, gap, fall) => ({ from, to, gap, fall, hit: 0, env: 0, avg: 0, top: 0.1, wait: 0 });
+  const e = { energy: 0, peak: 0.28, before: null, low: part(1, 8, 0.16, 0.2), mid: part(9, 185, 0.14, 0.16), high: part(230, 700, 0.09, 0.09) };
+  const parts = [e.low, e.mid, e.high];
+  e.reset = () => {
+    // start by expecting a full song, so a soft intro looks soft; a recording
+    // that stays quiet is given more room within half a minute
+    e.energy = 0; e.peak = 0.28; e.before = null;
+    for (const p of parts) { p.hit = p.env = p.avg = p.wait = 0; p.top = 0.1; }
+  };
+  e.update = (a) => {
+    let sum = 0;
+    for (let i = 0; i < a.wave.length; i += 2) sum += (a.wave[i] - 128) ** 2;
+    const rms = Math.sqrt(sum / (a.wave.length / 2)) / 128;
+    e.peak = Math.max(rms, 0.1, e.peak * Math.exp(-a.dt * 0.03));
+    e.energy = easeTo(e.energy, rms < 0.006 ? 0 : Math.min(1, rms / e.peak * 1.35), a.dt, 0.08, 0.4);
+    const first = !e.before;
+    if (first) e.before = new Uint8Array(a.freq.length);
+    for (const p of parts) {
+      // a hit is a sudden rise across its part of the spectrum
+      let rise = 0;
+      for (let i = p.from; i < p.to; i++) rise += Math.max(0, a.freq[i] - e.before[i]);
+      rise = first ? 0 : rise / (p.to - p.from) / 255;
+      p.wait -= a.dt; p.hit = 0;
+      p.top = Math.max(rise, p.top * Math.exp(-a.dt * 0.25), 0.02);
+      if (rise > p.avg * 1.5 + 0.005 && rise > p.top * 0.2 && p.wait <= 0) {
+        p.hit = Math.min(1, rise / p.top * 1.1) * (0.15 + 0.85 * e.energy);
+        p.wait = p.gap;
+      }
+      p.avg = easeTo(p.avg, rise, a.dt, 0.25, 0.25);
+      p.env = Math.max(p.hit, p.env * Math.exp(-a.dt / p.fall));
+    }
+    e.before.set(a.freq);
+  };
+  return e;
+}
+
 // ---------------------------------------------------------------- Spectrum
 const spectrum = {
   name: 'Spectrum',
@@ -285,44 +360,64 @@ const tunnel = {
 };
 
 // --------------------------------------------------------------- Particles
+// Each hit is its own burst: kicks throw a ring, snares and notes a star, hats
+// a pinch of quick glitter. Everything surges on the hit and glides in between,
+// and quiet parts are only a little drifting dust.
 const particles = {
   name: 'Starburst',
-  list: [],
-  reset() { this.list = []; },
+  list: [], ear: makeEar(), due: 0, turn: 0,
+  reset() { this.list = []; this.ear.reset(); this.due = 0; },
   resize(kx, ky) { for (const p of this.list) { p.x *= kx; p.y *= ky; } }, // speeds already follow the size
-  spawn(W, H, a, count) {
-    const r0 = Math.min(W, H) * 0.008;
+  /** speed(ang): how fast a spark thrown in that direction flies. */
+  spawn(W, H, a, count, speed, size = 1, hue = 0) {
+    const scale = Math.min(W, H) / 600, r0 = scale * 5;
     for (let i = 0; i < count; i++) {
-      const ang = Math.random() * TAU;
-      const speed = (0.5 + Math.random()) * (60 + a.level * 420 + a.pulse * 380);
+      const ang = Math.random() * TAU, v = speed(ang), r = r0 + v * scale * Math.random() * 0.07;
       this.list.push({
-        // born on a small ring instead of one point, so the middle stays calm
-        x: W / 2 + Math.cos(ang) * r0, y: H / 2 + Math.sin(ang) * r0,
-        vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
-        life: 1, hue: (a.t * 50 + Math.random() * 60) % 360,
-        size: 1 + Math.random() * 2.5,
+        // born a little apart instead of in one point, so the middle stays calm
+        x: W / 2 + Math.cos(ang) * r, y: H / 2 + Math.sin(ang) * r,
+        vx: Math.cos(ang) * v, vy: Math.sin(ang) * v,
+        life: 1, hue: (a.t * 50 + hue + Math.random() * 60) % 360,
+        size: (1 + Math.random() * 2.5) * size,
       });
     }
   },
   draw(g, W, H, a) {
-    fade(g, W, H, 0.18);
+    const ear = this.ear, frames = a.dt * 60;
+    ear.update(a);
+    const { energy: e, low, mid, high } = ear;
+    fade(g, W, H, 1 - 0.82 ** frames);
     const scale = Math.min(W, H) / 600;
-    this.spawn(W, H, a, Math.floor(1 + a.nm * 6 + a.level * 4 + (a.kick ? 110 : 0) + (a.beat && !a.kick ? 40 : 0)));
+    this.due += a.dt * (10 + e * e * 240);
+    this.spawn(W, H, a, Math.floor(this.due), () => (0.4 + Math.random()) * (50 + e * 260));
+    this.due %= 1;
+    if (low.hit) {
+      const v = 200 + low.hit * 420;
+      this.spawn(W, H, a, Math.round(20 + low.hit * 190), () => v * (0.82 + Math.random() * 0.3), 0.8 + low.hit * 0.6);
+    }
+    if (mid.hit) {
+      this.turn += 0.7;
+      const v = 160 + mid.hit * 420, turn = this.turn;
+      this.spawn(W, H, a, Math.round(8 + mid.hit * 110), (ang) => v * (0.3 + 0.9 * Math.abs(Math.cos((ang + turn) * 3)) ** 3), 0.9, 80);
+    }
+    if (high.hit) this.spawn(W, H, a, Math.round(3 + high.hit * 30), () => (0.7 + Math.random() * 0.6) * 640, 0.45, 160);
+
     g.globalCompositeOperation = 'lighter';
-    const boost = 1 + a.treble * 1.5 + a.pulse * 1.5;
-    const cx = W / 2, cy = H / 2, calm = Math.min(W, H) * 0.05;
+    const flow = (0.35 + e * 0.75 + low.env * 1.7 + mid.env * 0.5) * a.dt * scale, speedUp = 1.01 ** frames;
+    const swell = 0.85 + e * 0.35 + low.env * 0.9, light = 56 + e * 6 + low.env * 14;
+    const cx = W / 2, cy = H / 2, calm = Math.min(W, H) * 0.1;
     const next = [];
     for (const p of this.list) {
-      p.x += p.vx * a.dt * scale * boost;
-      p.y += p.vy * a.dt * scale * boost;
-      p.vx *= 1.01; p.vy *= 1.01;
+      p.x += p.vx * flow;
+      p.y += p.vy * flow;
+      p.vx *= speedUp; p.vy *= speedUp;
       p.life -= a.dt * 0.45;
       if (p.life <= 0 || p.x < -20 || p.x > W + 20 || p.y < -20 || p.y > H + 20) continue;
       // fade in as they leave the centre, and grow with distance
       const d = Math.min(1, Math.hypot(p.x - cx, p.y - cy) / calm);
-      g.fillStyle = `hsla(${p.hue},100%,${60 + a.pulse * 12}%,${p.life * (0.3 + 0.7 * d)})`;
+      g.fillStyle = `hsla(${p.hue},100%,${light}%,${p.life * (0.12 + 0.88 * d)})`;
       g.beginPath();
-      g.arc(p.x, p.y, p.size * scale * (0.6 + 0.6 * d) * (1 + a.nb * 0.8 + a.pulse * 0.6), 0, TAU);
+      g.arc(p.x, p.y, p.size * scale * (0.4 + 0.8 * d) * swell, 0, TAU);
       g.fill();
       next.push(p);
     }
@@ -848,27 +943,41 @@ const fireworks = {
 };
 
 // --------------------------------------------------------------------- Warp
+// Speed is the song: quiet parts coast, loud ones fly, and each kick is a jump
+// that stretches the stars. Around the circle they light up with their own part
+// of the spectrum, bass at the bottom and highs at the top.
 const warp = {
   name: 'Warp',
-  stars: [],
-  reset() { this.stars = []; },
+  stars: [], ear: makeEar(), bands: makeBands(16, 50, 11000, 0.03, 0.16), roll: 0, spin: 0, way: 1,
+  reset() { this.stars = []; this.ear.reset(); this.bands.reset(); this.roll = this.spin = 0; },
   draw(g, W, H, a) {
-    fade(g, W, H, 0.35);
+    const { ear, bands } = this;
+    ear.update(a); bands.update(a, 0.3 + 0.7 * ear.energy);
+    const { energy: e, low, mid } = ear, lv = bands.lv;
+    fade(g, W, H, 1 - 0.65 ** (a.dt * 60));
     if (!this.stars.length) {
       for (let i = 0; i < 700; i++) this.stars.push({ x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: Math.random() });
     }
-    const speed = (0.15 + a.bass * 1.6 + (a.beat ? 0.8 : 0)) * a.dt;
-    const cx = W / 2, cy = H / 2, F = Math.min(W, H) * 0.5;
+    const speed = (0.09 + e * e * 1.4 + low.env * 2.1) * a.dt;
+    const tail = speed * (1 + low.env * 2.5); // longer streaks on the jump
+    // snares and big notes nudge the whole field round, left then right
+    if (mid.hit > 0.35) { this.way = -this.way; this.spin += this.way * mid.hit * 0.5; }
+    this.spin *= Math.exp(-a.dt * 5);
+    this.roll += this.spin * a.dt;
+    const co = Math.cos(this.roll), si = Math.sin(this.roll);
+    const cx = W / 2, cy = H / 2, F = Math.min(W, H) * 0.5, px = Math.min(W, H) / 600;
     g.lineCap = 'round';
     for (const s of this.stars) {
-      const pz = s.z;
       s.z -= speed;
       if (s.z <= 0.01) { s.x = (Math.random() - 0.5) * 2; s.y = (Math.random() - 0.5) * 2; s.z = 1; continue; }
-      const x1 = cx + (s.x / pz) * F, y1 = cy + (s.y / pz) * F;
-      const x2 = cx + (s.x / s.z) * F, y2 = cy + (s.y / s.z) * F;
-      const hue = (a.t * 30 + (Math.atan2(s.y, s.x) / TAU) * 360) % 360;
-      g.strokeStyle = `hsla(${hue},90%,${60 + a.treble * 30}%,${1 - s.z})`;
-      g.lineWidth = Math.max(1, (1 - s.z) * 3 * (Math.min(W, H) / 600));
+      const pz = Math.min(1, s.z + tail);
+      const x = s.x * co - s.y * si, y = s.x * si + s.y * co;
+      const x1 = cx + (x / pz) * F, y1 = cy + (y / pz) * F;
+      const x2 = cx + (x / s.z) * F, y2 = cy + (y / s.z) * F;
+      const v = lv[Math.min(15, Math.floor(Math.acos(Math.max(-1, Math.min(1, y / (Math.hypot(x, y) || 1)))) / Math.PI * 16))];
+      const hue = (a.t * 30 + (Math.atan2(y, x) / TAU) * 360) % 360;
+      g.strokeStyle = `hsla(${hue},90%,${58 + v * 32}%,${(1 - s.z) * (0.7 + 0.3 * Math.min(1, v + low.env))})`;
+      g.lineWidth = Math.max(1, (1 - s.z) * 3 * px * (0.9 + v * 1.3 + low.env * 0.5));
       g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
     }
   },
@@ -1121,11 +1230,14 @@ const halo = {
 // music, then mirrored edge to edge. Breathes in and out with the beat.
 const kgrid = {
   name: 'Kaleido Grid',
-  tile: null, size: 0, rot: 0, zoom: 1, pal: makePalette(),
-  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.drift = Math.random() * 100; this.pal.reset(); },
+  tile: null, size: 0, rot: 0, zoom: 1, rings: [], ear: makeEar(), bands: makeBands(5, 60, 9000, 0.03, 0.2), pal: makePalette(),
+  reset() { this.tile = null; this.rot = 0; this.zoom = 1; this.drift = Math.random() * 100; this.pal.reset(); this.rings = []; this.ear.reset(); this.bands.reset(); },
   draw(g, W, H, a) {
     const pal = this.pal;
     pal.update(a);
+    const { ear, bands } = this;
+    ear.update(a); bands.update(a, 0.3 + 0.7 * ear.energy);
+    const { energy: e, low, mid, high } = ear;
     const T = Math.round(Math.min(W, H) / 3);
     if (!this.tile || this.size !== T) {
       this.tile = document.createElement('canvas');
@@ -1138,8 +1250,8 @@ const kgrid = {
     c.save();
     c.globalAlpha = 0.9;
     c.translate(T / 2, T / 2);
-    c.rotate(0.006 + a.nm * 0.01);
-    const fz = 1.015 + a.pulse * 0.03;
+    c.rotate(0.003 + e * 0.006 + mid.env * 0.03);
+    const fz = 1.008 + e * 0.01 + low.env * 0.05;
     c.scale(fz, fz);
     c.drawImage(this.tile, -T / 2, -T / 2);
     c.restore();
@@ -1149,40 +1261,66 @@ const kgrid = {
     c.lineCap = 'round';
     // silky curves through the tile, one per part of the spectrum
     for (let i = 0; i < 5; i++) {
-      const v = band(a.freq, i * 3 + 1, 15, 0.6);
+      const v = bands.lv[i];
       const ph = a.t * (0.3 + i * 0.07) + i * 1.7;
       const pts = [];
       for (let k = 0; k < 4; k++) {
         const q = ph * (k % 2 ? -1 : 1) + k * 1.9;
-        pts.push([T / 2 + Math.cos(q) * T * (0.38 + 0.2 * v), T / 2 + Math.sin(q * 1.3) * T * (0.38 + 0.2 * v)]);
+        pts.push([T / 2 + Math.cos(q) * T * (0.3 + 0.34 * v), T / 2 + Math.sin(q * 1.3) * T * (0.3 + 0.34 * v)]);
       }
-      c.strokeStyle = pal.css(i / 5, 0.18 + v * 0.45, v * 0.2 - 0.1);
-      c.lineWidth = T * (0.008 + v * 0.03 + a.pulse * 0.01);
+      c.strokeStyle = pal.css(i / 5, 0.1 + v * 0.55, v * 0.3 - 0.12);
+      c.lineWidth = T * (0.006 + v * 0.036 + low.env * 0.012);
       c.beginPath();
       c.moveTo(pts[0][0], pts[0][1]);
       c.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
       c.stroke();
     }
+    // each kick opens a ring that travels out across the tile, so the whole
+    // pattern blooms at once
+    if (low.hit > 0.12) this.rings.push({ age: 0, power: low.hit, f: Math.random() });
+    this.rings = this.rings.filter((q) => (q.age += a.dt / 0.5) < 1);
+    for (const q of this.rings) {
+      c.strokeStyle = pal.css(q.f, (1 - q.age) ** 1.5 * q.power * 0.8, 0.25);
+      c.lineWidth = T * (0.008 + 0.03 * (1 - q.age) * q.power);
+      c.beginPath(); c.arc(T / 2, T / 2, T * (0.08 + 0.6 * (1 - (1 - q.age) ** 2)), 0, TAU); c.stroke();
+    }
+    // snares and notes open petals from the middle; hats scatter glints
+    if (mid.env > 0.05) {
+      c.strokeStyle = pal.css(0.75, mid.env * 0.5, 0.2);
+      c.lineWidth = T * 0.008;
+      c.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const th = (i / 96) * TAU, r = T * (0.12 + 0.34 * mid.env * Math.abs(Math.cos(th * 4 + a.t * 0.4)));
+        c.lineTo(T / 2 + Math.cos(th) * r, T / 2 + Math.sin(th) * r);
+      }
+      c.stroke();
+    }
+    if (high.hit) {
+      c.fillStyle = pal.css(0.3, 0.35 + high.hit * 0.6, 0.6);
+      for (let i = 0; i < 5; i++) {
+        c.beginPath(); c.arc(Math.random() * T, Math.random() * T, T * (0.004 + 0.008 * high.hit), 0, TAU); c.fill();
+      }
+    }
     // the waveform as a ring in the middle of the tile
-    c.strokeStyle = pal.css(0.5, 0.25 + a.level * 0.4, 0.15);
+    c.strokeStyle = pal.css(0.5, 0.15 + e * 0.5, 0.15);
     c.lineWidth = Math.max(1, T * 0.006);
     c.beginPath();
     const n = a.wave.length;
     for (let i = 0; i <= 64; i++) {
       const sV = (a.wave[(i % 64) * (n / 64) | 0] - 128) / 128;
-      const th = (i / 64) * TAU, r = T * (0.1 + a.nb * 0.06) * (1 + sV * 0.5);
+      const th = (i / 64) * TAU, r = T * (0.08 + e * 0.05 + low.env * 0.07) * (1 + sV * 0.7);
       const x = T / 2 + Math.cos(th) * r, y = T / 2 + Math.sin(th) * r;
       i ? c.lineTo(x, y) : c.moveTo(x, y);
     }
     c.stroke();
     c.globalCompositeOperation = 'source-over';
     // mirror the tile across the screen
-    this.rot += a.dt * (0.02 + a.nm * 0.05);
-    this.zoom = lerp(this.zoom, 1 + a.pulse * 0.08 + a.nb * 0.05, 0.15);
+    this.rot += a.dt * (0.015 + e * 0.06);
+    this.zoom = easeTo(this.zoom, 1 + e * 0.05 + low.env * 0.17, a.dt, 0.035, 0.12);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     g.save();
     // wander: drift across the pattern, turn and zoom on slow, uneven waves
-    this.drift = (this.drift || 0) + a.dt * (0.6 + a.nm * 1.2 + a.pulse * 1.5);
+    this.drift = (this.drift || 0) + a.dt * (0.35 + e * 1.3 + low.env * 1.6);
     const d = this.drift;
     const ox = (Math.sin(d * 0.31) + Math.sin(d * 0.17 + 1.3) * 0.6) * T * 1.5;
     const oy = (Math.cos(d * 0.23 + 0.7) + Math.sin(d * 0.11) * 0.6) * T * 1.5;
@@ -1850,34 +1988,6 @@ const CALM_PALETTES = [
   ['#6a5ad0', '#46b8aa', '#6f86dc'],   // Driftwave, softly
 ].map((p) => p.map(hexRgb));
 
-/**
- * A slow follower of the voice. now: how much is being said (0-1), swelling
- * over about a third of a second and settling over about one. ago(s): the
- * same, s seconds back, so a phrase can travel through the picture.
- */
-function makeVoice() {
-  const STEP = 0.05, KEEP = 260; // 13 seconds
-  const v = { now: 0, near: 0, past: new Float32Array(KEEP), head: 0, acc: 0 };
-  v.reset = () => { v.now = v.near = v.acc = 0; v.past.fill(0); };
-  v.update = (a) => {
-    // relative loudness, but only as far as there's really something to hear
-    const said = a.nm * Math.min(1, a.mid * 5);
-    const ease = (from, to, up, down) => lerp(from, to, 1 - Math.exp(-a.dt / (to > from ? up : down)));
-    v.near = ease(v.near, said ** 1.5, 0.15, 0.3);
-    v.now = ease(v.now, v.near, 0.25, 0.7);
-    for (v.acc += a.dt; v.acc >= STEP; v.acc -= STEP) {
-      v.head = (v.head + 1) % KEEP;
-      v.past[v.head] = v.now;
-    }
-  };
-  v.ago = (s) => {
-    const x = Math.min(KEEP - 2, Math.max(0, (s + v.acc) / STEP)), i = Math.floor(x);
-    const at = (k) => v.past[(v.head - k + KEEP) % KEEP];
-    return lerp(at(i), at(i + 1), x - i);
-  };
-  return v;
-}
-
 // Fine still grain over the dark gradients: without it they show as bands.
 let calmGrain = null, grainFill = null;
 function drawGrain(g, W, H) {
@@ -1897,9 +2007,8 @@ function drawGrain(g, W, H) {
 }
 
 /**
- * What the lake hears: quicker than makeVoice, so the water moves with each
- * phrase and note, but eased both ways so it only ever swells. The sound of the
- * last few seconds is kept, because a ripple further out is an older sound.
+ * What the lake hears: the water moves with each phrase and note, but eased
+ * both ways so it only ever swells. The sound of the last few seconds is kept, because a ripple further out is an older sound.
  *   loud: everything together, 0-1; voice: ~250 Hz-4 kHz; low: the bass
  *   high: the bright, airy top
  *   lift: how far the sound has just opened up above the last few seconds
@@ -2136,64 +2245,115 @@ const moonlight = {
   },
 };
 
-// Hush: a soft light that breathes on its own and leans into the voice, with
-// each phrase rolling outward through thin rings.
+// Hush: a soft light wrapped in silk threads, and the sound is what shapes them.
+// Each part of the spectrum bends the threads into its own number of petals, wide
+// ones for bass and fine ones for highs, so a voice, a chord or a bass line each
+// draw a different flower. New sound starts at the light and rolls outward;
+// silence lets it all settle into still circles.
 const hush = {
   name: 'Hush',
-  voice: makeVoice(), ph: 0,
+  N: 6, PETALS: [3, 6, 9, 12, 15, 18], PTS: 240, STEP: 1 / 30, KEEP: 150, // five seconds of shapes
+  bands: makeBands(6, 90, 6000, 0.08, 0.38), loud: 0, warm: 0, ph: 0, head: 0, acc: 0,
+  past: null, louds: null, now: null,
   pal: makePalette({ flow: 0.004, hold: [40, 70], only: CALM_PALETTES }),
-  reset() { this.voice.reset(); this.pal.reset(); this.ph = Math.random() * 100; },
-  /** A closed, slightly uneven circle. bend: how far from round (0-1). */
-  ring(g, cx, cy, r, bend, seed) {
-    const t = this.ph, n = 90;
+  reset() {
+    this.past = new Float32Array(this.KEEP * this.N); this.louds = new Float32Array(this.KEEP); this.now = new Float32Array(this.N);
+    this.bands.reset(); this.pal.reset();
+    this.loud = this.warm = this.head = this.acc = 0;
+    this.ph = Math.random() * 100;
+  },
+  listen(a) {
+    const { N, KEEP, STEP, bands, now } = this;
+    let sum = 0;
+    for (let i = 0; i < a.wave.length; i += 2) sum += (a.wave[i] - 128) ** 2;
+    const rms = Math.sqrt(sum / (a.wave.length / 2)) / 128;
+    this.loud = easeTo(this.loud, Math.min(1, (rms * 4.5) ** 0.7), a.dt, 0.1, 0.5);
+    this.warm = easeTo(this.warm, this.loud, a.dt, 0.6, 1.5);
+    bands.update(a, Math.min(1, this.loud * 1.6));
+    now.set(bands.lv);
+    for (this.acc += a.dt; this.acc >= STEP; this.acc -= STEP) {
+      this.head = (this.head + 1) % KEEP;
+      this.past.set(now, this.head * N);
+      this.louds[this.head] = this.loud;
+    }
+  },
+  /** The outline s seconds ago, as N pushes (0-1); returns how loud it was. */
+  shape(s, out) {
+    const { N, KEEP, STEP, past, louds, head } = this;
+    const x = Math.min(KEEP - 2, (s + this.acc) / STEP), i = Math.floor(x), k = x - i;
+    const p = (head - i + KEEP) % KEEP, q = (p - 1 + KEEP) % KEEP;
+    for (let b = 0; b < N; b++) out[b] = lerp(past[p * N + b], past[q * N + b], k);
+    return lerp(louds[p], louds[q], k);
+  },
+  /**
+   * A closed thread around (cx, cy). push: how far a full level moves it, in
+   * pixels. age: seconds old, which turns the petals so they trail like silk.
+   */
+  thread(g, cx, cy, r, shape, push, age) {
+    const { N, PETALS, PTS, ph } = this;
+    this.sin ??= Float32Array.from({ length: PTS }, (_, i) => Math.sin(i / PTS * TAU));
+    const { sin } = this, quarter = PTS / 4;
+    const co = [], si = [];
+    for (let b = 0; b < N; b++) {
+      // the whole flower turns slowly, while the finer petals slide along it
+      const turn = PETALS[b] * (ph * 0.05 - age * 0.09) + (b % 2 ? -1 : 1) * ph * 0.11 * b;
+      const push1 = push * (shape[b] * 0.75 + 0.03) / (1 + b);
+      co.push(Math.cos(turn) * push1); si.push(Math.sin(turn) * push1);
+    }
     g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const th = i / n * TAU;
-      const k = 1 + bend * (0.5 * Math.sin(th * 2 + t * 0.21 + seed) + 0.32 * Math.sin(th * 3 - t * 0.17 + seed * 1.7) + 0.18 * Math.sin(th * 5 + t * 0.13 + seed * 2.3));
-      g.lineTo(cx + Math.cos(th) * r * k, cy + Math.sin(th) * r * k);
+    for (let i = 0; i < PTS; i++) {
+      let d = r;
+      for (let b = 0; b < N; b++) {
+        const k = i * PETALS[b];
+        d += sin[(k + quarter) % PTS] * co[b] + sin[k % PTS] * si[b];
+      }
+      g.lineTo(cx + sin[(i + quarter) % PTS] * d, cy + sin[i] * d);
     }
     g.closePath();
   },
   draw(g, W, H, a) {
-    const { voice, pal } = this;
-    voice.update(a); pal.update(a);
+    if (!this.past) this.reset();
+    const { pal, loud, warm } = this;
+    this.listen(a); pal.update(a);
     this.ph += a.dt;
     const t = this.ph, S = Math.min(W, H), cx = W / 2, cy = H / 2, far = Math.hypot(W, H) / 2;
     const breath = 0.5 + 0.5 * Math.sin(t * TAU / 9); // one breath every nine seconds
 
     const bg = g.createRadialGradient(cx, cy, 0, cx, cy, far);
-    bg.addColorStop(0, pal.css(0.1, 1, -0.72));
-    bg.addColorStop(0.5, pal.css(0.25, 1, -0.86));
-    bg.addColorStop(1, pal.css(0.4, 1, -0.95));
+    bg.addColorStop(0, pal.css(0.1, 1, -0.76 + 0.08 * warm));
+    bg.addColorStop(0.5, pal.css(0.25, 1, -0.89 + 0.05 * warm));
+    bg.addColorStop(1, pal.css(0.4, 1, -0.96));
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
 
-    // rings: the voice leaves the middle and rolls out to the edges
-    const R = S * (0.17 + 0.012 * breath + 0.045 * voice.now);
-    const rings = 22;
-    g.lineWidth = Math.max(1, S * 0.0016);
-    for (let i = rings; i >= 1; i--) {
-      const d = i / rings, said = voice.ago(d * 5.5);
-      const r = R + (far - R) * d ** 1.25 + S * 0.03 * said;
-      g.strokeStyle = pal.css(0.1 + d * 0.5, (0.1 + 0.42 * said) * (1 - d) ** 0.8, 0.15);
-      this.ring(g, cx, cy, r, 0.05 + 0.05 * said, i * 0.16);
+    // the threads, oldest sound furthest out
+    const R = S * (0.13 + 0.01 * breath + 0.05 * loud);
+    const shape = this.out ??= new Float32Array(this.N), threads = 34;
+    for (let i = threads; i >= 1; i--) {
+      const d = i / threads, was = this.shape(d * 3.4, shape);
+      const r = R * 1.12 + S * 0.035 * was + (S * 0.62 - R) * d ** 1.15;
+      g.lineWidth = Math.max(1, S * (0.0014 + 0.0016 * was * (1 - d)));
+      g.strokeStyle = pal.css(0.1 + d * 0.6, (0.09 + 0.7 * was) * (1 - d) ** 0.8, 0.12 + 0.2 * was);
+      this.thread(g, cx, cy, r, shape, S * (0.1 + 0.07 * d), d * 3.4);
       g.stroke();
     }
 
-    // the light itself: soft shells that slide over each other
-    const glow = g.createRadialGradient(cx, cy, R * 0.4, cx, cy, R * 2.3);
-    glow.addColorStop(0, pal.css(0.1, 0.5 + 0.1 * voice.now));
-    glow.addColorStop(0.45, pal.css(0.15, 0.17 + 0.05 * voice.now));
+    // the light itself: soft shells that take the shape of what's heard now
+    this.shape(0, shape);
+    const glow = g.createRadialGradient(cx, cy, R * 0.4, cx, cy, R * 2.8);
+    glow.addColorStop(0, pal.css(0.1, 0.42 + 0.2 * loud));
+    glow.addColorStop(0.4, pal.css(0.13, 0.16 + 0.11 * loud));
+    glow.addColorStop(0.7, pal.css(0.17, 0.04 + 0.03 * loud));
     glow.addColorStop(1, pal.css(0.2, 0));
-    g.fillStyle = glow; g.fillRect(cx - R * 2.3, cy - R * 2.3, R * 4.6, R * 4.6);
+    g.fillStyle = glow; g.fillRect(cx - R * 2.8, cy - R * 2.8, R * 5.6, R * 5.6);
     for (let i = 0; i < 5; i++) {
-      const x = cx + R * 0.1 * Math.sin(t * 0.23 + i * 1.9), y = cy + R * 0.1 * Math.cos(t * 0.19 + i * 2.4);
-      const r = R * (1.06 - i * 0.13);
-      const sh = g.createRadialGradient(x, y - r * 0.3, r * 0.05, x, y, r * 1.15);
+      const x = cx + R * 0.08 * Math.sin(t * 0.23 + i * 1.9), y = cy + R * 0.08 * Math.cos(t * 0.19 + i * 2.4);
+      const r = R * (1 - i * 0.14);
+      const sh = g.createRadialGradient(x, y - r * 0.3, r * 0.05, x, y, r * 1.5);
       sh.addColorStop(0, pal.css(0.08 + i * 0.09, 0.44, 0.42));
-      sh.addColorStop(0.6, pal.css(0.12 + i * 0.09, 0.27, 0.08));
+      sh.addColorStop(0.55, pal.css(0.12 + i * 0.09, 0.27, 0.08));
       sh.addColorStop(1, pal.css(0.16 + i * 0.09, 0.03));
       g.fillStyle = sh;
-      this.ring(g, x, y, r, 0.07 + 0.07 * voice.now, i * 1.3);
+      this.thread(g, x, y, r, shape, S * 0.075 * (1 - i * 0.14), i * 0.8);
       g.fill();
     }
     drawGrain(g, W, H);
@@ -2201,7 +2361,7 @@ const hush = {
 };
 
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, fireworks, tesla, halo, nebula, ribbons, liquid, moonlight, hush, milkdrop, driftwaveVis];
+  mandala, aurora, tesla, halo, nebula, ribbons, liquid, fireworks, moonlight, hush, milkdrop, driftwaveVis];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.
