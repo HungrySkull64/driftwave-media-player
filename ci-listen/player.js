@@ -9,6 +9,4 @@ app.whenReady().then(async () => {
   w.webContents.on('console-message', (e) => console.log('player:', e.message));
   await w.loadFile(path.join(__dirname, 'player.html'));
   await w.webContents.executeJavaScript('go()', true);
-  await w.webContents.executeJavaScript('mics()', true);
-  for (mode of ['frame', 'screen']) for (const keep of [false, true]) console.log('capture', mode, 'keep video', keep, await w.webContents.executeJavaScript(`cap(${keep})`, true).catch((e) => e.message));
 });
