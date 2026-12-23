@@ -1879,7 +1879,7 @@ function makeVoice() {
 }
 
 // Fine still grain over the dark gradients: without it they show as bands.
-let calmGrain = null;
+let calmGrain = null, grainFill = null;
 function drawGrain(g, W, H) {
   if (!calmGrain) {
     calmGrain = document.createElement('canvas');
@@ -1891,7 +1891,8 @@ function drawGrain(g, W, H) {
     }
     c.putImageData(im, 0, 0);
   }
-  g.fillStyle = g.createPattern(calmGrain, 'repeat');
+  grainFill ??= g.createPattern(calmGrain, 'repeat');
+  g.fillStyle = grainFill;
   g.fillRect(0, 0, W, H);
 }
 
@@ -1944,7 +1945,7 @@ function makeLakeEar() {
 // and now and then one falls when the sound opens up.
 const moonlight = {
   name: 'Moonlight',
-  ear: makeLakeEar(), ph: 0, stars: null, water: null, clouds: null, meteor: null, rest: 6,
+  ear: makeLakeEar(), ph: 0, stars: null, water: null, waterFor: '', since: 1, cols: null, clouds: null, meteor: null, rest: 6,
   pal: makePalette({ flow: 0.002, hold: [50, 80], only: CALM_PALETTES }),
   reset() { this.ear.reset(); this.pal.reset(); this.ph = Math.random() * 100; this.meteor = null; this.rest = 6; },
   /**
@@ -2026,8 +2027,17 @@ const moonlight = {
       this.water = { cv, c, im: c.createImageData(w, h) };
       this.water.im.data.fill(255);
     }
-    const { cv, c, im } = this.water, px = im.data, N = 1024, across = W / w / high;
+    const { c, im } = this.water, px = im.data, N = 1024, across = W / w / high;
     const sin = (this.sinBuf ??= Float32Array.from({ length: N }, (_, i) => Math.sin(i / N * TAU)));
+    // what depends only on the column: worked out once per size, not for every dot
+    if (this.cols?.w !== w || this.cols.across !== across) {
+      const col = (f) => Float64Array.from({ length: w }, (_, i) => f((i + 0.5 - w / 2) * across));
+      this.cols = {
+        w, across, us: col((u) => u), bow: col((u) => u * u * 60), u210: col((u) => u * 210), u260: col((u) => u * 260),
+        u330: col((u) => u * 330), wides: col((u) => 1 / (1 + u * u * 0.45)),
+      };
+    }
+    const { us, bow, u210, u260, u330, wides } = this.cols;
     const K = N / TAU, chop = 0.2 + 0.12 * ear.loud;
     const deep = pal.rgb(0), midc = pal.rgb(0.15), far = pal.rgb(0.25), [tint0, tint1, tint2] = pal.rgb(0.3).map((v) => lerp(v, 255, 0.2));
     for (let j = 0; j < h; j++) {
@@ -2040,21 +2050,22 @@ const moonlight = {
       const crest = ear.ago(ear.turns, lag) * K, p1 = (z * 5 + t * 1.9) * K, p2 = (z * 8.5 + t * 2.6) * K, p3 = (z * 15 + t * 3.7) * K, p4 = (z * 36 + t * 5.1) * K;
       // flat-water colour for this row, and how the moon's path widens
       const f = Math.min(1, d / 0.3), n = Math.max(0, (d - 0.3) / 0.7);
-      const [b0, b1, b2] = [0, 1, 2].map((q) => lerp(lerp(far[q] * 0.36, midc[q] * 0.19, f), deep[q] * 0.07, n));
+      const base = (q) => lerp(lerp(far[q] * 0.36, midc[q] * 0.19, f), deep[q] * 0.07, n), b0 = base(0), b1 = base(1), b2 = base(2);
       const path = (0.035 + 0.13 * d) * (0.8 + 0.25 * ear.loud + 2.8 * said ** 1.4), bright = 0.7 - 0.3 * d;
+      const b1at = d * 300 + t * 26, p1at = -d * 420 - t * 38, crest2 = crest * 1.6;
       for (let i = 0, o = j * w * 4; i < w; i++, o += 4) {
-        const u = (i + 0.5 - w / 2) * across, x = u / d;
+        const u = us[i], x = u / d;
         // two long waves crossing at a slight angle, stronger here and softer
         // there, so the crests come and go along their length
-        const bend = sin[(u * 210 + d * 300 + t * 26) & 1023], patch = 0.68 + 0.32 * sin[(u * 330 - d * 420 - t * 38 + bend * 90) & 1023];
-        let sx = 0, sz = wave * (patch * sin[(crest + u * u * 60 + bend * 95) & 1023] + 0.45 * (1.3 - patch) * sin[(crest * 1.6 + u * 260 - bend * 70) & 1023]);
+        const bend = sin[(u210[i] + b1at) & 1023], patch = 0.68 + 0.32 * sin[(u330[i] + p1at + bend * 90) & 1023];
+        let sx = 0, sz = wave * (patch * sin[(crest + bow[i] + bend * 95) & 1023] + 0.45 * (1.3 - patch) * sin[(crest2 + u260[i] - bend * 70) & 1023]);
         const c1 = s1 * sin[(p1 + x * 260) & 1023], c2 = s2 * sin[(p2 - x * 620) & 1023], c3 = s3 * sin[(p3 + x * 900 + c1 * 900) & 1023];
         const c4 = s4 && s4 * sin[(p4 - x * 1500 + c2 * 1400) & 1023];
         sz += c1 + c2 + c3 + c4; sx += c1 * 0.4 - c2 * 0.6 + c3 * 0.5;
         // faces tilted toward the moon catch it; sideways tilt bends its path
-        const e = (u + sx * 0.1) / path, core = 1 / (1 + e * e * e * e * 0.6 + e * e * 0.5);
+        const e = (u + sx * 0.1) / path, ee = e * e, core = 1 / (1 + ee * (ee * 0.6 + 0.5));
         const lit = Math.max(0, Math.min(1, 0.42 + sz * 1.15)), spark = lit * lit * (3 - 2 * lit);
-        const wide = 1 / (1 + u * u * 0.45), sheen = sz * 0.26 * wide + 0.14 * wide;
+        const wide = wides[i], sheen = sz * 0.26 * wide + 0.14 * wide;
         const m = core * spark * bright, side = sheen + core * 0.13;
         px[o] = b0 + tint0 * side + 246 * m;
         px[o + 1] = b1 + tint1 * side + 236 * m;
@@ -2062,7 +2073,6 @@ const moonlight = {
       }
     }
     c.putImageData(im, 0, 0);
-    return cv;
   },
   draw(g, W, H, a) {
     const { ear, pal } = this;
@@ -2109,7 +2119,15 @@ const moonlight = {
       g.lineTo(W, hy + 1); g.fill();
     }
 
-    g.drawImage(this.paintWater(W, H - hy), 0, hy, W, H - hy);
+    // The water moves slowly: 60 to 80 fresh pictures a second are plenty on a
+    // 144 or 240 Hz screen.
+    this.since += a.dt;
+    if (this.since > 0.012 || this.waterFor !== `${W}x${H}`) {
+      this.paintWater(W, H - hy);
+      this.since = 0;
+      this.waterFor = `${W}x${H}`;
+    }
+    g.drawImage(this.water.cv, 0, hy, W, H - hy);
     // mist lying on the far shore
     const mist = g.createLinearGradient(0, hy - H * 0.05, 0, hy + H * 0.05);
     mist.addColorStop(0, pal.css(0.3, 0)); mist.addColorStop(0.5, pal.css(0.3, 0.2, 0.2)); mist.addColorStop(1, pal.css(0.3, 0));

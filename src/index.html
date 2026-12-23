@@ -57,7 +57,10 @@
         <canvas id="miniViz" width="152" height="152" aria-hidden="true"></canvas>
         <div class="text">
           <div id="title">Nothing playing</div>
-          <div id="subtitle"></div>
+          <div class="sub">
+            <button id="srcTag" class="hidden"><canvas id="srcViz" width="36" height="24" aria-hidden="true"></canvas><svg id="srcMark" viewBox="0 5.25 24 13.5" aria-hidden="true"><path d="M0 18.75l7.437-13.5H24l-7.438 13.5H0z"/></svg><span id="srcName"></span></button>
+            <div id="subtitle"></div>
+          </div>
           <div id="miniTime"></div>
         </div>
       </div>
@@ -389,6 +392,7 @@
   <script src="app/strain.js"></script>
   <script src="app/lighter.js"></script>
   <script src="app/input.js"></script>
+  <script src="app/source.js"></script>
   <script src="app/visuals.js"></script>
   <script src="app/minimenu.js"></script>
   <script src="app/listen.js"></script>

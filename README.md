@@ -85,6 +85,8 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 ## Open a link (experimental)
 Press **Ctrl+L** (or the 🔗 button) and paste a link. Direct media and stream links (MP3/MP4 URLs, internet radio, `.m3u8`) play right away, visualizers included. Links with a timestamp (like YouTube's `&t=2406s`) start at that point. Pages like YouTube, Twitch or Kick go through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Driftwave downloads on first use and updates if a site changes. When a site sends picture and sound separately (YouTube often does), Driftwave plays both in sync. These sites change often, so expect the occasional hiccup. **Playlist links** (YouTube playlists, SoundCloud sets, Bandcamp albums) add every track to Up next; each one is looked up when its turn comes. Sites with copy protection (Spotify, Netflix…) can't work. 
 
+While a link plays, the bar names the site it comes from, with tiny bars that move with the sound; click it to open the page in your browser.
+
 After you paste a link, choose **Stream** (or press Enter) or **Download** (video, or audio as MP3 or M4A). While a link is playing, a **⬇** button in the bar saves it too. Saved files go to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers

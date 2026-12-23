@@ -12,4 +12,6 @@ Driftwave Media Player is Copyright (c) 2026 HungrySkullMedia and is licensed un
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Finding the media stream behind a web link, and saving links (downloaded from its official GitHub releases on first use; not included in the installer) | The Unlicense |
 | [Deno](https://deno.com) | Runs YouTube's stream-unlocking code for yt-dlp in a sandbox (downloaded from its official GitHub releases the first time a YouTube link is used, checksum-verified; not included in the installer) | MIT |
 
+Site names, and the Bandcamp mark (from [Bandcamp's own logos page](https://bandcamp.com/buttons)), only show where a link comes from. They belong to their owners, and Driftwave isn't affiliated with or endorsed by any of these sites.
+
 Full license texts ship with the app in its install folder: `Driftwave-LICENSE.txt` (Driftwave itself), `LICENSE.electron.txt` (Electron) and `LICENSES.chromium.html` (Chromium). The Electron and Chromium licenses apply only to those components, not to Driftwave.

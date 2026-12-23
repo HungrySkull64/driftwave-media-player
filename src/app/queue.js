@@ -323,6 +323,7 @@ function prev() {
 const durText = () => (nowLength() === Infinity ? 'LIVE' : fmt(nowLength()));
 
 function updateNowPlaying() {
+  showSource();
   if (pcOn) return showPcTrack();
   if (current === -1) {
     els.title.textContent = 'Nothing playing';
@@ -340,7 +341,9 @@ function updateNowPlaying() {
   const label = t.live ? 'LIVE' : t.stream ? 'STREAM' : `${ext}${hasVideo ? ' video' : ''}`;
   els.title.textContent = t.name;
   const artistLine = [t.tags?.artist, t.tags?.album].filter(Boolean).join(' · ');
-  els.subtitle.textContent = artistLine || `${label} · ${current + 1} of ${tracks.length}`;
+  // A link's site is named beside this already, so "STREAM" would say nothing new.
+  const kind = t.stream && !t.live && t.pageUrl ? '' : `${label} · `;
+  els.subtitle.textContent = artistLine || `${kind}${current + 1} of ${tracks.length}`;
   els.subtitle.title = `${label} · ${current + 1} of ${tracks.length}`;
   if (t.tags?.picture) { els.thumb.src = t.tags.picture; els.thumb.classList.add('show'); }
   else els.thumb.classList.remove('show');

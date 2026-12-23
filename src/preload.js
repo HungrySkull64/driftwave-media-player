@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),
   downloadDir: () => ipcRenderer.invoke('download-dir'),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
+  /** Opens the page a link came from in the browser. */
+  openPage: (url) => ipcRenderer.invoke('open-page', url),
   showFile: (file) => ipcRenderer.invoke('show-file', file),
   /** Last resort for a link that won't stream: fetch a copy, then play it. */
   cacheLink: (url) => ipcRenderer.invoke('cache-link', url),

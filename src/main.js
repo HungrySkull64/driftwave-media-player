@@ -14,7 +14,7 @@
 //   config.js   the settings file and checksum-verified downloads
 // Windows: never pick up a program from the folder a song was opened from.
 process.env.NoDefaultCurrentDirectoryInExePath = '1';
-const { BrowserWindow, app, dialog, ipcMain, nativeImage, session } = require('electron');
+const { BrowserWindow, app, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniOptions, setMiniOption, snapMini, miniDrag, winControl } = require('./main/window');
@@ -30,7 +30,7 @@ const { argsForLog, log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
 const { setupEditorLink } = require('./main/editorlink');
 const { canListen, listenSound, mediaCommand, setupListening, startListening, stopListening } = require('./main/listen');
-const { atFromArgv } = require('./main/util');
+const { atFromArgv, webUrl } = require('./main/util');
 const { pathToFileURL } = require('url');
 // What the Add files dialog shows (same list as the page's file picker).
 const PICK_EXT = ['mp3', 'wav', 'flac', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'webm', 'mp4', 'm4v', 'mov', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v',
@@ -82,6 +82,7 @@ if (!app.requestSingleInstanceLock()) {
     return getDownloadDir();
   });
   ipcMain.handle('show-file', (_e, file) => showSaved(file));
+  ipcMain.handle('open-page', async (_e, url) => { const u = webUrl(url); if (u) await shell.openExternal(new URL(u).href); });
   ipcMain.handle('update-info', () => updateInfo());
   ipcMain.handle('check-update', () => checkAppUpdate());
   ipcMain.handle('install-update', (e) => installUpdate(e.sender));

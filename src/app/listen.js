@@ -155,6 +155,7 @@ function showPcTime(secs) {
   setFill(els.seek);
 }
 function showPcTrack() {
+  showSource();
   const t = pcTrack;
   els.title.textContent = t.name;
   els.subtitle.textContent = [t.tags.artist, t.tags.album].filter(Boolean).join(' · ') || 'Playing on your PC';
