@@ -46,7 +46,7 @@ function showLightCard() {
 }
 async function checkStrain() {
   // Only while you're looking at it: a game in front would slow anything down.
-  const watching = !document.hidden && document.hasFocus() && !miniOn && !isVideo && current !== -1 && !audio.paused;
+  const watching = !document.hidden && document.hasFocus() && !miniOn && !isVideo && !nothingOn() && !nowPaused();
   if (!watching || !window.driftwave?.appLoad) { heavyLooks = 0; return; }
   const load = await window.driftwave.appLoad();
   if (!load.ready) return;

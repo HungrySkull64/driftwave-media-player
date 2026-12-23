@@ -280,5 +280,17 @@ function unloadDeck(d) {
 const PLAY_ICON = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8a.9.9 0 0 0 1.4.75l9.3-6.4a.9.9 0 0 0 0-1.5l-9.3-6.4a.9.9 0 0 0-1.4.75z"/></svg>';
 const PAUSE_ICON = '<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>';
 
+// "Listen to my PC" (listen.js): while it's on, the bar and the visuals follow
+// what the computer is playing instead of Driftwave's own song.
+let pcOn = false;
+let pcTrack = null;     // { name, tags } like an entry in Up next, plus what the app allows
+let pcAnalyser = null;
+const nowTrack = () => (pcOn ? pcTrack : tracks[current]);
+const nowSound = () => (pcOn ? pcAnalyser : analyser);
+const nowPaused = () => (pcOn ? !pcTrack.playing : audio.paused);
+const nowLength = () => (pcOn ? pcTrack.length || NaN : audio.duration);
+const nowTime = () => (pcOn ? pcTime() : audio.currentTime);
+const nothingOn = () => !pcOn && current === -1;
+
 // Private mode (⚙ Updates › Private mode): Windows gets no song names or files to remember.
 let privateMode = false;

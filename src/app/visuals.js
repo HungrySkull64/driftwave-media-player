@@ -214,7 +214,7 @@ els.canvas.addEventListener('contextmenu', openVisMenu);
 
 // Click the visuals to pause/play (like a video, if Click to pause is on) and
 // double-click for fullscreen. Modes switch with V / Shift+V or the ✦ button.
-els.canvas.addEventListener('click', () => { if (current !== -1) videoClick(); });
+els.canvas.addEventListener('click', () => { if (!nothingOn()) videoClick(); });
 els.canvas.addEventListener('dblclick', videoDblClick);
 
 // ---------- Fullscreen ----------
@@ -311,13 +311,13 @@ const mg = miniGlowEl.getContext('2d'), mv = miniVizEl.getContext('2d');
 let miniPh = 0, miniAcc = 0, miniRested = false;
 const miniLevels = new Float32Array(12);
 function drawMini(now, dt) {
-  const playing = !!analyser && current !== -1 && !audio.paused;
+  const playing = !!nowSound() && !nothingOn() && !nowPaused();
   if (!playing && miniRested) return;
   miniAcc += dt;
   if (playing && miniAcc < 1 / 32) return;
   const step = miniAcc;
   miniAcc = 0;
-  const a = playing ? snapshot(analyser, now / 1000, step) : null;
+  const a = playing ? snapshot(nowSound(), now / 1000, step) : null;
   const beat = a ? Math.min(1, a.pulse * 0.75 + a.nb * 0.3) : 0;
   els.bar.style.setProperty('--beat', beat.toFixed(3));
   miniPh += step * (0.3 + (a ? a.nm * 0.7 : 0));
@@ -389,7 +389,7 @@ function frame(now) {
     return;
   }
   if (!mini) miniRested = false;
-  const idle = !analyser || current === -1 || isVideo;
+  const idle = !nowSound() || nothingOn() || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {
     // Clear once, then rest until there's something to draw.
@@ -403,7 +403,7 @@ function frame(now) {
   if (now - lastDraw < lightGap()) return;
   const drawDt = Math.min(0.25, (now - lastDraw) / 1000);
   lastDraw = now;
-  const a = snapshot(analyser, now / 1000, drawDt);
+  const a = snapshot(nowSound(), now / 1000, drawDt);
   if (VIS[visIndex].external) milkdropSend({ wave: a.wave, w: W, h: H });
   // Start every frame from a clean drawing state, and never let one bad frame
   // freeze the visuals: reset the visualizer and carry on.

@@ -539,3 +539,8 @@ body.video-mode.mini #winCtl { background: rgba(11, 11, 18, .8); }
 #defCard .def-sub, #lightCard .def-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
 #defCard .def-btns, #lightCard .def-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
 body.mini #defCard, body.mini #lightCard { display: none; }
+
+/* ---------- Listen to my PC ---------- */
+/* The sound is another app's: its volume, order and repeat are set there. */
+body.listening #volume, body.listening #mute, body.listening #shuffleBtn, body.listening #repeatBtn { opacity: .3; pointer-events: none; }
+body.listening.pc-no-seek .seek { opacity: .4; pointer-events: none; }

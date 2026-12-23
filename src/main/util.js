@@ -248,4 +248,18 @@ function cornerSpot(corner, { width, height }, wa) {
   };
 }
 
-module.exports = { MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+// ---------------------------------------------------------------- Listen to my PC
+/** Cover art from another app (base64) as a data URL, if it really is a picture. */
+function coverUrl(base64) {
+  const type = base64.startsWith('/9j/') ? 'jpeg' : base64.startsWith('iVBORw0KGgo') ? 'png'
+    : base64.startsWith('Qk') ? 'bmp' : /^UklGR.{6}(V0VCU|XRUJQ)/.test(base64) ? 'webp' : null;
+  return type && /^[A-Za-z0-9+/]+=*$/.test(base64) ? `data:image/${type};base64,${base64}` : null;
+}
+/** Is `now` news compared with `before` (sent `secs` ago)? The time simply running on isn't. */
+function mediaChanged(before, now, secs) {
+  if (!before) return true;
+  for (const k of ['app', 'title', 'artist', 'album', 'playing', 'length', 'canSeek', 'canNext', 'canPrev']) if (before[k] !== now[k]) return true;
+  return Math.abs((now.at || 0) - ((before.at || 0) + (before.playing ? secs : 0))) > 1.2;
+}
+
+module.exports = { coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { loadConfig, saveConfig } = require('./config');
+const { captureAllowed } = require('./listen');
 const { log, watchWindow } = require('./startup');
 const { MINI_WIDTH, cornerSpot, miniInner, placeMini } = require('./util');
 
@@ -65,14 +66,15 @@ function createWindow() {
     ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
     : null);
   // Security: the window only ever shows the app's own page. Links never open
-  // inside it, and it asks for no permissions (camera, location…). Fullscreen
+  // inside it, and it asks for no permissions (camera, location…), except the
+  // PC's sound at the moment you turn on "Listen to my PC". Fullscreen
   // is done by the window itself (setFullScreen), so it needs no permission.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // No navigation at all, not even to another local file: any page loaded in
   // this window would get the player's bridge to the app process.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(captureAllowed(wc, perm)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => captureAllowed(wc, perm));
   // True fullscreen: the whole screen, taskbar included. The page is told so it
   // can hide the controls until the mouse moves.
   win.on('enter-full-screen', () => {

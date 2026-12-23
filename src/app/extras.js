@@ -181,7 +181,7 @@ const dl = {
 };
 function updateDownloadButton() {
   const t = tracks[current];
-  const can = !!(t && t.pageUrl && !t.live);
+  const can = !!(t && t.pageUrl && !t.live) && !pcOn;
   dl.btn.classList.toggle('hidden', !can && !dl.busy);
   if (!can && !dl.busy) dl.menu.classList.add('hidden');
 }
@@ -313,7 +313,7 @@ updateDownloadButton();
   const apply = (on) => {
     privateMode = on;
     renderSeg(seg, on ? 'on' : 'off');
-    if (current !== -1) { updateNowPlaying(); updateMediaSession(); }
+    if (!nothingOn()) { updateNowPlaying(); updateMediaSession(); }
   };
   $('privRow').classList.remove('hidden');
   apply(info.on);
@@ -379,7 +379,7 @@ updateDownloadButton();
     state: () => linkState(),
     play: () => { if (current === -1) return noFile; play(); return {}; },
     pause: () => { pause(); return {}; },
-    toggle: () => { if (current === -1) return noFile; togglePlay(); return {}; },
+    toggle: () => { if (current === -1) return noFile; if (audio.paused) play(); else pause(); return {}; },
     open: (a) => {
       const now = tracks[current];
       // Already playing that file: just go to the time.

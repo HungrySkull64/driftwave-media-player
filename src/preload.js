@@ -74,6 +74,13 @@ contextBridge.exposeInMainWorld('driftwave', {
   setMiniOption: (key, value) => ipcRenderer.invoke('set-mini-option', key, value),
   snapMini: (corner) => ipcRenderer.invoke('snap-mini', corner),
   onMiniMenu: (cb) => ipcRenderer.on('mini-menu', (_e, x, y) => cb(x, y)),
+  /** "Listen to my PC": the PC's sound for the visuals, what's playing, and play/pause/skip for it. */
+  canListen: () => ipcRenderer.invoke('listen-available'),
+  listenStart: () => ipcRenderer.invoke('listen-start'),
+  listenSound: () => ipcRenderer.invoke('listen-sound'),
+  listenStop: () => ipcRenderer.send('listen-stop'),
+  listenCmd: (cmd, value) => ipcRenderer.send('listen-cmd', cmd, value),
+  onPcMedia: (cb) => ipcRenderer.on('pc-media', (_e, media, cover) => cb(media, cover)),
   /** How busy the computer is, and how much of that is Driftwave. */
   appLoad: () => ipcRenderer.invoke('app-load'),
   /** The page's own minimize / maximize / close buttons. */

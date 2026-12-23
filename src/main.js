@@ -9,6 +9,7 @@
 //   saving.js   saving links, snapshots
 //   updates.js  checking for and installing app updates
 //   editorlink.js  the editor link: other apps (a video editor) driving the player
+//   listen.js   "Listen to my PC": the PC's sound for the visuals, and what's playing
 //   tools.js    yt-dlp, Deno and FFmpeg: download, update, run
 //   config.js   the settings file and checksum-verified downloads
 // Windows: never pick up a program from the folder a song was opened from.
@@ -28,6 +29,7 @@ const { appLoad } = require('./main/load');
 const { argsForLog, log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
 const { setupEditorLink } = require('./main/editorlink');
+const { canListen, listenSound, mediaCommand, setupListening, startListening, stopListening } = require('./main/listen');
 const { atFromArgv } = require('./main/util');
 const { pathToFileURL } = require('url');
 // What the Add files dialog shows (same list as the page's file picker).
@@ -117,6 +119,11 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('mini-options', () => miniOptions());
   ipcMain.handle('set-mini-option', (_e, key, value) => setMiniOption(String(key), value));
   ipcMain.handle('snap-mini', (_e, corner) => snapMini(String(corner)));
+  ipcMain.handle('listen-available', () => canListen());
+  ipcMain.handle('listen-start', (e) => startListening(e.sender));
+  ipcMain.handle('listen-sound', (e) => listenSound(e.sender));
+  ipcMain.on('listen-stop', () => stopListening());
+  ipcMain.on('listen-cmd', (_e, cmd, value) => mediaCommand(String(cmd), Number(value)));
   ipcMain.handle('app-load', () => appLoad(getWin()));
   ipcMain.on('win-ctl', (_e, action) => winControl(String(action)));
   ipcMain.on('mini-drag', (_e, phase, dx, dy) => miniDrag(String(phase), Number(dx) || 0, Number(dy) || 0));
@@ -149,6 +156,7 @@ if (!app.requestSingleInstanceLock()) {
     allowStreamsInVisualizer();
     blockNetworkFiles();
     dressStreamRequests();
+    setupListening(getWin);
     createWindow();
     sendFiles(filesFromArgv(process.argv), atFromArgv(process.argv));
     setupEditorLink(getWin, ipcMain);

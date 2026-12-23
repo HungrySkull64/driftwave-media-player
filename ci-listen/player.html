@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><audio id="a" src="../beat.wav"></audio><script>
+const a = document.getElementById('a'), ms = navigator.mediaSession; let n = 1;
+function art() { const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 300, 300);
+  const g = x.createLinearGradient(33, 0, 267, 234); g.addColorStop(0, '#f50'); g.addColorStop(1, '#05f'); x.fillStyle = g; x.fillRect(33, 0, 234, 234); x.fillStyle = '#0f0'; x.fillRect(130, 250, 40, 40); return c.toDataURL('image/png'); }
+function meta() { ms.metadata = new MediaMetadata({ title: `Sóng “${n}” – 東京`, artist: 'Test Artist', album: 'Test Album', artwork: [{ src: art(), sizes: '300x300', type: 'image/png' }] }); }
+const on = (k, f) => ms.setActionHandler(k, (d) => { console.log('got ' + k + ' ' + (d.seekTime ?? '')); f(d); });
+on('play', () => a.play()); on('pause', () => a.pause()); on('nexttrack', () => { n++; a.currentTime = 0; meta(); }); on('previoustrack', () => { n--; a.currentTime = 0; meta(); });
+on('seekto', (d) => { a.currentTime = d.seekTime; });
+a.ontimeupdate = () => { if (a.duration) ms.setPositionState({ duration: a.duration, position: a.currentTime, playbackRate: 1 }); };
+async function go() { a.volume = 0.3; await a.play(); meta(); console.log('playing'); }
+</script>

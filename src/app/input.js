@@ -25,14 +25,15 @@ function updateMediaSession() {
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   const on = (action, fn) => { try { ms.setActionHandler(action, fn); } catch { /* unsupported */ } };
-  on('play', play);
-  on('pause', pause);
-  on('stop', () => { pause(); audio.currentTime = 0; });
+  // While listening to the PC, a key that lands here is meant for what's playing there.
+  on('play', () => (pcOn ? pcCommand('play') : play()));
+  on('pause', () => (pcOn ? pcCommand('pause') : pause()));
+  on('stop', () => { if (pcOn) return pcCommand('pause'); pause(); audio.currentTime = 0; });
   on('nexttrack', next);
   on('previoustrack', prev);
   on('seekforward', (d) => seekBy(d.seekOffset || 10));
   on('seekbackward', (d) => seekBy(-(d.seekOffset || 10)));
-  on('seekto', (d) => { if (isFinite(audio.duration)) { if (fadeTimer) cancelFade(); audio.currentTime = d.seekTime; } });
+  on('seekto', (d) => { if (pcOn) pcSeek(d.seekTime); else if (isFinite(audio.duration)) { if (fadeTimer) cancelFade(); audio.currentTime = d.seekTime; } });
 }
 
 // ---------- Drag and drop ----------

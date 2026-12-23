@@ -21,6 +21,7 @@ function showSleepLeft() {
 setInterval(showSleepLeft, 15000);
 function fallAsleep() {
   setSleep('off', true);
+  if (pcOn) { if (!nowPaused()) { pcCommand('pause'); showToast('Sleep timer: stopped', 3000); } return; }
   if (audio.paused || !master) return;
   // Fade out over 8 seconds, stop, then put the volume back for next time.
   const g = master.gain, now = ctx.currentTime;
@@ -105,9 +106,9 @@ const snapBtn = $('snapBtn'), flash = $('flash');
 const toPng = (c) => new Promise((resolve) => { try { c.toBlob((b) => resolve(b), 'image/png'); } catch { resolve(null); } });
 let snapping = false;
 async function takeSnapshot() {
-  if (current === -1 || snapping || !window.driftwave?.saveSnapshot) return;
+  if (nothingOn() || snapping || !window.driftwave?.saveSnapshot) return;
   snapping = true;
-  const t = tracks[current];
+  const t = nowTrack();
   const title = `${t.tags?.artist ? `${t.tags.artist} - ` : ''}${t.name}`;
   try {
     let blob = null;
@@ -325,7 +326,7 @@ async function changeMini(on) {
   }
   miniOn = await window.driftwave.setMini(on, miniKind());
   document.body.classList.toggle('mini', miniOn);
-  if (miniOn && current !== -1) $('miniTime').textContent = `${fmt(audio.currentTime)} / ${durText()}`;
+  if (miniOn && !nothingOn()) $('miniTime').textContent = nowLength() ? `${fmt(nowTime())} / ${durText()}` : '';
   requestAnimationFrame(updateMarquee);
   miniBtn.title = miniOn ? 'Back to the full player (P)' : 'Mini player, stays on top (P)';
 }
@@ -424,13 +425,14 @@ els.bar.addEventListener('wheel', (e) => {
 const infoCard = $('infoCard'), infoArtBox = infoCard.querySelector('.info-art');
 let infoTimer = null;
 function fillInfo() {
-  const t = tracks[current];
+  const t = nowTrack();
   const tags = t.tags || {};
   $('infoTitle').textContent = t.name;
   $('infoArtist').textContent = tags.artist || '';
   $('infoAlbum').textContent = [tags.album, tags.year].filter(Boolean).join(' · ');
   if (tags.picture) $('infoArt').src = tags.picture;
   infoArtBox.classList.toggle('has-art', !!tags.picture);
+  if (pcOn) { $('infoFacts').replaceChildren(); return; }
   const ext = (t.filename.split('.').pop() || '').toUpperCase();
   const v = companionFor && companion.videoWidth ? companion : audio;
   const facts = [
@@ -450,7 +452,7 @@ function fillInfo() {
 }
 function showInfo(on) {
   clearTimeout(infoTimer);
-  if (on && (current === -1 || document.body.classList.contains('mini'))) return;
+  if (on && (nothingOn() || document.body.classList.contains('mini'))) return;
   infoTimer = setTimeout(() => {
     if (on) { fillInfo(); els.nowCard.classList.remove('show'); }
     infoCard.classList.toggle('show', on);

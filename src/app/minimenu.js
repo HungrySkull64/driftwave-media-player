@@ -39,6 +39,7 @@ async function openMiniMenu(at) {
       menuSet('mTop', topText());
     } },
     'sep',
+    ...(pcCan ? [{ label: pcOn ? '✓ Listen to my PC' : 'Listen to my PC', tip: 'The visuals react to whatever your computer is playing', action: toggleListening }] : []),
     { label: 'Full player', key: 'P', action: toggleMini },
     { label: 'Fullscreen', key: 'F', action: () => toggleFullscreen(true) },
   ], { at, compact: true });

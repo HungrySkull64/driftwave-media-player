@@ -41,21 +41,25 @@ function setQueueOpen(open) {
 els.seek.addEventListener('input', () => {
   seeking = true;
   setFill(els.seek);
-  if (isFinite(audio.duration) && audio.duration) {
-    const t = fmt((els.seek.value / 1000) * audio.duration);
+  if (isFinite(nowLength()) && nowLength()) {
+    const t = fmt((els.seek.value / 1000) * nowLength());
     els.cur.textContent = t;
     $('miniTime').textContent = `${t} / ${durText()}`;
   }
   lightTime(true);
 });
 els.seek.addEventListener('change', () => {
-  if (fadeTimer) cancelFade();
-  if (isFinite(audio.duration) && audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
+  if (pcOn) pcSeek((els.seek.value / 1000) * nowLength());
+  else {
+    if (fadeTimer) cancelFade();
+    if (isFinite(audio.duration) && audio.duration) audio.currentTime = (els.seek.value / 1000) * audio.duration;
+  }
   seeking = false;
   lightTime(700);
 });
 
 function seekBy(secs) {
+  if (pcOn) { pcSeek(pcTime() + secs); return; }
   if (!isFinite(audio.duration)) return;
   if (fadeTimer) cancelFade();
   audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + secs));
@@ -130,6 +134,7 @@ function showVolTip(pct) {
 }
 // Up and down go in 5% steps that land on round numbers: 28% -> 30% -> 35%.
 function stepVolume(steps) {
+  if (pcOn) return pcVolumeNote();
   let pct = Math.round(volume * 100);
   for (let i = 0; i < Math.abs(steps); i++) pct = steps > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5;
   setVolume(pct / 100, true);
@@ -140,6 +145,7 @@ els.volume.addEventListener('change', () => { volDragging = false; setVolume(vol
 window.addEventListener('pointerup', () => { if (volDragging) { volDragging = false; setVolume(volume); } });
 els.mute.addEventListener('click', toggleMute);
 function toggleMute() {
+  if (pcOn) return pcVolumeNote();
   if (volume > 0) { lastVolume = volume; setVolume(0); }
   else setVolume(lastVolume || 0.8);
 }

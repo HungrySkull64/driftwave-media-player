@@ -168,7 +168,7 @@ function stopAll() {
   subsRow.classList.add('hidden');
   updateNowPlaying();
   updatePlayButton();
-  els.empty.classList.remove('hidden');
+  if (!pcOn) els.empty.classList.remove('hidden');
 }
 
 function renderQueue() {
@@ -197,7 +197,7 @@ function renderQueue() {
     li.addEventListener('drop', (e) => { if (dragFrom < 0) return; e.preventDefault(); li.classList.remove('drop'); moveTrack(dragFrom, i); dragFrom = -1; });
     els.queue.append(li);
   });
-  els.next.disabled = !tracks.length;
+  els.next.disabled = !tracks.length && !pcOn;
 }
 
 /** Drag a song in Up next to a new place. */
@@ -215,6 +215,7 @@ function moveTrack(from, to) {
 function playIndex(i, autoplay = true, goingBack = false) {
   if (i < 0 || i >= tracks.length) return;
   const t = tracks[i];
+  if (pcOn && autoplay) stopListening();
   // Playlist entries (and links resolved hours ago, whose streams have expired)
   // are looked up first.
   if (t.stream && t.pageUrl && !t.live && !t.pending && t.resolvedAt && Date.now() - t.resolvedAt > LINK_TTL) t.pending = true;
@@ -270,6 +271,7 @@ function onTrackChanged(goingBack = false) {
 }
 
 function play() {
+  if (pcOn) stopListening();
   if (current === -1) {
     if (tracks.length) return playIndex(0);
     return openFilesDialog();
@@ -291,10 +293,12 @@ function pause() {
 }
 
 function togglePlay() {
+  if (pcOn) return pcCommand('toggle');
   if (audio.paused) play(); else pause();
 }
 
 function next() {
+  if (pcOn) return pcCommand('next');
   if (current < 0) { if (tracks.length) playIndex(0); return; }
   const i = nextIndex();
   // Pressed on the last song: back to the first one.
@@ -302,6 +306,7 @@ function next() {
 }
 
 function prev() {
+  if (pcOn) return pcCommand('prev');
   // Like most players: restart the song if we're more than 3s in.
   if (audio.currentTime > 3) { audio.currentTime = 0; return; }
   // In shuffle, go back to the song that actually played before this one.
@@ -315,9 +320,10 @@ function prev() {
   else playIndex(current - 1);
 }
 
-const durText = () => (audio.duration === Infinity ? 'LIVE' : fmt(audio.duration));
+const durText = () => (nowLength() === Infinity ? 'LIVE' : fmt(nowLength()));
 
 function updateNowPlaying() {
+  if (pcOn) return showPcTrack();
   if (current === -1) {
     els.title.textContent = 'Nothing playing';
     els.subtitle.textContent = '';
@@ -363,7 +369,7 @@ function updateMarquee() {
 
 function updatePlayButton() {
   // Drawn icons (not ▶ ⏸ text), so they sit exactly in the middle of the circle.
-  els.play.innerHTML = audio.paused ? PLAY_ICON : PAUSE_ICON;
+  els.play.innerHTML = nowPaused() ? PLAY_ICON : PAUSE_ICON;
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = current === -1 ? 'none' : audio.paused ? 'paused' : 'playing';
 }
 
@@ -371,8 +377,8 @@ function updatePlayButton() {
 let cardTimer = null;
 // It pops up once when a song starts (also in fullscreen), and again with I.
 function showNowCard(ms = 2500) {
-  if (current === -1 || document.body.classList.contains('mini')) return;
-  const t = tracks[current];
+  if (nothingOn() || document.body.classList.contains('mini')) return;
+  const t = nowTrack();
   els.nowTitle.textContent = t.name;
   els.nowArtist.textContent = t.tags?.artist || '';
   els.nowAlbum.textContent = [t.tags?.album, t.tags?.year].filter(Boolean).join(' · ');
@@ -408,7 +414,7 @@ for (const d of decks) {
     if (convert && !tryConvert(t, el, true)) { setVideoMode(false); updateNowPlaying(); }
   });
   el.addEventListener('timeupdate', (e) => {
-    if (!isActive(e) || seeking) return;
+    if (!isActive(e) || seeking || pcOn) return;
     checkSilentVideo(el);
     els.cur.textContent = fmt(el.currentTime);
     if (document.body.classList.contains('mini')) $('miniTime').textContent = `${fmt(el.currentTime)} / ${durText()}`;
@@ -529,7 +535,8 @@ for (const d of decks) {
 
 /** Videos fill the stage; audio-only files get the visualizer. */
 function setVideoMode(on) {
-  if (companionFor && (companion.videoWidth > 0 || holding)) on = true;
+  if (pcOn) on = false; // the visuals are up; the video comes back when listening stops
+  else if (companionFor && (companion.videoWidth > 0 || holding)) on = true;
   if (!on && holding) releasePicture();
   const was = isVideo;
   isVideo = on;
