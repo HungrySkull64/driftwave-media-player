@@ -1839,9 +1839,9 @@ const driftwaveVis = {
 };
 
 // ------------------------------------------------------------ Calm visuals
-// Two quiet ones for podcasts and audiobooks. They follow the voice, not the
-// beat: nothing here reads beat, kick or pulse, everything eases in and out,
-// and the brightness barely moves, so nothing can flash.
+// Two quiet ones, made with podcasts and audiobooks in mind. Nothing here reads
+// beat, kick or pulse, everything eases in and out, and the overall brightness
+// barely moves, so nothing can flash.
 const CALM_PALETTES = [
   ['#4a63c8', '#5fa0d8', '#8f7fd0'],   // blue hour
   ['#2f8f96', '#62bda4', '#4a78b8'],   // sea glass
@@ -1895,29 +1895,146 @@ function drawGrain(g, W, H) {
   g.fillRect(0, 0, W, H);
 }
 
-// Moonlight: a lake at night. The voice travels toward you over the water as
-// slow swells that widen the moon's reflection.
+/**
+ * What the lake hears: quicker than makeVoice, so the water moves with each
+ * word and note, but still eased both ways so nothing jumps. The sound of the
+ * last few seconds is kept, because a ripple further out is an older sound.
+ *   loud: everything together, 0-1; voice: ~250 Hz-4 kHz; low: the bass
+ *   drop: how hard a new word or note just landed (0 = none this frame)
+ */
+function makeLakeEar() {
+  const STEP = 1 / 60, KEEP = 512; // 8.5 seconds
+  const past = () => new Float32Array(KEEP);
+  const v = { loud: 0, voice: 0, low: 0, drop: 0, slow: 0, wait: 0, turn: 0, head: 0, acc: 0, voices: past(), lows: past(), turns: past() };
+  v.reset = () => {
+    v.loud = v.voice = v.low = v.drop = v.slow = v.wait = v.turn = v.acc = 0;
+    v.voices.fill(0); v.lows.fill(0); v.turns.fill(0);
+  };
+  v.update = (a) => {
+    const ease = (from, to, up, down) => lerp(from, to, 1 - Math.exp(-a.dt / (to > from ? up : down)));
+    // relative loudness, but only as far as there's really something to hear
+    const mid = a.nm * Math.min(1, a.mid * 5), low = a.nb * Math.min(1, a.bass * 3);
+    v.voice = ease(v.voice, mid ** 1.3, 0.05, 0.22);
+    v.low = ease(v.low, low ** 1.3, 0.09, 0.35);
+    v.loud = ease(v.loud, Math.max(mid, low * 0.8), 0.12, 0.6);
+    v.slow = ease(v.slow, v.voice, 0.35, 0.35);
+    v.wait -= a.dt;
+    v.drop = 0;
+    if (v.wait <= 0 && v.voice - v.slow > 0.13) {
+      v.drop = Math.min(1, 0.4 + (v.voice - v.slow) * 1.6);
+      v.wait = 0.42;
+    }
+    // brighter sounds make tighter ripples
+    const turn = a.dt * (10 + 6 * a.nt);
+    for (v.acc += a.dt, v.turn += turn; v.acc >= STEP; v.acc -= STEP) {
+      v.head = (v.head + 1) % KEEP;
+      v.voices[v.head] = v.voice; v.lows[v.head] = v.low; v.turns[v.head] = v.turn;
+    }
+  };
+  /** One of the kept histories, s seconds back. */
+  v.ago = (list, s) => {
+    const x = Math.min(KEEP - 2, Math.max(0, s / STEP)), i = Math.floor(x);
+    const at = (k) => list[(v.head - k + KEEP) % KEEP];
+    return lerp(at(i), at(i + 1), x - i);
+  };
+  return v;
+}
+
+// Moonlight: a lake at night, moved by the sound. Words and notes spread as
+// rings from the moon's reflection and from drops around the lake, the bass
+// rolls in from the far shore as long swells, and silence lets it settle.
 const moonlight = {
   name: 'Moonlight',
-  voice: makeVoice(), ph: 0, stars: null,
+  ear: makeLakeEar(), ph: 0, stars: null, water: null, drops: [], crossing: [],
   pal: makePalette({ flow: 0.002, hold: [50, 80], only: CALM_PALETTES }),
-  reset() { this.voice.reset(); this.pal.reset(); this.ph = Math.random() * 100; },
+  reset() { this.ear.reset(); this.pal.reset(); this.drops.length = 0; this.ph = Math.random() * 100; },
   /** Outline of far hills, 0-1, never repeating within the screen. */
   hill(x, k) {
     return 0.5 + 0.28 * Math.sin(x * 3.1 + k * 2.3) + 0.15 * Math.sin(x * 7.3 + k * 5.1) + 0.07 * Math.sin(x * 17 + k);
   },
-  /** A streak of light on the water, fading out toward both ends. */
-  streak(g, x, y, rx, ry, [r, gr, b], alpha) {
-    const c = `${r | 0},${gr | 0},${b | 0}`, k = g.createLinearGradient(x - rx, 0, x + rx, 0);
-    k.addColorStop(0, `rgba(${c},0)`); k.addColorStop(0.3, `rgba(${c},${alpha * 0.55})`);
-    k.addColorStop(0.5, `rgba(${c},${alpha})`);
-    k.addColorStop(0.7, `rgba(${c},${alpha * 0.55})`); k.addColorStop(1, `rgba(${c},0)`);
-    g.fillStyle = k;
-    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill();
+  /**
+   * The lake's surface, worked out dot by dot at a modest size (rows stay near
+   * full size, where the detail is) and then stretched over the water.
+   * On the water, z is the distance from you (2 at the bottom edge, more
+   * toward the shore) and x is sideways; both share one scale.
+   */
+  paintWater(W, high) {
+    const { ear, pal, drops, crossing } = this, t = this.ph;
+    const w = Math.min(360, Math.ceil(W / 2)), h = Math.max(2, Math.min(270, Math.ceil(high)));
+    if (!this.water || this.water.cv.width !== w || this.water.cv.height !== h) {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      this.water = { cv, c, im: c.createImageData(w, h) };
+      this.water.im.data.fill(255);
+    }
+    const { cv, c, im } = this.water, px = im.data, N = 1024, across = W / w / high;
+    // slope of the rings around the moon's reflection, by distance from it
+    const REACH = 10, SPEED = 1.35, ZM = 4.6, ring = (this.ringBuf ??= new Float32Array(N + 1));
+    for (let i = 0; i < N; i++) {
+      const r = i / N * REACH, s = r / SPEED;
+      ring[i] = ear.ago(ear.voices, s) * Math.sin(ear.ago(ear.turns, s)) * Math.min(1, r * 2.5) / (1 + r * 0.32);
+    }
+    // the same for one drop: a few rings with a soft front and tail
+    const drop = (this.dropBuf ??= Float32Array.from({ length: N + 1 }, (_, i) => {
+      const q = (i / N - 0.75) * 2.4;
+      return i < N ? Math.sin(q * 12) * Math.exp(-((q + 0.35) ** 2) * 6) : 0;
+    }));
+    const sin = (this.sinBuf ??= Float32Array.from({ length: N }, (_, i) => Math.sin(i / N * TAU)));
+    const K = N / TAU, chop = 0.2 + 0.5 * ear.loud;
+    const deep = pal.rgb(0), midc = pal.rgb(0.15), far = pal.rgb(0.25), [tint0, tint1, tint2] = pal.rgb(0.3).map((v) => lerp(v, 255, 0.2));
+    for (let j = 0; j < h; j++) {
+      const d = (j + 0.5) / h, z = 2 / d, foot = z / d / h; // foot: how much lake one row covers
+      const see = (k) => 1 / (1 + (foot * k * 0.55) ** 4);         // waves finer than a row blur out
+      const seeRing = see(9) * 1.05, seeDrop = see(12), s1 = see(5) * 0.22 * chop, s2 = see(9) * 0.2 * chop, s3 = see(16) * 0.16 * chop, s4 = d > 0.3 ? see(36) * 0.2 * chop : 0;
+      // swells from the far shore, a little bent by the time they get here
+      const sAgo = Math.max(0, 16 - z) / 3.2;
+      const swell = 0.7 * see(2.6) * ear.ago(ear.lows, sAgo) * Math.min(1, (17 - Math.min(17, z)) * 0.5);
+      const swellAt = (z * 2.6 + t * 8.3) * K, p1 = (z * 5 + t * 1.9) * K, p2 = (z * 8.5 + t * 2.6) * K, p3 = (z * 15 + t * 3.7) * K, p4 = (z * 36 + t * 5.1) * K;
+      // flat-water colour for this row, and how the moon's path widens
+      const f = Math.min(1, d / 0.3), n = Math.max(0, (d - 0.3) / 0.7);
+      const [b0, b1, b2] = [0, 1, 2].map((q) => lerp(lerp(far[q] * 0.36, midc[q] * 0.19, f), deep[q] * 0.07, n));
+      const path = (0.07 + 0.2 * d) * (1 + 0.6 * ear.loud), bright = 0.88 - 0.36 * d;
+      // drops whose rings cross this row, and how far they reach along it
+      let near = 0;
+      for (const o of drops) {
+        const out = o.age * SPEED + 0.6, ez = z - o.z;
+        if (Math.abs(ez) >= out) continue;
+        const half = Math.sqrt(out * out - ez * ez), e = (crossing[near++] ??= {});
+        e.x = o.x; e.ez = ez; e.from = o.x - half; e.to = o.x + half;
+        e.shift = 0.75 * N - o.age * SPEED / 2.4 * N; e.k = o.now * seeDrop * 1.5;
+      }
+      const dzm = z - ZM;
+      for (let i = 0, o = j * w * 4; i < w; i++, o += 4) {
+        const u = (i + 0.5 - w / 2) * across, x = u / d;
+        const r = Math.sqrt(x * x + dzm * dzm) + 1e-3, rs = r < REACH ? ring[(r / REACH * N) | 0] * seeRing / r : 0;
+        let sx = rs * x, sz = rs * dzm;
+        sz += swell * sin[(swellAt + x * x * 6 + sin[(x * 90) & 1023] * 60) & 1023];
+        const c1 = s1 * sin[(p1 + x * 260) & 1023], c2 = s2 * sin[(p2 - x * 620) & 1023], c3 = s3 * sin[(p3 + x * 900 + c1 * 900) & 1023];
+        const c4 = s4 && s4 * sin[(p4 - x * 1500 + c2 * 1400) & 1023];
+        sz += c1 + c2 + c3 + c4; sx += c1 * 0.4 - c2 * 0.6 + c3 * 0.5;
+        for (let q = 0; q < near; q++) {
+          const e = crossing[q];
+          if (x < e.from || x > e.to) continue;
+          const ex = x - e.x, er = Math.sqrt(ex * ex + e.ez * e.ez) + 1e-3, at = er / 2.4 * N + e.shift;
+          if (at > 0 && at < N) { const v = drop[at | 0] * e.k / er; sx += v * ex; sz += v * e.ez; }
+        }
+        // faces tilted toward the moon catch it; sideways tilt bends its path
+        const e = (u + sx * 0.1) / path, core = 1 / (1 + e * e * e * e * 0.6 + e * e * 0.5);
+        const lit = Math.max(0, Math.min(1, 0.42 + sz * 1.15)), spark = lit * lit * (3 - 2 * lit);
+        const wide = 1 / (1 + u * u * 0.45), sheen = Math.max(-0.06, sz * 0.5) * wide + 0.14 * wide;
+        const m = core * spark * bright, side = sheen + core * 0.13;
+        px[o] = b0 + tint0 * side + 246 * m;
+        px[o + 1] = b1 + tint1 * side + 236 * m;
+        px[o + 2] = b2 + tint2 * side + 220 * m;
+      }
+    }
+    c.putImageData(im, 0, 0);
+    return cv;
   },
   draw(g, W, H, a) {
-    const { voice, pal } = this;
-    voice.update(a); pal.update(a);
+    const { ear, pal, drops } = this;
+    ear.update(a); pal.update(a);
     this.ph += a.dt;
     const t = this.ph, S = Math.min(W, H), hy = H * 0.58;
     const mx = W * 0.5, my = H * 0.27, mr = S * 0.06;
@@ -1933,8 +2050,8 @@ const moonlight = {
       g.beginPath(); g.arc(s.x * W, s.y * hy * 0.9, s.r * S * 0.0013, 0, TAU); g.fill();
     }
 
-    // the moon, with a halo that opens a little while someone speaks
-    const R = S * (0.5 + voice.now * 0.12);
+    // the moon, with a halo that opens a little with the sound
+    const R = S * (0.5 + ear.loud * 0.14);
     const halo = g.createRadialGradient(mx, my, mr * 0.9, mx, my, R);
     halo.addColorStop(0, pal.css(0.3, 0.42, 0.45));
     halo.addColorStop(0.25, pal.css(0.3, 0.16, 0.25));
@@ -1954,30 +2071,17 @@ const moonlight = {
       g.lineTo(W, hy + 1); g.fill();
     }
 
-    const sea = g.createLinearGradient(0, hy, 0, H);
-    sea.addColorStop(0, pal.css(0.25, 1, -0.62));
-    sea.addColorStop(0.3, pal.css(0.15, 1, -0.8));
-    sea.addColorStop(1, pal.css(0, 1, -0.94));
-    g.fillStyle = sea; g.fillRect(0, hy, W, H - hy);
-
-    // the water, far to near: long soft streaks, brightest under the moon
-    const rows = 64, tint = pal.rgb(0.3).map((c) => lerp(c, 255, 0.25));
-    for (let i = 0; i < rows; i++) {
-      const d = (i + 0.5) / rows, y = hy + (H - hy) * d ** 1.7 + S * 0.006 * d * Math.sin(i * 2.4);
-      const said = voice.ago(0.2 + d * 6);
-      const thick = S * (0.0013 + 0.0065 * d) * (1 + 0.3 * Math.sin(i * 5.3));
-      const sway = Math.sin(t * 0.5 - i * 0.62) * 0.6 + Math.sin(t * 0.31 + i * 1.7) * 0.4;
-      const wide = S * (0.05 + 0.17 * d) * (0.72 + 0.22 * sway + said * 1.15);
-      const x = mx + S * 0.03 * d * Math.sin(t * 0.42 + i * 0.9);
-      this.streak(g, x, y, wide * 2.6, thick * 1.5, tint, 0.3 + 0.08 * sway);
-      this.streak(g, x, y, wide * 1.15, thick * 0.85, [246, 238, 224], (0.55 + 0.12 * sway) * (1 - d * 0.45));
-      // fainter glints out to the sides
-      for (let k = 0; k < 3; k++) {
-        const f = Math.sin(i * 12.9 + k * 78.2) * 43758.5, u = f - Math.floor(f);
-        const lit = 0.5 + 0.5 * Math.sin(t * 0.4 + u * 40);
-        this.streak(g, u * W + S * 0.02 * Math.sin(t * 0.2 + i), y, S * (0.06 + 0.18 * d), thick, tint, (0.09 + said * 0.16) * lit);
-      }
+    // a new word or note lands somewhere on the water and spreads
+    for (const o of drops) {
+      o.age += a.dt;
+      o.now = o.hit * Math.min(1, o.age * 5) * Math.exp(-o.age * 0.75);
     }
+    while (drops.length && drops[0].age > 4) drops.shift();
+    if (ear.drop && drops.length < 7) {
+      const z = 2.7 + Math.random() * 3.6, side = Math.random() < 0.5 ? -1 : 1;
+      drops.push({ x: side * (0.25 + Math.random() * 0.6) * z / 2 * Math.min(2.1, W / (H - hy) / 2), z, hit: ear.drop, age: 0, now: 0 });
+    }
+    g.drawImage(this.paintWater(W, H - hy), 0, hy, W, H - hy);
     // mist lying on the far shore
     const mist = g.createLinearGradient(0, hy - H * 0.05, 0, hy + H * 0.05);
     mist.addColorStop(0, pal.css(0.3, 0)); mist.addColorStop(0.5, pal.css(0.3, 0.2, 0.2)); mist.addColorStop(1, pal.css(0.3, 0));
