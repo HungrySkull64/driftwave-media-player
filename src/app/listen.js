@@ -193,8 +193,8 @@ window.driftwave?.onPcMedia?.(async (m, cover) => {
   if (els.nowCard.classList.contains('show')) showNowCard(4000);
 });
 /**
- * Spotify hands Windows a 300×300 picture: the cover, with empty strips left and
- * right and its logo below. Keep just the cover (only if those strips are there).
+ * Spotify hands Windows a square picture with the cover in it: empty strips left
+ * and right, and its logo below. Keep just the cover (only if those strips are there).
  */
 async function pcCover(url, appId) {
   if (!/spotify/i.test(appId)) return url;
@@ -202,20 +202,21 @@ async function pcCover(url, appId) {
     const img = new Image();
     img.src = url;
     await img.decode();
-    if (img.naturalWidth !== 300 || img.naturalHeight !== 300) return url;
+    const n = img.naturalWidth;
+    if (n < 100 || n !== img.naturalHeight) return url;
     const c = document.createElement('canvas');
-    c.width = c.height = 300;
+    c.width = c.height = 300; // the size its measurements below are for
     const x = c.getContext('2d', { willReadFrequently: true });
-    x.drawImage(img, 0, 0);
+    x.drawImage(img, 0, 0, 300, 300);
     const flat = (left) => {
-      const d = x.getImageData(left, 0, 28, 300).data;
-      for (let i = 4; i < d.length; i++) if (Math.abs(d[i] - d[i % 4]) > 6) return false;
+      const d = x.getImageData(left, 0, 26, 300).data;
+      for (let i = 4; i < d.length; i++) if (Math.abs(d[i] - d[i % 4]) > 8) return false;
       return true;
     };
-    if (!flat(2) || !flat(270)) return url;
-    const o = document.createElement('canvas');
-    o.width = o.height = 232;
-    o.getContext('2d').drawImage(img, 34, 1, 232, 232, 0, 0, 232, 232);
+    if (!flat(2) || !flat(272)) return url;
+    const o = document.createElement('canvas'), k = n / 300;
+    o.width = o.height = Math.round(230 * k);
+    o.getContext('2d').drawImage(img, 35 * k, 2 * k, 230 * k, 230 * k, 0, 0, o.width, o.height);
     return o.toDataURL('image/png');
   } catch { return url; }
 }

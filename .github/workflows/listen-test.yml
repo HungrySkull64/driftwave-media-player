@@ -16,6 +16,13 @@ jobs:
       - uses: LABSN/sound-ci-helpers@v1
       - run: npm ci
       - run: Get-CimInstance Win32_SoundDevice | Format-List Name,Status; Get-Service Audiosrv
+      - name: Allow the microphone (only to check the virtual cable carries sound)
+        shell: pwsh
+        run: |
+          foreach ($k in 'HKLM:','HKCU:') { foreach ($p in 'microphone','microphone\NonPackaged') {
+            $r = "$k\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$p"
+            Get-ItemProperty $r -ErrorAction SilentlyContinue | Select-Object PSPath, Value | Format-List
+            New-Item $r -Force | Out-Null; Set-ItemProperty $r Value Allow } }
       - name: Listen to another app
         shell: bash
         run: |
