@@ -347,21 +347,37 @@ function syncMiniPicBtn() {
   document.body.classList.toggle('mini-pic', shown);
   miniVidBtn.title = shown ? `Hide the ${isVideo ? 'video' : 'visualizer'} (just the bar)` : `Show the ${isVideo ? 'video' : 'visualizer'}`;
 }
+/**
+ * Open or close the picture in one step. Opening: the picture is drawn first,
+ * out of sight, and then the window grows to show it. Closing: the window
+ * shrinks first, and the page tidies up after it. The window never goes through
+ * sizes in between, where the page can't keep up on Windows.
+ */
+async function fitMiniPic() {
+  const page = () => {
+    document.body.classList.toggle('mini-vis', miniVis);
+    document.body.classList.toggle('mini-novid', !miniVideo);
+    requestAnimationFrame(updateMarquee);
+  };
+  if (!miniOn) return page();
+  if (miniKind() === 'video') { page(); await nextFrame(); }
+  // Asked for again after the wait: a quick second click may have changed it.
+  const w = innerWidth, h = innerHeight;
+  await window.driftwave?.setMiniKind?.(miniKind());
+  if (miniKind() !== 'video') await sizeLanded(w, h);
+  page();
+}
 function showMiniVis(on) {
   miniVis = on;
   localStorage.setItem('miniVis', on ? 'on' : 'off');
-  document.body.classList.toggle('mini-vis', on);
   syncMiniPicBtn();
-  if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
-  requestAnimationFrame(updateMarquee);
+  fitMiniPic();
 }
 function showMiniVideo(on) {
   miniVideo = on;
   localStorage.setItem('miniVideo', on ? 'on' : 'off');
-  document.body.classList.toggle('mini-novid', !on);
   syncMiniPicBtn();
-  if (miniOn) window.driftwave?.setMiniKind?.(miniKind());
-  requestAnimationFrame(updateMarquee);
+  fitMiniPic();
 }
 miniVidBtn.addEventListener('click', () => (isVideo ? showMiniVideo(!miniVideo) : showMiniVis(!miniVis)));
 // ✦: next visual; if the visualizer is hidden, show it first.

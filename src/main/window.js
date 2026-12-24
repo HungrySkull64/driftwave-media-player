@@ -144,9 +144,10 @@ function onScreen(b) {
   const wa = screen.getDisplayMatching(b).workArea;
   return b.x + 60 < wa.x + wa.width && b.x + b.width - 60 > wa.x && b.y >= wa.y - 10 && b.y + 40 < wa.y + wa.height;
 }
-// Small moves while mini (another size, a corner, the picture opening) glide
-// instead of jumping. Going in and out of mini is one single step, hidden by the
-// page's fade: resizing a big window frame by frame stutters on Windows.
+// Moving the mini player to a corner glides instead of jumping. Anything that
+// changes the window's size (the picture opening, another size, in and out of
+// mini) is one single step: resizing frame by frame stutters on Windows, because
+// the page is always a few frames behind the window.
 // A new glide cancels the one still running.
 let glide = null;
 function glideTo(to, ms = 200) {
@@ -154,15 +155,16 @@ function glideTo(to, ms = 200) {
   return new Promise((resolve) => {
     if (!win) return resolve();
     const from = win.getBounds();
+    const { width, height } = to;
     const t0 = Date.now();
     const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
     const lerp = (a, b, e) => Math.round(a + (b - a) * e);
     const timer = setInterval(() => {
       const k = Math.min(1, (Date.now() - t0) / ms), e = ease(k);
-      if (win) win.setBounds({ x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), width: lerp(from.width, to.width, e), height: lerp(from.height, to.height, e) });
+      if (win) win.setBounds({ x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), width, height });
       if (k >= 1 || !win) me.stop();
     }, 15);
-    const me = { stop() { clearInterval(timer); if (glide === me) glide = null; resolve(); } };
+    const me = { to, stop() { clearInterval(timer); if (glide === me) glide = null; resolve(); } };
     glide = me;
   });
 }
@@ -181,6 +183,12 @@ function setFullscreen(on) {
   if (want && mini) return false; // the mini player stays small
   win.setFullScreen(want);
   return want;
+}
+/** Resize the mini player in one step (from where it's headed, if it's gliding to a corner). */
+function sizeMini() {
+  const at = glide ? glide.to : win.getBounds();
+  if (glide) glide.stop();
+  win.setBounds(miniBounds(miniKind, at));
 }
 // The mini player is a slim control bar; with a video playing it keeps a small
 // picture above the bar. Sizes are for the inside of the window (no frame).
@@ -210,11 +218,11 @@ function fadeWindow(opacity) {
   faded = true;
   win.setOpacity(opacity);
 }
-async function setMiniOption(key, value) {
+function setMiniOption(key, value) {
   if (!win || !mini) return miniOptions();
   if (key === 'size' && Object.hasOwn(MINI_WIDTH, value)) {
     saveConfig({ miniSize: value });
-    await glideTo(miniBounds(miniKind, win.getBounds()));
+    sizeMini();
     saveMiniSpot();
   } else if (key === 'opacity' && Number.isFinite(value)) {
     saveConfig({ miniOpacity: Math.max(0.3, Math.min(1, value)) });
@@ -275,13 +283,12 @@ async function setMini(on, kind) {
   return mini;
 }
 /** A video started or stopped while mini: grow to show the picture, or shrink back to the bar. */
-async function setMiniKind(kind) {
+function setMiniKind(kind) {
   kind = kind === 'video' ? 'video' : 'audio';
   if (!win || !mini || kind === miniKind) return;
   miniKind = kind;
-  await glideTo(miniBounds(kind, win.getBounds()));
+  sizeMini();
 }
-
 
 /** The page's own – ▢ ✕ buttons. */
 // The mini player can also be dragged by its picture (the page moves it, so a

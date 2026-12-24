@@ -24,6 +24,14 @@ function moveDots(list, kx, ky) {
   for (const p of list) { p.x *= kx; p.y *= ky; p.vx *= kx; p.vy *= ky; }
 }
 
+/** A canvas of this size holding the old one's picture, so trails carry on when the size changes. */
+function remade(old, w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  if (old) cv.getContext('2d').drawImage(old, 0, 0, w, h);
+  return cv;
+}
+
 /** Fade the previous frame instead of clearing it, which leaves trails. */
 function fade(g, W, H, alpha, color = '0,0,0') {
   g.globalCompositeOperation = 'source-over';
@@ -504,8 +512,7 @@ const vortex = {
   resize(kx, ky) { this.fx *= kx; this.fy *= ky; },
   draw(g, W, H, a) {
     if (!this.buf || this.buf.width !== W || this.buf.height !== H) {
-      this.buf = document.createElement('canvas');
-      this.buf.width = W; this.buf.height = H;
+      this.buf = remade(this.buf, W, H);
     }
     const pal = this.pal;
     pal.update(a);
@@ -801,10 +808,10 @@ const mandala = {
   draw(g, W, H, a) {
     const sw = 320, sh = Math.max(1, Math.round(sw * H / W));
     if (!this.crisp || this.crisp.width !== W || this.crisp.height !== H) {
-      this.crisp = document.createElement('canvas'); this.crisp.width = W; this.crisp.height = H;
+      this.crisp = remade(this.crisp, W, H);
     }
     if (!this.smoke || this.sw !== sw || this.sh !== sh) {
-      this.smoke = document.createElement('canvas'); this.smoke.width = sw; this.smoke.height = sh;
+      this.smoke = remade(this.smoke, sw, sh);
       this.tmp = document.createElement('canvas'); this.tmp.width = sw; this.tmp.height = sh;
       this.sw = sw; this.sh = sh;
     }
@@ -1021,7 +1028,7 @@ const tesla = {
   draw(g, W, H, a) {
     const bw = 400, bh = Math.max(1, Math.round(bw * H / W)), sx = W / bw;
     if (!this.buf || this.bw !== bw || this.bh !== bh) {
-      this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
+      this.buf = remade(this.buf, bw, bh);
       this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
       this.bw = bw; this.bh = bh; this.prev = null;
     }
@@ -1266,8 +1273,7 @@ const kgrid = {
     const e = this.glow = easeTo(this.glow, ear.energy, a.dt, 0.5, 0.8);
     const T = Math.round(Math.min(W, H) / 3);
     if (!this.tile || this.size !== T) {
-      this.tile = document.createElement('canvas');
-      this.tile.width = this.tile.height = T;
+      this.tile = remade(this.tile, T, T);
       this.size = T;
     }
     const c = this.tile.getContext('2d');
@@ -1380,7 +1386,7 @@ const nebula = {
   draw(g, W, H, a) {
     const bw = 360, bh = Math.max(1, Math.round(bw * H / W));
     if (!this.buf || this.bw !== bw || this.bh !== bh) {
-      this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
+      this.buf = remade(this.buf, bw, bh);
       this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
       this.bw = bw; this.bh = bh;
     }
@@ -1507,7 +1513,7 @@ const liquid = {
   draw(g, W, H, a) {
     const bw = 360, bh = Math.max(1, Math.round(bw * H / W));
     if (!this.buf || this.bw !== bw || this.bh !== bh) {
-      this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
+      this.buf = remade(this.buf, bw, bh);
       this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
       this.bw = bw; this.bh = bh;
     }

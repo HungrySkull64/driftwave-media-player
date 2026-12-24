@@ -385,6 +385,7 @@ function drawMini(now, dt) {
 // ---------- Render loop ----------
 let lastT = performance.now();
 let wasIdle = false;
+let blank = true; // nothing drawn on the canvas since it was last cleared
 let lastDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -399,8 +400,8 @@ function frame(now) {
   const mini = document.body.classList.contains('mini');
   if (mini) drawMini(now, dt);
   if (mini && (isVideo || !document.body.classList.contains('mini-vis'))) {
+    // (The picture stays on the hidden canvas, so opening it carries straight on.)
     showMilkdrop(false);
-    if (!wasIdle) g.clearRect(0, 0, W, H);
     wasIdle = true;
     return;
   }
@@ -409,7 +410,8 @@ function frame(now) {
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {
     // Clear once, then rest until there's something to draw.
-    if (!wasIdle) g.clearRect(0, 0, W, H);
+    if (!blank) g.clearRect(0, 0, W, H);
+    blank = true;
     wasIdle = true;
     return;
   }
@@ -426,6 +428,7 @@ function frame(now) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';
+  blank = false;
   const t0 = performance.now();
   try {
     VIS[visIndex].draw(g, W, H, a);

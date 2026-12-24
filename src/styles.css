@@ -442,8 +442,10 @@ body.snapping #visName, body.snapping #nowCard, body.snapping #qualBadge, body.s
    video, the picture sits above the bar (or can be hidden). – ✕ wait quietly
    in the top-right corner; drag the player by its art or title. */
 #miniGlow, #miniViz, #miniTime { display: none; }
-body.mini #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "stage" "bar"; }
-body.mini:not(.video-mode):not(.mini-vis) #app, body.mini.video-mode.mini-novid #app { grid-template-rows: 0 auto; }
+body.mini #app { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(112px, auto); grid-template-areas: "stage" "bar"; }
+/* The visualizer is always as big as the open picture (16:9), also while it's closed, so
+   opening and closing only uncovers it. (112px above and 16:9 here: see miniInner in main/util.js.) */
+body.mini #viz, body.mini #milkdrop { inset: auto 0 0; height: calc(round(56.25vw, 1px) + 1px); }
 body.mini:not(.video-mode):not(.mini-vis) #stage, body.mini.video-mode.mini-novid #stage { visibility: hidden; }
 body.mini #titlebar { display: none; }
 body.mini #queuePanel, body.mini #nowCard, body.mini #settings, body.mini #dlMenu, body.mini #urlBox,
