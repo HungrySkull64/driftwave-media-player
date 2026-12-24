@@ -2412,7 +2412,7 @@ const TRIP_HAZE = ['#7fb4c2', '#8a6fb0', '#a8508f', '#2f8078', '#a89a4e', '#7a55
 
 const tripVis = {
   name: 'Trip',
-  ear: makeEar(), bands: makeBands(8, 45, 9000, 0.12, 0.5),
+  ear: makeEar(), bands: makeBands(8, 45, 9000, 0.05, 0.3),
   warm: makePalette({ flow: 0.012, hold: [14, 22], home: TRIP_WARM, homeHold: [26, 38], vivid: 1 }),
   cool: makePalette({ flow: 0.03, hold: [14, 22], home: TRIP_COOL, homeHold: [26, 38], vivid: 1 }),
   haze: makePalette({ flow: 0.015, hold: [14, 22], home: TRIP_HAZE, homeHold: [22, 32] }),
@@ -2430,7 +2430,7 @@ const tripVis = {
       t: r(100), heat: 0, wait: 5, hits: 0, sizeAt: 0,
       // [now, speed, going to]: these glide
       angle: [this.ANGLES[0], 0, this.ANGLES[0]], size: [Math.log(this.LOOSE), 0, Math.log(this.SIZES[1])],
-      turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0,
+      turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0, pace: 0, time: r(100), waves: [], glowed: 9, vivid: 1, shimmer: 0, swing: 0, sway: 0,
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
       world: null, coming: null, mix: 0, age: 0, left: [], ready: true,
       full: 0, least: 1, most: 0, quiet: 0, // how full the sound is, its range lately, and seconds of a quiet part so far
@@ -2445,7 +2445,7 @@ const tripVis = {
   },
   /** The next shape for the mirrors: tighter while the song is heavy, loose only when it's calm. */
   next() {
-    this.hits = 0; this.wait = 8;
+    this.hits = 0; this.wait = 7;
     const others = this.ANGLES.filter((x) => Math.abs(x - this.angle[2]) > 0.01);
     this.angle[2] = this.world === 'room' && Math.random() < 0.5 ? Math.PI / 4 : others[Math.floor(Math.random() * others.length)];
     this.sizeAt = (this.sizeAt + 1) % this.SIZES.length;
@@ -2493,30 +2493,53 @@ const tripVis = {
     this.sun = easeTo(this.sun, 0.35 + 0.35 * Math.sin(this.t * 0.17) + heat * 0.45, dt, 0.5, 0.9);
     this.extra = easeTo(this.extra, heat, dt, 1.2, 2.5);
 
-    // kicks: the colours race ahead, then coast
+    // how fast everything goes: next to nothing in the thin parts of this song, flat out in the full ones
+    const room = Math.max(this.most - this.least, this.most * 0.25, 0.02);
+    const fullness = Math.max(0, Math.min(1, (this.full - this.least) / room));
+    this.pace = easeTo(this.pace, energy * (0.35 + 0.65 * Math.max(fullness, heat)), dt, 0.15, 0.6);
+    const pace = this.pace * this.pace;
+
+    // kicks and snares: a wave of new colour runs through the pattern, and the colours race ahead, then coast
     if (low.hit > 0.3) this.hits++;
-    this.rush = easeTo(this.rush, low.env * (0.5 + 0.5 * heat), dt, 0.04, 0.3);
-    this.flow = (this.flow + dt * (0.03 + 0.07 * energy + 0.12 * heat + 1.1 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
+    this.glowed += dt;
+    for (const [part, least, far] of [[low, 0.15, 0], [mid, 0.25, 1]]) {
+      if (part.hit < least || this.waves.length >= 6) continue;
+      // the glow keeps to about twice a second, however fast the beat
+      const glow = this.glowed > 0.45 ? part.hit * this.pace * (far ? 0.5 : 0.9) : 0;
+      if (glow) this.glowed = 0;
+      this.waves.push({ at: 0, by: (far ? 0.18 : 0.36) * (0.15 + 0.85 * part.hit) * (0.2 + 0.8 * this.pace), glow, far });
+    }
+    for (const w of this.waves) w.at += dt * 4.5;
+    // once a wave has crossed the pattern, its colours are simply where the colours are
+    this.waves = this.waves.filter((w) => w.at < 2.6 || (this.flow += w.by, false));
+    this.rush = easeTo(this.rush, low.env * (0.15 + 0.85 * this.pace), dt, 0.03, 0.22);
+    this.flow = (this.flow + dt * (0.02 + 0.3 * pace + 1.3 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
+    this.time += dt * (0.25 + 1.8 * pace + 3 * this.rush);
+    this.vivid = easeTo(this.vivid, 0.8 + 0.45 * this.pace, dt, 0.1, 0.6);
+    this.shimmer = easeTo(this.shimmer, high.env, dt, 0.04, 0.15);
 
     // the journey: new shapes every few seconds, a new world now and then
     this.wait -= dt * (0.6 + 0.4 * energy + 0.7 * heat);
-    if (this.wait <= 0 || (this.hits >= 16 && this.wait < 4)) this.next();
+    if (this.wait <= 0 || (this.hits >= 8 && this.wait < 4 && low.hit > 0.3)) this.next(); // in a busy part, on a kick
     this.age += dt;
     const rest = this.restful(a);
     if (this.mix > 0) {
       this.mix += dt / this.MELT;
       if (this.mix >= 1) { this.world = this.coming; this.coming = this.pick(); this.mix = 0; this.age = 0; }
     } else if (this.ready && rest) this.mix = 0.001;
-    const pull = 1 + 1.2 * heat;
+    const pull = 1 + 3 * pace;
     for (const x of [this.angle, this.size]) {
       x[1] += ((x[2] - x[0]) * pull - 2 * Math.sqrt(pull) * x[1]) * dt;
       x[0] += x[1] * dt;
     }
 
-    this.turn += this.way * dt * (0.05 + 0.1 * energy + 0.3 * heat);
-    const go = dt * (0.2 + 0.4 * energy + 1.6 * heat);
+    // kicks and snares swing the mirrors round and open and close the pattern, always eased so nothing jolts
+    this.swing = easeTo(this.swing, low.env * (0.4 + 0.6 * this.pace), dt, 0.09, 0.32);
+    this.sway = easeTo(this.sway, mid.env * (0.4 + 0.6 * this.pace), dt, 0.09, 0.32);
+    this.turn += this.way * dt * (0.03 + 0.2 * pace + 0.75 * this.swing);
+    const go = dt * (0.12 + 1.5 * pace);
     this.drift[0] += go; this.drift[1] += go * 0.37;
-    this.scroll += dt * (0.12 + 0.25 * energy + 0.45 * heat); // in pieces of glass, like drift is in squares
+    this.scroll += dt * (0.08 + 0.9 * pace); // in pieces of glass, like drift is in squares
   },
   /** The graphics card's side of it, made the first time Trip is shown. */
   start() {
@@ -2597,19 +2620,21 @@ const tripVis = {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
 
-    const slow = this.t, [angle] = this.angle, size = Math.exp(this.size[0]);
+    const slow = this.t, angle = this.angle[0] * (1 + 0.07 * this.sway), size = Math.exp(this.size[0] + 0.16 * this.swing);
     const inner = 0.5 * (1 + Math.tan(angle) - 1 / Math.cos(angle)), lean = 0.55 * Math.sin(slow * 0.13);
     const reach = size * Math.hypot(1 - inner, inner) * Math.cos(lean);
     const sun = size * (0.05 + 0.26 * Math.max(0, this.sun));
     const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     const eight = (pal) => Array.from({ length: 8 }, (_, i) => pal.rgb(i / 8)).flat().map((x) => x / 255);
     const colours = { uWarm: eight(this.warm), uCool: eight(this.cool), uHaze: eight(this.haze), uAcid: eight(this.acid) };
+    const waves = new Float32Array(24);
+    this.waves.forEach((v, i) => waves.set([v.at, v.by, v.glow, v.far], i * 4));
     const paint = ({ prog, at }, mix) => {
       const set = (name, ...v) => gl[`uniform${v.length}f`](at(name), ...v);
       gl.useProgram(prog);
       set('uRes', w, h);
       set('uDrift', this.drift[0], this.drift[1]);
-      set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5), ease(this.extra * 2.2 - 0.9));
+      set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5 + this.sway * 0.35), ease(this.extra * 2.2 - 0.9 + this.swing * 0.35));
       set('uTurn', this.turn); set('uFlow', this.flow);
       set('uSize', size); set('uAngle', angle);
       set('uCell', Math.max(8 / h, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09))));
@@ -2617,7 +2642,9 @@ const tripVis = {
       set('uEdge', reach - sun); set('uLean', lean);
       set('uSun', size * 0.24 * ease(this.extra * 1.8 - 0.7));
       set('uGlass', 0.02 + 0.03 * size); set('uScroll', this.scroll);
-      set('uTime', slow); set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * this.heat));
+      set('uTime', this.time); set('uVivid', this.vivid); set('uShimmer', this.shimmer); set('uWild', this.pace);
+      gl.uniform4fv(at('uWave'), waves);
+      set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * this.heat));
       set('uMix', mix); gl.uniform1fv(at('uBand'), this.bands.lv);
       for (const [name, list] of Object.entries(colours)) gl.uniform3fv(at(name), list);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
