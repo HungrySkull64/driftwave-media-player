@@ -31,7 +31,7 @@ body:
     attributes:
       label: Which version of Driftwave?
       description: It's under ⚙ › App. If Driftwave won't open, use the number in the name of the file you downloaded, or write "not sure".
-      placeholder: "1.5.2"
+      placeholder: "1.5.3"
     validations:
       required: true
   - type: textarea
