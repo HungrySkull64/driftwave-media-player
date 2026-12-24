@@ -120,11 +120,11 @@ void main() {
   flow = uFlow + uShimmer * .07 * sin(near * 38. - uTime * 5.);
   for (int i = 0; i < 6; i++) {
     float behind = uWave[i].x - (uWave[i].w > .5 ? far : near);
-    flow += uWave[i].y * smoothstep(0., .3, behind);
-    glow += uWave[i].z * smoothstep(0., .12, behind) * smoothstep(.75, .12, behind);
+    flow += uWave[i].y * smoothstep(0., .5, behind);
+    glow += uWave[i].z * smoothstep(0., .35, behind) * smoothstep(1.2, .35, behind);
   }
   // the fuller the music, the more colours at once; and the front of a wave shines in another one
-  vec3 c = turned(world(q, px), uWild * .75 * sin(near * 4.5 + far * 2. - uTime * .35) + 1.5 * glow);
+  vec3 c = turned(world(q, px), uWild * .75 * sin(near * 4.5 + far * 2. - uTime * .35) + 1.2 * glow);
   float light = dot(c, vec3(.3, .59, .11)), top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
   float rich = (top - low) / max(top, .02);         // only what has a colour lights up, so nothing goes white
   c = max(vec3(0), mix(vec3(light), c, uVivid + .35 * glow)) * (1. + glow * rich);
@@ -379,10 +379,10 @@ vec3 world(vec2 q, float px) {
       float R = (.2 + .22 * h.x) * (1. + .35 * uBand[int(h.y * 7.9)]), d = length(g) / R, e = px / uSize / size / R;
       if (d > 1.05) continue;
       float film = noise(g / R * 1.6 + h * 40. + uTime * .15);
-      vec3 skin = even(along(uAcid, d * d * .9 + film * .9 + h.x - flow), .5);
+      vec3 skin = even(along(uAcid, d * d * .9 + film * .9 + h.x - flow), .4);
       float in_ = smoothstep(1. + e, 1. - e, d);
       c = mix(c, skin, in_ * (.24 + .7 * pow(min(d, 1.), 4.)));
-      c += in_ * (.65 * smoothstep(.16, .06, length(g / R - vec2(-.38, .42))) + .25 * smoothstep(.09, .03, length(g / R - vec2(.42, -.45))));
+      c += in_ * skin * (1.1 * smoothstep(.16, .06, length(g / R - vec2(-.38, .42))) + .5 * smoothstep(.09, .03, length(g / R - vec2(.42, -.45))));
     }
   }
   return min(c, vec3(1));

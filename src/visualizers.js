@@ -2507,13 +2507,13 @@ const tripVis = {
       // the glow keeps to about twice a second, however fast the beat
       const glow = this.glowed > 0.45 ? part.hit * this.pace * (far ? 0.5 : 0.9) : 0;
       if (glow) this.glowed = 0;
-      this.waves.push({ at: 0, by: (far ? 0.18 : 0.36) * (0.15 + 0.85 * part.hit) * (0.2 + 0.8 * this.pace), glow, far });
+      this.waves.push({ at: 0, by: (far ? 0.13 : 0.26) * (0.15 + 0.85 * part.hit) * (0.2 + 0.8 * this.pace), glow, far });
     }
-    for (const w of this.waves) w.at += dt * 4.5;
+    for (const w of this.waves) w.at += dt * 3.8;
     // once a wave has crossed the pattern, its colours are simply where the colours are
     this.waves = this.waves.filter((w) => w.at < 2.6 || (this.flow += w.by, false));
     this.rush = easeTo(this.rush, low.env * (0.15 + 0.85 * this.pace), dt, 0.03, 0.22);
-    this.flow = (this.flow + dt * (0.02 + 0.3 * pace + 1.3 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
+    this.flow = (this.flow + dt * (0.02 + 0.12 * pace + 0.55 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
     this.time += dt * (0.25 + 1.8 * pace + 3 * this.rush);
     this.vivid = easeTo(this.vivid, 0.8 + 0.45 * this.pace, dt, 0.1, 0.6);
     this.shimmer = easeTo(this.shimmer, high.env, dt, 0.04, 0.15);
