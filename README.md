@@ -10,7 +10,7 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
-- **20 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, **and two calm ones** for podcasts and audiobooks, with auto-switch, favorites and your own rotation.
+- **21 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, **and two calm ones** for podcasts and audiobooks, with auto-switch, favorites and your own rotation.
 - **Open with Driftwave:** double-click files in Explorer, or set Driftwave as the default player.
 - **Links (experimental):** paste a YouTube, Twitch or Kick link, a radio stream or a direct media URL. Timestamps work, dubbed videos start in the original language, and you can save what's playing.
 - **Gapless playback and crossfade**, a 10-band **EQ** (presets or your own) and **playback speed** from 0.25× to 2×.
@@ -93,7 +93,7 @@ While a link plays, the bar names the site it comes from, with tiny bars that mo
 After you paste a link, choose **Stream** (or press Enter) or **Download** (video, or audio as MP3 or M4A). While a link is playing, a **⬇** button in the bar saves it too. Saved files go to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
 
 ## Visualizers
-Twenty trippy modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula and Liquid, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. **Moonlight** and **Hush** are the calm ones, good for podcasts, audiobooks and mellow music: slow and soft, with Moonlight's lake swelling with the sound and a shooting star now and then, and Hush's silk threads opening into petals. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
+Twenty-one trippy modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula, Liquid and Null, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. **Moonlight** and **Hush** are the calm ones, good for podcasts, audiobooks and mellow music: slow and soft, with Moonlight's lake swelling with the sound and a shooting star now and then, and Hush's silk threads opening into petals. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
 
 Want to add one? Each visualizer is a small object in [`src/visualizers.js`](src/visualizers.js) with a `draw()` function that gets the canvas and the current audio levels.
 
@@ -146,7 +146,7 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 The files in `src/app/` are plain scripts loaded in order by `index.html` and share one scope, so a file may only use, *while loading*, things defined in itself or an earlier file. `npm run check` catches mistakes. CI runs the check, lint and tests before every build.
 
 ## Roadmap
-Done so far: player, 20 visualizers plus Milkdrop and two calm ones, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.
+Done so far: player, 21 visualizers plus Milkdrop and two calm ones, video, installer and Open with, media keys, gapless and crossfade, EQ, links and saving, speed and language, subtitles, mini player, snapshots, sleep timer, volume levelling and playlist links.
 
 Maybe next: more visualizers, lyrics. Ideas are welcome in [Issues](https://github.com/HungrySkull64/driftwave-media-player/issues), and bugs go in the [bug report form](https://github.com/HungrySkull64/driftwave-media-player/issues/new?template=bug_report.yml).
 
