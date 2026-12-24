@@ -242,14 +242,21 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #urlBox { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(640px, 90vw);
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .5); z-index: 20; }
-#urlInput { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+/* One link looks like a plain text field; more links make it grow, up to six lines. */
+#urlInput { display: block; width: 100%; resize: none; field-sizing: content; line-height: 20px; max-height: 140px; min-height: 40px;
+  white-space: pre; overflow: auto; scrollbar-width: none; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   color: var(--text); font: inherit; font-size: 14px; padding: 9px 12px; outline: none; user-select: text; }
 #urlInput:focus { border-color: var(--accent); }
 #urlInput { padding-right: 38px; }
-.url-close { position: absolute; top: 16px; right: 16px; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 13px; z-index: 1; }
+.url-close { position: absolute; top: 16px; right: 16px; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 13px; z-index: 1;
+  background: var(--bg); box-shadow: -6px 0 6px var(--bg); /* long links pass under it */ }
 .url-close:hover { color: var(--text); background: #1f1f30; }
 #urlStatus { font-size: 12px; color: var(--muted); padding: 6px 4px 0; min-height: 0; text-align: center; }
 #urlStatus:empty { display: none; }
+#urlStatus, #dlStatus { white-space: pre-line; overflow-wrap: anywhere; }
+.dl-line { display: flex; align-items: center; gap: 10px; }
+.dl-line > div { flex: 1; min-width: 0; }
+.dl-line .link { font-size: 12px; color: var(--accent2); }
 /* After a link is pasted: Stream (Enter) or Download (video, or audio as MP3 / M4A).
    The box stays just the link; the two buttons hang below it in a small centred
    pill, and the download choices open under that. */
@@ -257,7 +264,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
   display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .url-actions { display: flex; gap: 6px; padding: 5px; border-radius: 999px; background: var(--panel);
   border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
-.url-act { width: 128px; padding: 7px 14px; border-radius: 999px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+.url-act { min-width: 128px; white-space: nowrap; padding: 7px 14px; border-radius: 999px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
 .url-act:hover, .url-act.on { border-color: var(--accent); }
 .url-act.on { color: var(--accent2); }
 .url-act.primary { color: #0b0b12; font-weight: 600; border-color: transparent;
@@ -270,7 +277,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 .url-opt { padding: 8px 10px; border-radius: 999px; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
 .url-opt:hover:not(:disabled), .url-opt[aria-expanded="true"] { border-color: var(--accent); }
 .url-opt:disabled { opacity: .5; cursor: default; }
-.url-opt .sub { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.url-opt .sub { display: inline; font-size: 11px; color: var(--muted); margin-left: 4px; }
 .url-opt .caret { color: var(--muted); display: inline-block; transition: transform .15s; }
 .url-opt[aria-expanded="true"] .caret { transform: rotate(180deg); }
 .url-dir { font-size: 11px; color: var(--muted); padding: 2px 2px 0; text-align: center; line-height: 1.6; }
@@ -359,6 +366,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #dlMenu { position: fixed; right: 18px; bottom: 78px; z-index: 15; width: 280px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 6px; }
+#dlMenu.only-status > :not(.dl-line) { display: none; }
 #dlMenu .dl-opt { text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: var(--bg); border: 1px solid var(--line); }
 #dlMenu .dl-opt:hover { border-color: var(--accent); }
 #dlMenu .dl-audio { text-align: left; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: var(--bg); border: 1px solid var(--line); display: flex; justify-content: space-between; }

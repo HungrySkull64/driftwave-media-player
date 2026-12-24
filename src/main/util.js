@@ -3,7 +3,7 @@
 // with plain Node: `npm test`.
 const path = require('path');
 
-const isYouTube = (u) => /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname);
+const { isYouTube, playlistOf } = require('../app/linktext');
 
 /** "2406", "2406s", "40m6s", "1h2m3s" -> seconds */
 function parseStart(t) {
@@ -21,19 +21,6 @@ function cleanYouTubeUrl(u) {
   const m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{6,})/);
   if (m) id = m[2];
   return { url: id ? `https://www.youtube.com/watch?v=${id}` : u.href, start };
-}
-
-// ---------------------------------------------------------------- Playlists
-/** Is this a playlist link? Returns the list's own address (and where to start). */
-function playlistOf(u) {
-  if (isYouTube(u)) {
-    const list = u.searchParams.get('list');
-    // Mixes (RD…) never end; Liked / Watch later need signing in.
-    if (!list || /^(RD|UL|LL|WL)/.test(list)) return null;
-    return { url: `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}`, startId: u.searchParams.get('v') || null };
-  }
-  if (/\/sets\/|\/album\/|\/playlists?\b/i.test(u.pathname)) return { url: u.href, startId: null };
-  return null;
 }
 
 function cookieHeader(cookies) {

@@ -317,21 +317,25 @@
         <button data-mode="audio" class="dl-opt" title="Best quality, no conversion">M4A</button>
       </div>
       <div class="dl-dir"><span id="dlDir"></span> <button id="dlChange" class="link">change</button></div>
-      <div id="dlStatus"></div>
+      <div class="dl-line"><div id="dlStatus"></div><button id="dlStop" class="link hidden" title="Stop saving, and forget the ones still waiting">Stop</button></div>
       <div class="hint">Only save things you have the right to. <a id="dlTerms" href="#">Why?</a></div>
     </div>
 
     <div id="urlBox" class="hidden">
       <button id="urlClose" class="url-close" title="Close (Esc)" aria-label="Close">✕</button>
-      <input id="urlInput" type="text" spellcheck="false"
-             placeholder="Paste a link: stream, radio, YouTube, Twitch…  (Enter to play, Esc to close)" />
+      <textarea id="urlInput" rows="1" spellcheck="false" aria-label="Links, one per line"
+                placeholder="Paste a link, several links, or a whole playlist  (Enter to play)"></textarea>
       <!-- Stream / Download hang just below the box, centred. -->
       <div class="url-under">
         <div id="urlActions" class="url-actions hidden">
           <button id="urlStream" class="url-act primary" title="Play it now (Enter)">▶ Stream</button>
           <button id="urlDl" class="url-act" aria-expanded="false" title="Save it instead">⬇ Download</button>
+          <button id="urlQueue" class="url-act" title="Play it later, without stopping what's on now">＋ Up next</button>
         </div>
         <div id="urlDlOpts" class="url-dl hidden">
+          <div id="urlWhole" class="chips url-whole hidden">
+            <button data-v="one">This video</button><button data-v="all">Whole playlist</button>
+          </div>
           <div class="url-row">
             <button id="urlVideo" class="url-opt" aria-expanded="false">Video <span class="caret">▾</span></button>
             <button id="urlAudio" class="url-opt" aria-expanded="false">Audio <span class="caret">▾</span></button>
@@ -348,7 +352,7 @@
           <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button><a id="urlTerms" href="#">Only save what you have the right to</a></div>
         </div>
       </div>
-      <div id="urlStatus"></div>
+      <div class="dl-line"><div id="urlStatus"></div><button id="urlStop" class="link hidden" title="Stop saving, and forget the ones still waiting">Stop</button></div>
     </div>
 
     <div id="keys" class="hidden" role="dialog" aria-label="Keyboard shortcuts">
@@ -370,7 +374,7 @@
           <kbd>V</kbd><span>Next visualizer (Shift+V for previous). On a video: show the visualizer</span>
           <kbd>F</kbd><span>Fullscreen</span>
           <kbd>Ctrl+O</kbd><span>Open files (Ctrl+Shift+O for a folder)</span>
-          <kbd>Ctrl+L</kbd><span>Open a link</span>
+          <kbd>Ctrl+L</kbd><span>Open links or a playlist (Shift+Enter starts a new line)</span>
         </div>
         <div class="hint">Click the video or visuals to pause, double-click for fullscreen. Scroll over the timebar to skip 5 seconds, or over the volume to change it. Right-click 📷 to open your snapshots. Press ? or Esc to close.</div>
       </div>
@@ -383,6 +387,7 @@
   <script src="vendor/hls.min.js"></script>
   <script src="trip-worlds.js"></script>
   <script src="visualizers.js"></script>
+  <script src="app/linktext.js"></script>
   <script src="app/core.js"></script>
   <script src="app/media.js"></script>
   <script src="app/queue.js"></script>
@@ -397,6 +402,8 @@
   <script src="app/visuals.js"></script>
   <script src="app/minimenu.js"></script>
   <script src="app/listen.js"></script>
+  <script src="app/downloads.js"></script>
+  <script src="app/linkbox.js"></script>
   <script src="app/extras.js"></script>
 </body>
 </html>

@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld('driftwave', {
   linkEvent: (ev) => ipcRenderer.send('link-event', ev),
   /** Save a link: 'video' (best), 'video1080', 'video720', 'mp3' or 'audio' (M4A). */
   download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
+  stopDownload: () => ipcRenderer.invoke('stop-download'),
+  /** Every link in a playlist link, and a YouTube video's title. */
+  listLink: (url) => ipcRenderer.invoke('list-link', url),
+  linkTitle: (url) => ipcRenderer.invoke('link-title', url),
   onDownloadStatus: (cb) => ipcRenderer.on('download-status', (_e, msg) => cb(msg)),
   downloadDir: () => ipcRenderer.invoke('download-dir'),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),

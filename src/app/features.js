@@ -465,9 +465,9 @@ nowPlayingEl.addEventListener('mouseleave', () => showInfo(false));
 infoCard.addEventListener('mouseenter', () => clearTimeout(infoTimer));
 infoCard.addEventListener('mouseleave', () => showInfo(false));
 
-// ---------- Playlist links ----------
-// Each video in a playlist joins Up next straight away; its stream is only
-// looked up when it's about to play (stream links expire after a few hours).
+// ---------- Links in Up next ----------
+// Every link (or video in a playlist) joins Up next straight away; its stream is
+// only looked up when it's about to play (stream links expire after a few hours).
 const LINK_TTL = 4 * 3600e3;
 /**
  * The sharpest picture worth asking for: 1080p, or 1440p/4K when the screen
@@ -497,11 +497,48 @@ function linkFields(res, link) {
 }
 // A link that was just looked up hasn't tried anything yet.
 const FRESH_LINK = { triedFallback: false, triedSafe: false, triedCache: false, waited: false, retries: 0, picRetries: 0 };
+const pendingTrack = (link, name) => ({ file: null, filename: name, name, url: null, stream: true, pending: true, pageUrl: link });
+const playlistTracks = (res) => res.entries.map((e, i) => pendingTrack(e.url, e.title || `Track ${i + 1}`));
+const playlistNote = (res) => (res.more ? `Added the first ${res.entries.length} from “${res.title}”` : `Added ${res.entries.length} from “${res.title}”`);
+/** A playlist link waiting in Up next turns into its videos, in the same place. */
+function unfoldPlaylist(t, res) {
+  const i = tracks.indexOf(t);
+  if (i < 0) return;
+  const list = playlistTracks(res);
+  tracks.splice(i, 1, ...list);
+  if (i === current) { current = i + res.start; t.unfolded = tracks[current]; } else if (i < current) current += list.length - 1;
+  dragFrom = -1; // everything below has moved
+  renderQueue();
+  updateNowPlaying();
+  prefetchNext();
+  showToast(playlistNote(res), 2500);
+}
+/** Add links to Up next. They get their names (and playlists their videos) in the background. */
+async function addLinks(links, playNow) {
+  const list = links.map((l) => pendingTrack(l, l.replace(/^https?:\/\/(www\.)?/i, '')));
+  addTracks(list, playNow);
+  prefetchNext();
+  const waiting = (t) => t.pending && !t.resolving && tracks.includes(t);
+  // YouTube tells a video's name right away; anything else needs a full look.
+  const quick = (t) => /^YouTube$/.test(siteName(t.pageUrl)) && !playlistKind(t.pageUrl);
+  const nameQuick = async () => {
+    for (const t of list.filter(quick)) {
+      const title = waiting(t) && await window.driftwave.linkTitle(t.pageUrl);
+      if (!title || !t.pending) continue;
+      t.name = t.filename = title;
+      if (dragFrom < 0) renderQueue();
+      if (tracks[current] === t) els.title.textContent = title;
+    }
+  };
+  const nameOthers = async () => { for (const t of list) if (!quick(t) && waiting(t)) await resolveLater(t); };
+  await Promise.all([nameQuick(), nameOthers()]);
+}
 function resolveLater(t) {
   if (!t.resolving) {
     t.resolving = lookUpLink(t.pageUrl).then((res) => {
       t.resolving = null;
-      if (!res?.ok || res.playlist) { t.failed = res?.error || 'not a single video'; return false; }
+      if (res?.ok && res.playlist) { unfoldPlaylist(t, res); return false; }
+      if (!res?.ok) { t.failed = res?.error || 'no answer'; return false; }
       Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { pending: false, playedOk: false });
       if (res.title) { t.name = res.title; t.filename = res.title; }
       delete t.subsList; delete t.subIdx;
@@ -541,6 +578,7 @@ function playPending(i, autoplay, goingBack = false) {
   updateDownloadButton();
   els.subtitle.textContent = 'Finding the stream…';
   resolveLater(t).then((ok) => {
+    if (t.unfolded && tracks[current] === t.unfolded) return playIndex(current, autoplay, goingBack);
     if (tracks[current] !== t) return;
     if (ok) return playIndex(current, autoplay, goingBack);
     els.subtitle.textContent = `Can't play this one (${t.failed}), skipping…`;

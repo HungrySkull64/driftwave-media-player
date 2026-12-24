@@ -18,9 +18,9 @@ const { BrowserWindow, app, dialog, ipcMain, nativeImage, session, shell } = req
 const fs = require('fs');
 const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniOptions, setMiniOption, snapMini, miniDrag, winControl } = require('./main/window');
-const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, resolveUrl } = require('./main/links');
+const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
-const { downloadLink, saveSnapshot, showSaved, showSnapshots } = require('./main/saving');
+const { downloadLink, saveSnapshot, showSaved, showSnapshots, stopDownload } = require('./main/saving');
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
 const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
@@ -75,6 +75,9 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('read-playlist', (_e, file) => readPlaylist(file));
   ipcMain.handle('save-playlist', (_e, entries) => savePlaylist(getWin(), entries));
   ipcMain.handle('download-link', (e, url, mode) => downloadLink(e.sender, url, mode));
+  ipcMain.handle('stop-download', () => stopDownload());
+  ipcMain.handle('list-link', (_e, url) => listLink(String(url)));
+  ipcMain.handle('link-title', (_e, url) => linkTitle(String(url)));
   ipcMain.handle('download-dir', () => getDownloadDir());
   ipcMain.handle('choose-download-dir', async () => {
     const r = await dialog.showOpenDialog(getWin(), { title: 'Save downloads to…', defaultPath: getDownloadDir(), properties: ['openDirectory', 'createDirectory'] });
@@ -182,7 +185,7 @@ if (!app.requestSingleInstanceLock()) {
     cleaned = true;
     for (const job of soundJobs.values()) { try { job.kill(); } catch { /* gone */ } }
     try { fs.rmSync(path.join(app.getPath('userData'), 'link-cache'), { recursive: true, force: true }); } catch { /* in use */ }
-    Promise.race([session.defaultSession.clearCache(), new Promise((r) => setTimeout(r, 1500))])
+    Promise.race([Promise.all([stopDownload(), session.defaultSession.clearCache()]), new Promise((r) => setTimeout(r, 1500))])
       .catch(() => {}).finally(() => app.quit());
   });
 }

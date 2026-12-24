@@ -1,6 +1,6 @@
 'use strict';
 // Links: turning a page (YouTube, Twitch, Bandcamp…) into a playable stream, playlists, captions, the local stream relay.
-const { app, session } = require('electron');
+const { app, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -246,20 +246,46 @@ function youTubeSubs(json) {
   for (const s of list) subUrls.add(s.url);
   return list;
 }
+const PLAYLIST_MAX = 500;
 async function listPlaylist(bin, pl) {
-  const json = JSON.parse(await run(bin, ['--flat-playlist', '--no-warnings', ...impersonateFor(pl.url), '--playlist-end', '500', '-J', pl.url], 120000));
+  const json = JSON.parse(await run(bin, ['--flat-playlist', '--no-warnings', ...impersonateFor(pl.url), '--playlist-end', String(PLAYLIST_MAX), '-J', pl.url], 120000));
   if (!Array.isArray(json.entries)) return null;
-  let entries = json.entries.filter((e) => e && !/^\[(private|deleted)/i.test(e.title || '')).map((e) => {
+  const entries = json.entries.filter((e) => e && !/^\[(private|deleted)/i.test(e.title || '')).map((e) => {
     let link = e.url || e.webpage_url || '';
     if (!/^https?:/i.test(link) && e.id && /youtube/i.test(e.ie_key || json.extractor || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
     return { id: e.id || '', title: e.title || '', url: link };
   }).filter((e) => /^https?:/i.test(e.url));
-  if (pl.startId) {
-    const i = entries.findIndex((e) => e.id === pl.startId);
-    if (i > 0) entries = entries.slice(i);
-  }
   if (entries.length < 2) return null;
-  return { title: json.title || 'Playlist', entries: entries.map(({ title, url }) => ({ title, url })) };
+  // A video opened from a playlist: the whole list, starting at that video. If it
+  // isn't among them (removed, or past the limit), play the video itself instead.
+  const start = pl.startId ? entries.findIndex((e) => e.id === pl.startId) : 0;
+  if (start < 0) return null;
+  return { title: json.title || 'Playlist', start, more: json.entries.length >= PLAYLIST_MAX, entries: entries.map(({ title, url }) => ({ title, url })) };
+}
+
+/** What's in a playlist link, for saving all of it. No entries: it's a single link after all. */
+async function listLink(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
+    const pl = playlistOf(u);
+    const list = pl && await listPlaylist(await ensureYtDlp(), { ...pl, startId: null });
+    return { ok: true, entries: list?.entries || [], more: !!list?.more };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
+/** A YouTube video's title, from the small public answer YouTube gives for embedding. */
+async function linkTitle(url) {
+  try {
+    const u = new URL(url);
+    if (!isYouTube(u)) return null;
+    const ask = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(cleanYouTubeUrl(u).url)}`;
+    const res = await net.fetch(ask, { signal: AbortSignal.timeout(10000) });
+    const { title } = res.ok ? await res.json() : {};
+    return typeof title === 'string' && title.trim() ? title.trim().slice(0, 300) : null;
+  } catch { return null; }
 }
 
 async function extract(bin, url, maxRes) {
@@ -365,4 +391,4 @@ async function cacheLink(sender, pageUrl) {
   }
 }
 
-module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, resolveUrl, subUrls };
+module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, resolveUrl, subUrls };

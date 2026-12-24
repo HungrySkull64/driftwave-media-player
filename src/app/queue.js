@@ -37,9 +37,10 @@ function applyTags(t, tags) {
 }
 
 // ---------- Queue ----------
-function addTracks(list, playNow) {
+/** Add songs to Up next. `playNow` starts the first one (or number `from` in the list). */
+function addTracks(list, playNow, from = 0) {
   if (!list.length) return;
-  const startIndex = tracks.length;
+  const startIndex = tracks.length + from;
   tracks.push(...list);
   renderQueue();
   els.empty.classList.add('hidden');

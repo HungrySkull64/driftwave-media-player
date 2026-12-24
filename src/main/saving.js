@@ -3,9 +3,9 @@
 const path = require('path');
 const { shell } = require('electron');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
-const { helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
+const { helperOptions, systemTool, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
 const { isProtected, protectedText } = require('./util');
 const { canListen } = require('./listen');
 
@@ -83,27 +83,31 @@ const YT_403_RETRIES = [
   ['-4', '--extractor-args', 'youtube:player_client=android'],
   ['-4', '--extractor-args', 'youtube:player_client=mweb'],
 ];
-async function ytDownload(bin, args, onProgress) {
+// `job` (optional) lets stopDownload() end the running helper.
+async function ytDownload(bin, args, onProgress, job = {}) {
   const url = args[args.length - 1];
   const js = await jsRuntimeFor(url);
   try {
-    return await ytDownloadOnce(bin, [...js, ...ytWorkaround(url), ...args], onProgress);
+    return await ytDownloadOnce(bin, [...js, ...ytWorkaround(url), ...args], onProgress, job);
   } catch (err) {
-    if (!/HTTP Error 403/i.test(err.message) || !isYtUrl(url)) throw err;
+    if (job.stopped || !/HTTP Error 403/i.test(err.message) || !isYtUrl(url)) throw err;
     for (const extra of YT_403_RETRIES) {
-      try { return await ytDownloadOnce(bin, [...js, ...extra, ...args], onProgress); } catch { /* next way */ }
+      try { return await ytDownloadOnce(bin, [...js, ...extra, ...args], onProgress, job); } catch { if (job.stopped) break; /* else the next way */ }
     }
     throw err;
   }
 }
-function ytDownloadOnce(bin, args, onProgress) {
+function ytDownloadOnce(bin, args, onProgress, job) {
   return new Promise((resolve, reject) => {
+    if (job.stopped) return reject(new Error('Stopped'));
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
     const p = spawn(bin, ['--encoding', 'utf-8', ...args], { ...helperOptions(), env: ytEnv(bin) });
+    job.child = p;
     let out = '', err = '';
     p.stdout.on('data', (d) => {
       out += d;
       for (const line of String(d).split(/\r?\n/)) {
+        if (line.startsWith('TITLE:')) job.onTitle?.(line.slice(6).trim());
         const m = line.match(/^dl:\s*([\d.]+)%\|(.*)$/) || line.match(/^dl:\s*([\d.]+)%/);
         if (!m) continue;
         // Speed (bytes/s), seconds left, bytes so far and in total ("NA" when unknown).
@@ -119,7 +123,7 @@ function ytDownloadOnce(bin, args, onProgress) {
         resolve(file ? file.slice(5).trim() : null);
       } else {
         const line = err.trim().split('\n').pop() || `yt-dlp exited with ${code}`;
-        reject(new Error(line.replace(/^ERROR:\s*/, '').split('; please report')[0].slice(0, 180)));
+        reject(new Error(line.replace(/^ERROR:\s*/, '').split('; please report')[0].replace(/ \(caused by .*/, '').slice(0, 180)));
       }
     });
   });
@@ -135,19 +139,27 @@ const VIDEO_FORMATS = {
   video720: ['mp4', ['-S', 'res:720,vcodec:h264,acodec:aac']],
 };
 
+// One download at a time: the window keeps the queue and asks for the next one
+// when this returns. Unfinished files wait in their own folder, so stopping (or
+// a failure) leaves nothing half-done among your saved files.
+let saving = null;
 async function downloadLink(sender, pageUrl, mode) {
   const send = (msg) => { if (!sender.isDestroyed()) sender.send('download-status', msg); };
+  if (saving) return { ok: false, error: 'Another download is still running' };
+  const job = saving = { stopped: false, child: null, onTitle: (title) => send({ state: 'title', title }) };
+  let unfinished = null;
   try {
     const u = new URL(pageUrl);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links can be saved');
     const bin = await ensureYtDlp();
     const dir = getDownloadDir();
+    unfinished = path.join(dir, '.driftwave-unfinished');
     fs.mkdirSync(dir, { recursive: true });
     const common = [
       '--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--progress',
       '--progress-template', 'download:dl:%(progress._percent_str)s|%(progress.speed)s|%(progress.eta)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s',
-      '-P', dir, '-o', '%(title).150B [%(id)s].%(ext)s',
-      '--print', 'after_move:FILE:%(filepath)s',
+      '-P', dir, '-P', `temp:${unfinished}`, '-o', '%(title).150B [%(id)s].%(ext)s',
+      '--print', 'before_dl:TITLE:%(title)s', '--print', 'after_move:FILE:%(filepath)s',
     ];
     const onProgress = (pct, more) => send({ state: 'progress', pct, ...more });
     send({ state: 'progress', pct: 0 });
@@ -156,27 +168,45 @@ async function downloadLink(sender, pageUrl, mode) {
       // MP3 plays everywhere; converting to it needs FFmpeg.
       const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
       const extra = ff ? ['--ffmpeg-location', ff] : [];
-      file = await ytDownload(bin, [...common, ...extra, '-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', u.href], onProgress);
+      file = await ytDownload(bin, [...common, ...extra, '-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--embed-metadata', u.href], onProgress, job);
     } else if (mode === 'audio') {
-      file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress);
+      file = await ytDownload(bin, [...common, '-f', 'ba[ext=m4a]/ba/b', u.href], onProgress, job);
     } else if (VIDEO_FORMATS[mode]) {
       // The best picture and sound are usually separate streams (a ready-made
       // file with both is often only 360p), so fetch both and join them with FFmpeg.
       const ff = await ensureFfmpeg((text) => send({ state: 'status', text }));
       const extra = ff ? ['--ffmpeg-location', ff] : [];
       const [container, sort] = VIDEO_FORMATS[mode];
-      file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*+ba/b', ...sort, '--merge-output-format', container, u.href], onProgress);
+      file = await ytDownload(bin, [...common, ...extra, '-f', 'bv*+ba/b', ...sort, '--merge-output-format', container, u.href], onProgress, job);
     } else {
       throw new Error('Unknown download type');
     }
     if (file) savedFiles.add(file);
-    send({ state: 'done', file, dir });
     return { ok: true, file };
   } catch (err) {
-    const error = isProtected(err.message) ? protectedText(pageUrl, canListen()) : err.message || String(err);
-    send({ state: 'error', error });
-    return { ok: false, error };
+    if (job.stopped) return { ok: false, stopped: true };
+    return { ok: false, error: isProtected(err.message) ? protectedText(pageUrl, canListen()) : err.message || String(err) };
+  } finally {
+    // Windows may hold on to a file for a moment after its program ends.
+    if (unfinished) await fs.promises.rm(unfinished, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    saving = null;
+    job.finished?.();
   }
 }
 
-module.exports = { downloadLink, saveSnapshot, showSaved, showSnapshots, ytDownload };
+/** Stop the running download; resolves once it has ended and tidied up. */
+function stopDownload() {
+  const job = saving;
+  if (!job) return Promise.resolve();
+  job.stopped = true;
+  const done = new Promise((resolve) => { job.finished = resolve; });
+  const p = job.child;
+  if (p && p.exitCode === null) {
+    // On Windows yt-dlp runs as two programs (plus FFmpeg), so end all of them.
+    if (process.platform === 'win32') execFile(systemTool('taskkill'), ['/PID', String(p.pid), '/T', '/F'], helperOptions(), () => {});
+    else p.kill();
+  }
+  return done;
+}
+
+module.exports = { downloadLink, saveSnapshot, showSaved, showSnapshots, stopDownload, ytDownload };
