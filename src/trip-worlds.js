@@ -311,10 +311,10 @@ vec3 world(vec2 q, float px) {
   vec2 v = q * 2.1 + uDrift * .012 + 80.;
   vec2 w = vec2(cloud(v * 1.3 + uTime * .025), cloud(v * 1.3 + 9.1 - uTime * .02)) - .5;
   float a = abs(noise(v * 1.4 + 2.6 * w) - .5), b = abs(noise(v * 2.9 + 3.4 * w + 5.) - .5), c3 = abs(noise(v * 6. + 4. * w + 15.) - .5);
-  float fat = .008 + .008 * uNeon;
-  vec3 one = even(along(uCool, w.x * 2. - uFlow), .36), two = even(along(uAcid, w.y * 2. + uFlow + .3), .3);
+  float fat = .014 + .008 * uNeon;
+  vec3 one = even(along(uCool, w.x * 2. - uFlow), .52), two = even(along(uAcid, w.y * 2. + uFlow + .3), .42);
   vec3 c = even(along(uHaze, w.x + w.y - uFlow * .4), .05 + .16 * smoothstep(-.1, .35, w.x + w.y));
-  c += one * (.9 * smoothstep(fat + .012, fat, a) + .5 * exp(-a * 16.));
+  c += one * (.9 * smoothstep(fat + .012, fat, a) + .4 * exp(-a * 16.));
   c += two * (.8 * smoothstep(fat * .8 + .014, fat * .8, b) + .35 * exp(-b * 18.));
   c += two * .5 * smoothstep(.035, .01, c3) * smoothstep(.2, .05, min(a, b));
   return min(c + .3 * smoothstep(fat, .0, a), vec3(1));
