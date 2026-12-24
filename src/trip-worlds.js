@@ -101,7 +101,7 @@ void main() {
   point = p; middle = mid; corner = vec2(uSize, up) - mid;
   vec2 q = (p - mid) / uSize;
   // a new world seeps in through the old one in patches that follow the mirrors
-  float seep = uMix >= 1. ? 1. : smoothstep(0., .35, uMix * 1.35 - cloud(q * 3. + 11.) * .6 - .2);
+  float seep = uMix >= 1. ? 1. : smoothstep(0., 1., uMix * 2. - smoothstep(.2, .8, cloud(q * 2.2 + 11.)));
   if (seep <= 0.) discard;
   color = vec4(world(q, px), seep);
 }`;

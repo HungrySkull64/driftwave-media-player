@@ -2389,7 +2389,8 @@ const hush = {
 // -------------------------------------------------------------------- Trip
 // Little worlds seen through a kaleidoscope that never opens: a neon grid with
 // glass suns, coloured clouds, a room of lanterns, stone tiles, ink, eyes, gems
-// and more (trip-worlds.js). One dissolves into the next every 15 to 20 seconds,
+// and more (trip-worlds.js). Each stays for a minute and a half or more and then
+// melts slowly into the next, in a quieter part of the song rather than a heavy one,
 // while the mirrors keep gliding between a few big pieces and a field of small
 // rosettes. It runs on the graphics card (WebGL), as every point of the picture is
 // folded back and forth between the mirrors.
@@ -2411,6 +2412,7 @@ const tripVis = {
   haze: makePalette({ flow: 0.015, hold: [14, 22], home: TRIP_HAZE, homeHold: [22, 32] }),
   acid: makePalette({ flow: 0.02, hold: [12, 18], home: TRIP_ACID, homeHold: [16, 24], vivid: 1 }),
   worlds: Object.keys(TRIP_WORLDS),
+  STAY: 80, LAST: 135, MELT: 15, // seconds: the least and the most a world has to itself, and the change-over
   // mirror angles (how many petals) and sizes (how many rosettes)
   ANGLES: [6, 4, 5, 8, 6, 7, 3.5].map((n) => Math.PI / n), SIZES: [0.85, 0.5, 0.32, 0.62, 0.4, 0.24], LOOSE: 1,
   reset() {
@@ -2423,7 +2425,8 @@ const tripVis = {
       angle: [this.ANGLES[0], 0, this.ANGLES[0]], size: [Math.log(this.LOOSE), 0, Math.log(this.SIZES[1])],
       turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0,
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
-      world: null, coming: null, mix: 0, stay: 12, left: [], ready: true,
+      world: null, coming: null, mix: 0, age: 0, left: [], ready: true,
+      full: 0, least: 1, most: 0, quiet: 0, // how full the sound is, its range lately, and seconds of a quiet part so far
     });
     this.world = this.pick(); this.coming = this.pick();
   },
@@ -2441,6 +2444,26 @@ const tripVis = {
   pick() {
     if (!this.left.length) this.left = this.worlds.filter((x) => x !== this.world);
     return this.left.splice(Math.floor(Math.random() * this.left.length), 1)[0] ?? this.world;
+  },
+  /**
+   * Is this a good moment to move on? Not before a world has had its time. Then
+   * at the first quieter part, judged by how full the sound is between the
+   * thinnest and fullest this song has been lately; the longer it's been, the less
+   * quiet it has to be. A chorus or a drop is left alone until LAST.
+   */
+  restful(a) {
+    let sum = 0;
+    const n = Math.round(a.freq.length * 0.78);
+    for (let i = 0; i < n; i++) sum += a.freq[i];
+    this.full = easeTo(this.full, sum / n / 255, a.dt, 1, 1);
+    const { full, age, STAY, LAST } = this;
+    this.most = Math.max(full, easeTo(this.most, full, a.dt, 1, 90));
+    this.least = Math.min(full, easeTo(this.least, full, a.dt, 90, 90));
+    const late = Math.max(0, (age - STAY) / (LAST - STAY)), range = this.most - this.least;
+    // a song that hardly changes has no quiet parts to wait for: just give it a while
+    const low = range < this.most * 0.12 ? late > 0.5 : full < this.least + range * (0.35 + 0.25 * late);
+    this.quiet = low ? this.quiet + a.dt : 0;
+    return age >= LAST || (age >= STAY && this.quiet > 1.2);
   },
   listen(a) {
     const { ear } = this, dt = a.dt;
@@ -2463,11 +2486,12 @@ const tripVis = {
     // the journey: new shapes every few seconds, a new world now and then
     this.wait -= dt * (0.6 + 0.4 * energy + 0.7 * heat);
     if (this.wait <= 0 || (this.hits >= 16 && this.wait < 4)) this.next();
-    this.stay -= dt * (0.8 + 0.4 * heat);
+    this.age += dt;
+    const rest = this.restful(a);
     if (this.mix > 0) {
-      this.mix += dt / 5;
-      if (this.mix >= 1) { this.world = this.coming; this.coming = this.pick(); this.mix = 0; this.stay = 12; }
-    } else if (this.stay <= 0 && this.ready) this.mix = 0.001;
+      this.mix += dt / this.MELT;
+      if (this.mix >= 1) { this.world = this.coming; this.coming = this.pick(); this.mix = 0; this.age = 0; }
+    } else if (this.ready && rest) this.mix = 0.001;
     const pull = 1 + 1.2 * heat;
     for (const x of [this.angle, this.size]) {
       x[1] += ((x[2] - x[0]) * pull - 2 * Math.sqrt(pull) * x[1]) * dt;
@@ -2585,7 +2609,7 @@ const tripVis = {
     };
     gl.disable(gl.BLEND);
     paint(now, 1);
-    if (this.mix > 0 && next) { gl.enable(gl.BLEND); paint(next, this.mix); }
+    if (this.mix > 0 && next) { gl.enable(gl.BLEND); paint(next, ease(this.mix)); }
     g.drawImage(cv, 0, 0, W, H);
   },
 };
