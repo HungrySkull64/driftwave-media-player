@@ -144,6 +144,18 @@ function endHelper(p) {
   else p.kill();
 }
 
+/**
+ * Something failed: a site may have changed, and a fresh yt-dlp usually fixes that.
+ * Once an hour is plenty, or every broken song in a playlist would wait for it.
+ */
+let updateJob = null, updatedAt = 0;
+function updateAfterFailure(bin) {
+  if (Date.now() - updatedAt < 3600e3) return updateJob || Promise.resolve();
+  updatedAt = Date.now();
+  updateJob = run(bin, ['-U'], 90000).catch(() => {}).finally(() => { updateJob = null; });
+  return updateJob;
+}
+
 function run(bin, args, timeout = 60000) {
   return new Promise((resolve, reject) => {
     let late = false;
@@ -200,4 +212,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { endHelper, helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
+module.exports = { endHelper, helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateAfterFailure, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };

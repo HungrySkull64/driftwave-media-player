@@ -6,7 +6,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
 const { endHelper, helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
-const { isProtected, protectedText } = require('./util');
+const { splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
 
 // ---------------------------------------------------------------- Snapshots
@@ -149,14 +149,15 @@ async function downloadLink(sender, pageUrl, mode) {
   const job = saving = { stopped: false, child: null, onTitle: (title) => send({ state: 'title', title }) };
   let unfinished = null;
   try {
-    const u = new URL(pageUrl);
+    const { url, item } = splitItem(pageUrl);
+    const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links can be saved');
     const bin = await ensureYtDlp();
     const dir = getDownloadDir();
     unfinished = path.join(dir, '.driftwave-unfinished');
     fs.mkdirSync(dir, { recursive: true });
     const common = [
-      '--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--progress',
+      '--no-playlist', ...(item ? ['--playlist-items', String(item)] : []), '--no-warnings', '--newline', '--no-mtime', '--progress',
       '--progress-template', 'download:dl:%(progress._percent_str)s|%(progress.speed)s|%(progress.eta)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s',
       '-P', dir, '-P', `temp:${unfinished}`, '-o', '%(title).150B [%(id)s].%(ext)s',
       '--print', 'before_dl:TITLE:%(title)s', '--print', 'after_move:FILE:%(filepath)s',
@@ -185,7 +186,8 @@ async function downloadLink(sender, pageUrl, mode) {
     return { ok: true, file };
   } catch (err) {
     if (job.stopped) return { ok: false, stopped: true };
-    return { ok: false, error: isProtected(err.message) ? protectedText(pageUrl, canListen()) : err.message || String(err) };
+    const locked = whyLocked(err.message, pageUrl, canListen());
+    return { ok: false, locked: !!locked, error: locked || err.message || String(err) };
   } finally {
     // Windows may hold on to a file for a moment after its program ends.
     if (unfinished) await fs.promises.rm(unfinished, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});

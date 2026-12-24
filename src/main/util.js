@@ -3,7 +3,7 @@
 // with plain Node: `npm test`.
 const path = require('path');
 
-const { isYouTube, playlistOf, youTubeId } = require('../app/linktext');
+const { isProtectedSite, isYouTube, itemLink, playlistOf, splitItem, youTubeId } = require('../app/linktext');
 
 /** "2406", "2406s", "40m6s", "1h2m3s" -> seconds */
 function parseStart(t) {
@@ -244,6 +244,23 @@ function protectedText(url, canListen) {
     ? ' To see visuals with it, play it there and press the monitor button in the bar below.' : ''}`;
 }
 
+/**
+ * Why a link can't be played by anyone who hasn't paid, signed in or moved country,
+ * in plain words; null for any other failure. Asking again wouldn't change these.
+ */
+function whyLocked(msg, url, canListen) {
+  const s = String(msg);
+  if (isProtected(s)) return protectedText(url, canListen);
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { /* not a link */ }
+  // Bandcamp shows songs you can't stream without buying, just without a file.
+  if (/(^|\.)bandcamp\.com$/.test(host) && /No video formats found/i.test(s)) return 'it has to be bought on Bandcamp first';
+  if (/geo.?restrict|not available (from|in) your (location|country)/i.test(s)) return "it isn't available in your country";
+  if (/members.only|join this channel|premium (members|subscribers)|requires (payment|purchase)|only available (for|to) (registered|paying|premium)/i.test(s)) return "it's only for paying or signed-in members";
+  if (/private video|(video|track|song) is private|has been removed|account .{0,40}terminated/i.test(s)) return "it's private or has been removed";
+  return null;
+}
+
 // ---------------------------------------------------------------- Listen to my PC
 /** Cover art from another app (base64) as a data URL, if it really is a picture. */
 function coverUrl(base64) {
@@ -265,4 +282,4 @@ function rangePiece(range) {
   return m ? `bytes=${m[1]}-${+m[1] + PIECE - 1}` : range;
 }
 
-module.exports = { rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

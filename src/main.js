@@ -76,7 +76,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('save-playlist', (_e, entries) => savePlaylist(getWin(), entries));
   ipcMain.handle('download-link', (e, url, mode) => downloadLink(e.sender, url, mode));
   ipcMain.handle('stop-download', () => stopDownload());
-  ipcMain.handle('open-list', (e, id, url) => openList(e.sender, Number(id), String(url)));
+  ipcMain.handle('open-list', (e, id, url, known) => openList(e.sender, Number(id), String(url), !!known));
   ipcMain.on('close-list', (_e, id) => closeList(Number(id)));
   ipcMain.handle('link-title', (_e, url) => linkTitle(String(url)));
   ipcMain.handle('download-dir', () => getDownloadDir());

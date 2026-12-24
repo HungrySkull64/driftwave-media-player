@@ -60,23 +60,24 @@ function nextIndex(atEnd = false) {
   if (atEnd && repeat === 'one') return current;
   if (shuffle) {
     const c = shuffleCache;
-    if (c.track && tracks[c.idx] === c.track && c.idx !== current) return c.idx;
+    if (c.track && tracks[c.idx] === c.track && c.idx !== current && !c.track.locked) return c.idx;
     shufflePlayed.add(tracks[current]);
-    let pool = tracks.map((_, i) => i).filter((i) => i !== current && !shufflePlayed.has(tracks[i]));
+    let pool = tracks.map((_, i) => i).filter((i) => i !== current && !tracks[i].locked && !shufflePlayed.has(tracks[i]));
     if (!pool.length) {
       // Everything has played once: start a fresh random round (never the
       // same order twice, and never the song that just played).
       shufflePlayed.clear();
       shufflePlayed.add(tracks[current]);
-      pool = tracks.map((_, i) => i).filter((i) => i !== current);
+      pool = tracks.map((_, i) => i).filter((i) => i !== current && !tracks[i].locked);
     }
     if (!pool.length) return -1;
     const idx = pool[Math.floor(Math.random() * pool.length)];
     shuffleCache = { idx, track: tracks[idx] };
     return idx;
   }
-  if (current + 1 < n) return current + 1;
-  return repeat === 'all' ? 0 : -1;
+  // Songs that turned out not to be free to play (`locked`) are passed over.
+  const after = tracks.findIndex((t, i) => i > current && !t.locked);
+  return after >= 0 || repeat !== 'all' ? after : tracks.findIndex((t) => !t.locked);
 }
 function setShuffle(on) {
   shuffle = on;
