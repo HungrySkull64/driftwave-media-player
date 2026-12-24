@@ -20,7 +20,7 @@ test('playlistKind tells a playlist from a video opened in one', () => {
   assert.equal(playlistKind('https://www.youtube.com/playlist?list=PL123'), 'list');
   assert.equal(playlistKind('https://www.youtube.com/watch?v=vid&list=PL123'), 'both');
   assert.equal(playlistKind('https://youtu.be/vid?list=PL123'), 'both');
-  assert.equal(playlistKind('https://www.youtube.com/watch?v=vid&list=RDvid'), null); // a mix
+  assert.equal(playlistKind('https://www.youtube.com/watch?v=vid&list=RDvid'), 'both'); // a mix
   assert.equal(playlistKind('https://artist.bandcamp.com/album/name'), 'list');
   assert.equal(playlistKind('not a link'), null);
 });

@@ -18,7 +18,7 @@ const { BrowserWindow, app, dialog, ipcMain, nativeImage, session, shell } = req
 const fs = require('fs');
 const path = require('path');
 const { createWindow, filesFromArgv, focusWindow, getWin, rendererIsReady, sendFiles, setFullscreen, setMini, setMiniKind, miniOptions, setMiniOption, snapMini, miniDrag, winControl } = require('./main/window');
-const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, resolveUrl } = require('./main/links');
+const { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, closeList, closeLists, dressStreamRequests, linkTitle, openList, resolveUrl } = require('./main/links');
 const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, savePlaylist, scanFolder, soundFlow, soundJobs, soundStart, soundStop } = require('./main/media');
 const { downloadLink, saveSnapshot, showSaved, showSnapshots, stopDownload } = require('./main/saving');
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
@@ -76,7 +76,8 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('save-playlist', (_e, entries) => savePlaylist(getWin(), entries));
   ipcMain.handle('download-link', (e, url, mode) => downloadLink(e.sender, url, mode));
   ipcMain.handle('stop-download', () => stopDownload());
-  ipcMain.handle('list-link', (_e, url) => listLink(String(url)));
+  ipcMain.handle('open-list', (e, id, url) => openList(e.sender, Number(id), String(url)));
+  ipcMain.on('close-list', (_e, id) => closeList(Number(id)));
   ipcMain.handle('link-title', (_e, url) => linkTitle(String(url)));
   ipcMain.handle('download-dir', () => getDownloadDir());
   ipcMain.handle('choose-download-dir', async () => {
@@ -183,6 +184,7 @@ if (!app.requestSingleInstanceLock()) {
     if (cleaned) return;
     e.preventDefault();
     cleaned = true;
+    closeLists();
     for (const job of soundJobs.values()) { try { job.kill(); } catch { /* gone */ } }
     try { fs.rmSync(path.join(app.getPath('userData'), 'link-cache'), { recursive: true, force: true }); } catch { /* in use */ }
     Promise.race([Promise.all([stopDownload(), session.defaultSession.clearCache()]), new Promise((r) => setTimeout(r, 1500))])

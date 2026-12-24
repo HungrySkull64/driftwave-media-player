@@ -5,6 +5,7 @@
 // audio as MP3 or M4A) and, while something plays, Up next.
 const urlActions = $('urlActions'), urlDlBtn = $('urlDl'), urlDlOpts = $('urlDlOpts'), urlWhole = $('urlWhole');
 let wholeList = false; // a video opened from a playlist: save all of it, or just the video?
+let lookup = null;     // the link being looked up; a newer one, or closing the box, replaces it
 const boxLinks = () => splitLinks(els.urlInput.value);
 function showUrlActions() {
   const links = boxLinks();
@@ -55,6 +56,7 @@ function openUrlBox() {
   els.urlInput.focus();
 }
 function closeUrlBox() {
+  lookup = null; // a link still being looked up doesn't matter any more
   els.urlBox.classList.add('hidden');
   els.urlInput.blur();
 }
@@ -63,7 +65,7 @@ $('urlClose').addEventListener('click', closeUrlBox);
 // while a link is being looked up, so the result can show, and switching to
 // another app to copy a link doesn't close it.
 document.addEventListener('pointerdown', (e) => {
-  if (els.urlBox.classList.contains('hidden') || els.urlInput.disabled) return;
+  if (els.urlBox.classList.contains('hidden') || lookup) return;
   if (els.urlBox.contains(e.target) || e.target.closest?.('#linkBtn')) return;
   closeUrlBox();
 });
@@ -86,7 +88,7 @@ els.urlInput.addEventListener('keydown', (e) => {
 $('urlStream').addEventListener('click', streamLinks);
 $('urlQueue').addEventListener('click', () => {
   const links = boxLinks();
-  if (els.urlInput.disabled || !links.length) return;
+  if (!links.length) return;
   addLinks(links, false);
   showToast(links.length > 1 ? `Added ${links.length} links to Up next` : 'Added to Up next', 2000);
   doneWithLinks();
@@ -98,27 +100,23 @@ function doneWithLinks() {
 async function streamLinks() {
   const links = boxLinks();
   const link = links[0] || els.urlInput.value.trim();
-  if (!link || els.urlInput.disabled) return; // already looking this one up
-  if (links.length > 1) {
+  if (!link || lookup?.link === link) return; // already looking this one up
+  if (links.length > 1 || playlistKind(link)) {
     addLinks(links, true);
-    showToast(`Added ${links.length} links`, 2000);
+    if (links.length > 1) showToast(`Added ${links.length} links`, 2000);
     return doneWithLinks();
   }
-  setUrlStatus(playlistKind(link) ? 'Reading the playlist…' : 'Finding the stream… (the first YouTube/Twitch link takes a little longer)');
-  els.urlInput.disabled = true;
-  const res = await lookUpLink(link);
-  els.urlInput.disabled = false;
+  const mine = lookup = { link };
+  setUrlStatus('Finding the stream… (the first YouTube/Twitch link takes a little longer)');
+  const res = await lookUpLink(link).catch((e) => ({ ok: false, error: e.message }));
+  if (lookup !== mine) return;
+  lookup = null;
   if (!res.ok) {
     setUrlStatus(`Couldn't play that link: ${res.error}`, true);
     els.urlInput.focus();
     return;
   }
-  if (res.playlist) {
-    addTracks(playlistTracks(res), true, res.start);
-    showToast(playlistNote(res), 2500);
-  } else {
-    addTracks([{ file: null, filename: res.title, name: res.title, ...linkFields(res, link) }], true);
-  }
+  addTracks([{ file: null, filename: res.title, name: res.title, ...linkFields(res, link) }], true);
   doneWithLinks();
 }
 
@@ -127,29 +125,15 @@ urlDlBtn.addEventListener('click', () => showUrlDl(urlDlOpts.classList.contains(
 $('urlDirChange').addEventListener('click', async () => { $('urlDir').textContent = `Saves to ${await window.driftwave.chooseDownloadDir()}`; });
 $('urlTerms').addEventListener('click', (e) => { e.preventDefault(); setUrlStatus(TERMS_TEXT); });
 for (const b of urlDlOpts.querySelectorAll('.url-opt[data-mode]')) {
-  b.addEventListener('click', async () => {
-    const links = boxLinks();
-    if (!links.length || els.urlInput.disabled) return;
+  b.addEventListener('click', () => {
+    const links = boxLinks(), { mode } = b.dataset;
+    if (!links.length) return;
+    lookup = null;
     const isList = (l) => playlistKind(l) === 'list' || (wholeList && playlistKind(l) === 'both');
-    const items = [], problems = [];
-    let cut = false;
-    if (links.some(isList)) {
-      setUrlStatus('Reading the playlist…');
-      els.urlInput.disabled = true;
-    }
-    for (const link of links) {
-      const r = isList(link) ? await window.driftwave.listLink(link) : { ok: true, entries: [] };
-      if (!r.ok) problems.push(r.error);
-      else if (r.entries.length) items.push(...r.entries.map((x) => ({ link: x.url, title: x.title, mode: b.dataset.mode })));
-      else items.push({ link, title: '', mode: b.dataset.mode });
-      cut ||= !!r.more;
-    }
-    els.urlInput.disabled = false;
-    if (problems.length) showToast(`Couldn't read a playlist: ${problems[0]}`, 5000);
-    if (cut) showToast('Long playlist: saving the first 500', 4000);
-    if (!items.length) return setUrlStatus(`Couldn't read that playlist: ${problems[0]}`, true);
-    queueDownloads(items, true);
+    queueDownloads(links.filter((l) => !isList(l)).map((link) => ({ link, title: '', mode })), true);
+    for (const link of links.filter(isList)) queueList(link, mode);
     // Ready for the next link: pasting replaces the one that's being saved.
-    if (!els.urlBox.classList.contains('hidden')) { els.urlInput.focus(); els.urlInput.select(); }
+    els.urlInput.focus();
+    els.urlInput.select();
   });
 }

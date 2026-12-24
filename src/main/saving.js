@@ -3,9 +3,9 @@
 const path = require('path');
 const { shell } = require('electron');
 const fs = require('fs');
-const { execFile, spawn } = require('child_process');
+const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
-const { helperOptions, systemTool, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
+const { endHelper, helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
 const { isProtected, protectedText } = require('./util');
 const { canListen } = require('./listen');
 
@@ -200,12 +200,7 @@ function stopDownload() {
   if (!job) return Promise.resolve();
   job.stopped = true;
   const done = new Promise((resolve) => { job.finished = resolve; });
-  const p = job.child;
-  if (p && p.exitCode === null) {
-    // On Windows yt-dlp runs as two programs (plus FFmpeg), so end all of them.
-    if (process.platform === 'win32') execFile(systemTool('taskkill'), ['/PID', String(p.pid), '/T', '/F'], helperOptions(), () => {});
-    else p.kill();
-  }
+  endHelper(job.child);
   return done;
 }
 

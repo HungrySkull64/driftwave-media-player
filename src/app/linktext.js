@@ -4,17 +4,35 @@
 // Classic script: shares the global scope with the other files in src/app (loaded in order by index.html).
 const isYouTube = (u) => /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname);
 
-/** Is this a playlist link? Returns the list's own address (and where to start). */
+/** The video a YouTube link points at, if any. */
+function youTubeId(u) {
+  const m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{6,})/);
+  if (m) return m[2];
+  return (/(^|\.)youtu\.be$/i.test(u.hostname) ? u.pathname.slice(1).split('/')[0] : u.searchParams.get('v')) || null;
+}
+
+/**
+ * Is this a playlist link? Returns the list's own address and where to start.
+ * YouTube's mixes (RD…) never end: `mix` says to take only the first part. They
+ * have no page of their own without a video or `playnext`.
+ */
 function playlistOf(u) {
   if (isYouTube(u)) {
     const list = u.searchParams.get('list');
-    // Mixes (RD…) never end; Liked / Watch later need signing in.
-    if (!list || /^(RD|UL|LL|WL)/.test(list)) return null;
-    const startId = u.searchParams.get('v') || (/(^|\.)youtu\.be$/i.test(u.hostname) ? u.pathname.slice(1).split('/')[0] : '');
-    return { url: `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}`, startId: startId || null };
+    if (!list || /^(UL|LL|WL)/.test(list)) return null; // Liked and Watch later need signing in
+    const startId = youTubeId(u), id = encodeURIComponent(list);
+    if (/^RD/.test(list)) {
+      return { url: startId ? `https://www.youtube.com/watch?v=${encodeURIComponent(startId)}&list=${id}` : `https://www.youtube.com/playlist?list=${id}&playnext=1`, startId, mix: true };
+    }
+    return { url: `https://www.youtube.com/playlist?list=${id}`, startId };
   }
   if (/\/sets\/|\/album\/|\/playlists?\b/i.test(u.pathname)) return { url: u.href, startId: null };
   return null;
+}
+
+/** The YouTube video a link names, or null (also for anything that isn't a link). */
+function linkId(link) {
+  try { const u = new URL(link); return isYouTube(u) ? youTubeId(u) : null; } catch { return null; }
 }
 
 /** 'list' for a playlist, 'both' for one video opened from a playlist, or null. */
@@ -36,4 +54,4 @@ function splitLinks(text) {
   return [...new Set(found)];
 }
 
-if (typeof module !== 'undefined') module.exports = { isYouTube, playlistOf, playlistKind, splitLinks }; // eslint-disable-line no-undef
+if (typeof module !== 'undefined') module.exports = { youTubeId, isYouTube, playlistOf, linkId, playlistKind, splitLinks }; // eslint-disable-line no-undef

@@ -498,34 +498,105 @@ function linkFields(res, link) {
 // A link that was just looked up hasn't tried anything yet.
 const FRESH_LINK = { triedFallback: false, triedSafe: false, triedCache: false, waited: false, retries: 0, picRetries: 0 };
 const pendingTrack = (link, name) => ({ file: null, filename: name, name, url: null, stream: true, pending: true, pageUrl: link });
-const playlistTracks = (res) => res.entries.map((e, i) => pendingTrack(e.url, e.title || `Track ${i + 1}`));
-const playlistNote = (res) => (res.more ? `Added the first ${res.entries.length} from “${res.title}”` : `Added ${res.entries.length} from “${res.title}”`);
-/** A playlist link waiting in Up next turns into its videos, in the same place. */
-function unfoldPlaylist(t, res) {
-  const i = tracks.indexOf(t);
-  if (i < 0) return;
-  const list = playlistTracks(res);
-  tracks.splice(i, 1, ...list);
-  if (i === current) { current = i + res.start; t.unfolded = tracks[current]; } else if (i < current) current += list.length - 1;
+const nameOfLink = (l) => l.replace(/^https?:\/\/(www\.)?/i, '');
+
+// Playlists are read page by page: `onPart` gets each batch of videos.
+const listReaders = new Map();
+let listCount = 0;
+window.driftwave?.onListPart?.((m) => listReaders.get(m.id)?.(m));
+function readList(link, onPart) {
+  const id = ++listCount;
+  listReaders.set(id, onPart);
+  const done = window.driftwave.openList(id, link).catch((e) => ({ ok: false, error: e.message })).finally(() => listReaders.delete(id));
+  return { done, stop: () => { listReaders.delete(id); window.driftwave.closeList(id); } };
+}
+
+/** Put songs into Up next at a place, without disturbing the one that's playing. */
+function insertTracks(at, list, remove = 0) {
+  if (!list.length) return;
+  tracks.splice(at, remove, ...list);
+  if (at + remove <= current) current += list.length - remove;
   dragFrom = -1; // everything below has moved
   renderQueue();
-  updateNowPlaying();
+  if (current !== -1 && !tracks[current].pending) updateNowPlaying();
   prefetchNext();
-  showToast(playlistNote(res), 2500);
 }
+
+/**
+ * Fill Up next from a playlist link while its first video already plays. `t` is
+ * either a stand-in that the videos replace, or (`t.list` false) the one video the
+ * link names, which the others go around. Resolves as soon as there's something
+ * to play: true, or false if it's no playlist or can't be read (`t.failed`).
+ */
+function fillPlaylist(t, link) {
+  t.filling ??= new Promise((ready) => {
+    const own = t.list ? null : linkId(link);
+    let mine = [t];              // what came from this playlist, in order
+    let early = own ? [] : null; // came before the link's own video was found
+    let n = 0;
+    const addAfter = (list) => {
+      const last = mine.findLast((x) => tracks.includes(x));
+      if (!last) return reader.stop(); // you cleared them away: no need for the rest
+      insertTracks(tracks.indexOf(last) + 1, list);
+      mine.push(...list);
+    };
+    const reader = readList(link, ({ entries }) => {
+      let list = entries.map((e) => pendingTrack(e.url, e.title || `Track ${++n}`));
+      if (early) {
+        const at = list.findIndex((x) => linkId(x.pageUrl) === own);
+        if (at < 0) { early.push(...list); return; }
+        const before = [...early, ...list.slice(0, at)];
+        early = null;
+        if (tracks.includes(t)) insertTracks(tracks.indexOf(t), before);
+        if (t.pending && !t.named) { t.name = t.filename = list[at].name; renderQueue(); if (tracks[current] === t) els.title.textContent = t.name; }
+        list = list.slice(at + 1);
+      } else if (mine[0] === t && t.list) {
+        const i = tracks.indexOf(t);
+        if (i < 0) return reader.stop();
+        if (i === current) t.unfolded = list[0];
+        // Its first video takes the stand-in's place, so `current` stays right.
+        tracks[i] = list[0];
+        mine = [list[0]];
+        list = list.slice(1);
+        ready(true);
+      }
+      if (list.length) addAfter(list); else renderQueue();
+    });
+    reader.done.then((res) => {
+      if (early?.length && tracks.includes(t)) addAfter(early); // its own video wasn't on the list
+      if (!res.ok) t.failed = res.error;
+      if (t.list && tracks.includes(t)) { t.name = t.filename = nameOfLink(link); renderQueue(); } // nothing came through
+      if (res.ok && res.count && !res.stopped) showToast(`Added ${res.more && !res.mix ? 'the first ' : ''}${res.count} from “${res.title || 'the playlist'}”`, 2500);
+      else if (!res.ok && own) showToast(`Couldn't read the playlist: ${res.error}`, 4000);
+      t.filling = null;
+      ready(false); // (does nothing if videos came through)
+    });
+  });
+  return t.filling;
+}
+
 /** Add links to Up next. They get their names (and playlists their videos) in the background. */
 async function addLinks(links, playNow) {
-  const list = links.map((l) => pendingTrack(l, l.replace(/^https?:\/\/(www\.)?/i, '')));
+  const list = links.map((l) => {
+    const t = pendingTrack(l, nameOfLink(l));
+    t.list = playlistKind(l) === 'list';
+    if (t.list) t.name = t.filename = 'Reading the playlist…';
+    return t;
+  });
   addTracks(list, playNow);
   prefetchNext();
+  // One link to a video in a playlist: that video, and the playlist around it.
+  // Among several links, such a link means just the video.
+  if (links.length === 1 && playlistKind(links[0]) === 'both') fillPlaylist(list[0], links[0]);
   const waiting = (t) => t.pending && !t.resolving && tracks.includes(t);
   // YouTube tells a video's name right away; anything else needs a full look.
-  const quick = (t) => /^YouTube$/.test(siteName(t.pageUrl)) && !playlistKind(t.pageUrl);
+  const quick = (t) => !t.list && siteName(t.pageUrl) === 'YouTube';
   const nameQuick = async () => {
     for (const t of list.filter(quick)) {
-      const title = waiting(t) && await window.driftwave.linkTitle(t.pageUrl);
+      const title = t.pending && tracks.includes(t) && await window.driftwave.linkTitle(t.pageUrl);
       if (!title || !t.pending) continue;
       t.name = t.filename = title;
+      t.named = true;
       if (dragFrom < 0) renderQueue();
       if (tracks[current] === t) els.title.textContent = title;
     }
@@ -533,19 +604,23 @@ async function addLinks(links, playNow) {
   const nameOthers = async () => { for (const t of list) if (!quick(t) && waiting(t)) await resolveLater(t); };
   await Promise.all([nameQuick(), nameOthers()]);
 }
+/** Look up a link's stream (or a playlist's videos, which then take its place). */
 function resolveLater(t) {
-  if (!t.resolving) {
-    t.resolving = lookUpLink(t.pageUrl).then((res) => {
-      t.resolving = null;
-      if (res?.ok && res.playlist) { unfoldPlaylist(t, res); return false; }
-      if (!res?.ok) { t.failed = res?.error || 'no answer'; return false; }
-      Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { pending: false, playedOk: false });
-      if (res.title) { t.name = res.title; t.filename = res.title; }
-      delete t.subsList; delete t.subIdx;
-      renderQueue();
-      return true;
-    });
-  }
+  t.list ??= playlistKind(t.pageUrl) === 'list'; // e.g. from a saved playlist file
+  t.resolving ??= (async () => {
+    t.failed = null;
+    if (t.list) {
+      if (await fillPlaylist(t, t.pageUrl) || t.failed) return false;
+      t.list = false; // a single link after all
+    }
+    const res = await lookUpLink(t.pageUrl).catch((e) => ({ ok: false, error: e.message }));
+    if (!res?.ok) { t.failed = res?.error || 'no answer'; return false; }
+    Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { pending: false, playedOk: false });
+    if (res.title) { t.name = res.title; t.filename = res.title; }
+    delete t.subsList; delete t.subIdx;
+    renderQueue();
+    return true;
+  })().finally(() => { t.resolving = null; });
   return t.resolving;
 }
 /** A link that played fine and then broke for good: look it up again and carry on from the same spot. */
@@ -554,9 +629,9 @@ async function lookUpAgain(t, at) {
   t.lookingAgain = true;
   const res = await lookUpLink(t.pageUrl).catch(() => null);
   t.lookingAgain = false;
-  if (res?.ok && !res.playlist) Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { start: at, startDone: false, resumed: false });
+  if (res?.ok) Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { start: at, startDone: false, resumed: false });
   if (tracks[current] !== t || active.track !== t) return;
-  if (!res?.ok || res.playlist) { audio.dispatchEvent(new Event('error')); return; } // on to the simple stream
+  if (!res?.ok) { audio.dispatchEvent(new Event('error')); return; } // on to the simple stream
   setCompanion(null);
   setCompanion(t);
   loadDeck(active, t);

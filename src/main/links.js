@@ -3,8 +3,9 @@
 const { app, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
-const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
+const { endHelper, helperOptions, ytEnv, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
 const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtected, protectedText } = require('./util');
 const { canListen } = require('./listen');
@@ -184,7 +185,8 @@ function playable(json, ways, wrap = (url) => url) {
   return out;
 }
 
-const askYtDlp = async (bin, url, args, timeout) => JSON.parse(await run(bin, ['--no-playlist', '--no-warnings', ...args, '-J', url], timeout));
+// One video, always: without '--playlist-items 1' a list's page would be read to its end, every video in full.
+const askYtDlp = async (bin, url, args, timeout) => JSON.parse(await run(bin, ['--no-playlist', '--playlist-items', '1', '--no-warnings', ...args, '-J', url], timeout));
 
 /**
  * YouTube doesn't always unlock its good streams, and then hands out one 360p
@@ -193,7 +195,10 @@ const askYtDlp = async (bin, url, args, timeout) => JSON.parse(await run(bin, ['
 const bestRes = (json) => Math.max(0, ...(json.formats || []).filter((f) => f.url && f.vcodec && f.vcodec !== 'none').map(resOf));
 let updatedForQuality = false;
 async function youTubeInfo(bin, url) {
-  const ask = (runtime) => askYtDlp(bin, url, [...runtime, ...ytWorkaround(url)], 90000);
+  const ask = async (runtime) => {
+    const json = await askYtDlp(bin, url, [...runtime, ...ytWorkaround(url)], 90000);
+    return Array.isArray(json.entries) ? json.entries.find(Boolean) || {} : json;
+  };
   const runtime = await jsRuntimeFor(url);
   let json = await ask(runtime);
   const first = json;
@@ -254,7 +259,7 @@ async function extractYouTube(bin, url, maxRes) {
 
 /** Every other site: the sharpest way it offers, whether that's one stream or two. */
 async function extractOther(bin, url, maxRes) {
-  let json = await askYtDlp(bin, url, [...(await jsRuntimeFor(url)), '--playlist-items', '1']);
+  let json = await askYtDlp(bin, url, await jsRuntimeFor(url));
   while (json && !json.formats && Array.isArray(json.entries)) json = json.entries.find(Boolean); // a post with several videos
   const formats = (json?.formats || []).filter((f) => webUrl(f.url));
   if (!formats.length) throw new Error('No playable stream found');
@@ -295,35 +300,82 @@ function youTubeSubs(json) {
   for (const s of list) subUrls.add(s.url);
   return list;
 }
-const PLAYLIST_MAX = 500;
-async function listPlaylist(bin, pl) {
-  const json = JSON.parse(await run(bin, ['--flat-playlist', '--no-warnings', ...impersonateFor(pl.url), '--playlist-end', String(PLAYLIST_MAX), '-J', pl.url], 120000));
-  if (!Array.isArray(json.entries)) return null;
-  const entries = json.entries.filter((e) => e && !/^\[(private|deleted)/i.test(e.title || '')).map((e) => {
-    let link = e.url || e.webpage_url || '';
-    if (!/^https?:/i.test(link) && e.id && /youtube/i.test(e.ie_key || json.extractor || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
-    return { id: e.id || '', title: e.title || '', url: link };
-  }).filter((e) => /^https?:/i.test(e.url));
-  if (entries.length < 2) return null;
-  // A video opened from a playlist: the whole list, starting at that video. If it
-  // isn't among them (removed, or past the limit), play the video itself instead.
-  const start = pl.startId ? entries.findIndex((e) => e.id === pl.startId) : 0;
-  if (start < 0) return null;
-  return { title: json.title || 'Playlist', start, more: json.entries.length >= PLAYLIST_MAX, entries: entries.map(({ title, url }) => ({ title, url })) };
-}
-
-/** What's in a playlist link, for saving all of it. No entries: it's a single link after all. */
-async function listLink(url) {
+// ---------------------------------------------------------------- Playlists
+const LIST_MAX = 500, MIX_MAX = 100; // a mix never ends
+const LIST_STALLED = 60000;          // ms without a word from the site
+const LIST_ENTRY = '%(.{id,title,url,webpage_url,ie_key,playlist,playlist_id})j';
+const lists = new Map();             // the ones being read: id -> stop()
+/**
+ * Reads a playlist and hands its videos to the window as they come in (YouTube
+ * gives them page by page), so the first can play while the rest load. Only
+ * their names and links: streams are looked up when a video's turn comes.
+ * Resolves at the end; `count` 0 means it's a single link after all.
+ */
+async function openList(sender, id, url) {
+  let stopped = false, child = null, count = 0, title = '';
+  const stop = () => { stopped = true; endHelper(child); };
+  lists.set(id, stop);
+  sender.once('destroyed', stop);
   try {
     const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
     const pl = playlistOf(u);
-    const list = pl && await listPlaylist(await ensureYtDlp(), { ...pl, startId: null });
-    return { ok: true, entries: list?.entries || [], more: !!list?.more };
+    if (!pl) return { ok: true, count: 0 };
+    const bin = await ensureYtDlp();
+    if (stopped) return { ok: true, stopped, count };
+    const max = pl.mix ? MIX_MAX : LIST_MAX;
+    const seen = new Set();
+    let given = 0;
+    const read = (line) => {
+      let e;
+      try { e = JSON.parse(line); } catch { return null; }
+      if (!e?.playlist_id && !e?.playlist) return null; // a single page, not a list
+      title ||= e.playlist || '';
+      given++;
+      if (/^\[(private|deleted)/i.test(e.title || '')) return null;
+      if (pl.mix && seen.has(e.id)) return null; // mixes repeat themselves
+      seen.add(e.id);
+      let link = e.url || e.webpage_url || '';
+      if (!/^https?:/i.test(link) && e.id && /youtube/i.test(e.ie_key || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
+      return /^https?:/i.test(link) ? { title: e.title || '', url: link } : null;
+    };
+    await new Promise((resolve, reject) => {
+      const p = child = spawn(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url),
+        '--playlist-end', String(max), '--print', LIST_ENTRY, pl.url], { ...helperOptions(), env: ytEnv(bin) });
+      let rest = '', err = '', late = false, timer;
+      const watch = () => { clearTimeout(timer); timer = setTimeout(() => { late = true; endHelper(p); }, LIST_STALLED); };
+      const take = (lines) => {
+        const entries = lines.map(read).filter(Boolean);
+        count += entries.length;
+        if (entries.length && !stopped && !sender.isDestroyed()) sender.send('list-part', { id, title, entries });
+      };
+      watch();
+      p.stdout.setEncoding('utf8');
+      p.stdout.on('data', (d) => {
+        watch();
+        const lines = (rest + d).split(/\r?\n/);
+        rest = lines.pop();
+        take(lines);
+      });
+      p.stderr.on('data', (d) => { err += d; });
+      p.on('error', (e) => { clearTimeout(timer); reject(e); });
+      p.on('close', (code) => {
+        clearTimeout(timer);
+        if (rest) take([rest]);
+        if (code === 0 || stopped || count) return resolve(); // keep what came through
+        reject(new Error(late ? 'The site took too long to answer' : (err.trim().split('\n').pop() || 'No answer').replace(/^ERROR:\s*/, '').replace(/ \(caused by .*/, '').slice(0, 180)));
+      });
+    });
+    return { ok: true, stopped, count, title, mix: !!pl.mix, more: given >= max };
   } catch (err) {
     return { ok: false, error: err.message || String(err) };
+  } finally {
+    lists.delete(id);
+    if (!sender.isDestroyed()) sender.removeListener('destroyed', stop);
   }
 }
+const closeList = (id) => lists.get(id)?.();
+const closeLists = () => { for (const stop of lists.values()) stop(); };
 
 /** A YouTube video's title, from the small public answer YouTube gives for embedding. */
 async function linkTitle(url) {
@@ -359,15 +411,6 @@ async function resolveUrl(url, sharpest) {
       return { ok: true, maxRes, url: u.href, title: linkName(u), live: false };
     }
     const bin = await ensureYtDlp();
-    // Playlists (and albums/sets on other sites): hand back the list; each
-    // entry is looked up when its turn comes.
-    const pl = playlistOf(u);
-    if (pl) {
-      try {
-        const list = await listPlaylist(bin, pl);
-        if (list) return { ok: true, playlist: true, ...list };
-      } catch { /* not a list after all: play it as one link */ }
-    }
     try {
       return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) };
     } catch (first) {
@@ -440,4 +483,4 @@ async function cacheLink(sender, pageUrl) {
   }
 }
 
-module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, previewUrl, resolveUrl, subUrls };
+module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, closeList, closeLists, dressStreamRequests, linkTitle, openList, previewUrl, resolveUrl, subUrls };

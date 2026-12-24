@@ -3,7 +3,7 @@
 // with plain Node: `npm test`.
 const path = require('path');
 
-const { isYouTube, playlistOf } = require('../app/linktext');
+const { isYouTube, playlistOf, youTubeId } = require('../app/linktext');
 
 /** "2406", "2406s", "40m6s", "1h2m3s" -> seconds */
 function parseStart(t) {
@@ -16,10 +16,7 @@ function parseStart(t) {
 /** Keep just the video id: timestamps, playlists and radio mixes confuse extraction. */
 function cleanYouTubeUrl(u) {
   const start = parseStart(u.searchParams.get('t') || u.searchParams.get('start'));
-  let id = u.searchParams.get('v');
-  if (u.hostname.endsWith('youtu.be')) id = u.pathname.slice(1).split('/')[0];
-  const m = u.pathname.match(/^\/(shorts|live|embed)\/([\w-]{6,})/);
-  if (m) id = m[2];
+  const id = youTubeId(u);
   return { url: id ? `https://www.youtube.com/watch?v=${id}` : u.href, start };
 }
 

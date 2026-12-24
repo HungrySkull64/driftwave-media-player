@@ -27,10 +27,12 @@ test('cleanYouTubeUrl keeps only the video id and start time', () => {
   assert.equal(cleanYouTubeUrl(new URL('https://www.youtube.com/shorts/abcdef12')).url, 'https://www.youtube.com/watch?v=abcdef12');
 });
 
-test('playlistOf finds real playlists and skips mixes and private lists', () => {
+test('playlistOf finds playlists and mixes, and skips private lists', () => {
   assert.deepEqual(playlistOf(new URL('https://www.youtube.com/playlist?list=PL123')), { url: 'https://www.youtube.com/playlist?list=PL123', startId: null });
   assert.deepEqual(playlistOf(new URL('https://www.youtube.com/watch?v=vid&list=PL123')), { url: 'https://www.youtube.com/playlist?list=PL123', startId: 'vid' });
-  assert.equal(playlistOf(new URL('https://www.youtube.com/watch?v=vid&list=RDvid')), null); // mix
+  // Mixes keep the video (or playnext) they need, and are marked as endless.
+  assert.deepEqual(playlistOf(new URL('https://www.youtube.com/watch?v=vid&list=RDvid')), { url: 'https://www.youtube.com/watch?v=vid&list=RDvid', startId: 'vid', mix: true });
+  assert.deepEqual(playlistOf(new URL('https://youtube.com/playlist?list=RDATabc&playnext=1&si=x')), { url: 'https://www.youtube.com/playlist?list=RDATabc&playnext=1', startId: null, mix: true });
   assert.equal(playlistOf(new URL('https://www.youtube.com/playlist?list=WL')), null); // watch later
   assert.equal(playlistOf(new URL('https://www.youtube.com/watch?v=vid')), null);
   assert.ok(playlistOf(new URL('https://soundcloud.com/artist/sets/name')));

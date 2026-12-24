@@ -134,10 +134,24 @@ function ytEnv(bin) {
     : process.env;
 }
 
+/**
+ * End a helper program. On Windows yt-dlp runs as two programs (plus FFmpeg), and
+ * ending only the first leaves the others working, so end all of them.
+ */
+function endHelper(p) {
+  if (!p?.pid || p.exitCode !== null || p.signalCode) return;
+  if (process.platform === 'win32') execFile(systemTool('taskkill'), ['/PID', String(p.pid), '/T', '/F'], helperOptions(), () => {});
+  else p.kill();
+}
+
 function run(bin, args, timeout = 60000) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { ...helperOptions(), timeout, maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
-      if (err) {
+    let late = false;
+    const timer = setTimeout(() => { late = true; endHelper(p); }, timeout);
+    const p = execFile(bin, args, { ...helperOptions(), maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
+      clearTimeout(timer);
+      if (late) reject(new Error('It took too long to answer'));
+      else if (err) {
         const line = (stderr || err.message).trim().split('\n').pop();
         // A character the console couldn't show (usually a curly apostrophe) becomes ’.
         const msg = line.replace(/^ERROR:\s*/, '').split('; please report')[0].replace(/\uFFFD/g, '’');
@@ -186,4 +200,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
+module.exports = { endHelper, helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };

@@ -6,6 +6,8 @@ const dl = {
   busy: false, lastFile: null,
   waiting: [],           // still to save: { link, mode, title }
   now: null,             // the one being saved
+  lists: new Set(),      // playlists still being read
+  wake: null,            // more to save arrived while it waited for one of those
   total: 0, done: 0, failed: [], stopped: false,
   text: '', error: false, // what the menu (and the link box) say
   inBox: false,          // the link box shows the progress too
@@ -23,8 +25,28 @@ function updateDownloadButton() {
 }
 
 // ---------- The queue ----------
+/** Save a whole playlist. Its first videos start while the rest are still being read. */
+function queueList(link, mode) {
+  const add = (items) => { dl.waiting.push(...items); dl.total += items.length; };
+  const reader = readList(link, ({ entries }) => {
+    add(entries.map((e) => ({ link: e.url, title: e.title, mode })));
+    showDlText();
+    dl.wake?.();
+  });
+  dl.lists.add(reader);
+  dl.inBox = true;
+  reader.done.then((res) => {
+    if (!dl.lists.delete(reader)) return; // stopped
+    if (!res.ok) { dl.failed.push({ link, title: 'the playlist', error: res.error }); dl.total++; }
+    else if (!res.count) add([{ link, title: '', mode }]); // a single link after all
+    else if (res.more) showToast(`Long playlist: saving the first ${res.count}`, 4000);
+    dl.wake?.();
+  });
+  if (!dl.busy) runDownloads();
+}
 /** Save these too, after whatever is already waiting. */
 function queueDownloads(items, inBox) {
+  if (!items.length) return;
   const same = (a, b) => a.link === b.link && a.mode === b.mode;
   const known = dl.now ? [dl.now, ...dl.waiting] : dl.waiting;
   const fresh = items.filter((it) => !known.some((k) => same(k, it)));
@@ -42,7 +64,14 @@ async function runDownloads() {
   dl.stopped = false;
   dl.btn.classList.add('busy');
   updateDownloadButton();
-  while (dl.waiting.length && !dl.stopped) {
+  while ((dl.waiting.length || dl.lists.size) && !dl.stopped) {
+    if (!dl.waiting.length) {
+      dl.now = null;
+      setDlText('Reading the playlist…');
+      await new Promise((go) => { dl.wake = go; });
+      dl.wake = null;
+      continue;
+    }
     dl.now = dl.waiting.shift();
     dl.btn.style.setProperty('--p', 0);
     dlPart = 1;
@@ -56,7 +85,10 @@ async function runDownloads() {
 function stopDownloads() {
   dl.stopped = true;
   dl.waiting.length = 0; // dl.total still counts them, for "Saved 2 of 5"
+  for (const reader of dl.lists) reader.stop();
+  dl.lists.clear();
   setDlText('Stopping…');
+  dl.wake?.();
   window.driftwave.stopDownload();
 }
 /** All done (or stopped): say how it went, wherever you can see it. */
@@ -80,7 +112,7 @@ function finishDownloads() {
   setDlText(text, !!failed.length && !stopped);
   if (done) for (const el of dlPlaces()) el.append(' ', showInFolderBtn());
   // Added while the last one was still stopping: carry on with those.
-  if (dl.waiting.length) { dl.total = dl.waiting.length; runDownloads(); return; }
+  if (dl.waiting.length || dl.lists.size) { dl.total = dl.waiting.length; runDownloads(); return; }
   if (dl.inBox && !els.urlBox.classList.contains('hidden')) return;
   if (canSave() && !document.body.classList.contains('mini')) dl.menu.classList.remove('hidden');
   else showToast(text, failed.length ? 5000 : 2500);
