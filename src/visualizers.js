@@ -2412,7 +2412,7 @@ const tripVis = {
   haze: makePalette({ flow: 0.015, hold: [14, 22], home: TRIP_HAZE, homeHold: [22, 32] }),
   acid: makePalette({ flow: 0.02, hold: [12, 18], home: TRIP_ACID, homeHold: [16, 24], vivid: 1 }),
   worlds: Object.keys(TRIP_WORLDS),
-  STAY: 80, LAST: 135, MELT: 15, // seconds: the least and the most a world has to itself, and the change-over
+  STAY: 80, LAST: 195, MELT: 15, // seconds: the least and the most a world has to itself, and the change-over
   // mirror angles (how many petals) and sizes (how many rosettes)
   ANGLES: [6, 4, 5, 8, 6, 7, 3.5].map((n) => Math.PI / n), SIZES: [0.85, 0.5, 0.32, 0.62, 0.4, 0.24], LOOSE: 1,
   reset() {
@@ -2460,8 +2460,8 @@ const tripVis = {
     this.most = Math.max(full, easeTo(this.most, full, a.dt, 1, 90));
     this.least = Math.min(full, easeTo(this.least, full, a.dt, 90, 90));
     const late = Math.max(0, (age - STAY) / (LAST - STAY)), range = this.most - this.least;
-    // a song that hardly changes has no quiet parts to wait for: just give it a while
-    const low = range < this.most * 0.12 ? late > 0.5 : full < this.least + range * (0.35 + 0.25 * late);
+    // a song that hardly changes has no quiet parts to wait for: a calm one gets a while, a heavy one runs to LAST
+    const low = range < this.most * 0.25 ? full < 0.3 && late > 0.3 : full < this.least + range * (0.35 + 0.25 * late);
     this.quiet = low ? this.quiet + a.dt : 0;
     return age >= LAST || (age >= STAY && this.quiet > 1.2);
   },
