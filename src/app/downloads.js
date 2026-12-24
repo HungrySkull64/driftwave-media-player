@@ -12,7 +12,31 @@ const dl = {
   text: '', error: false, // what the menu (and the link box) say
   inBox: false,          // the link box shows the progress too
 };
-const TERMS_TEXT = "Many sites' terms don't allow downloading, and most music and video is copyrighted. Save your own content, public-domain or Creative Commons material, or things you otherwise have permission to keep.";
+const TERMS_TEXT = "Downloads are meant for royalty-free or non-copyrighted material, your own content, or things you have permission to save. Most music and video online is copyrighted, and many sites don't allow downloading. What you save is your responsibility.";
+
+/** Before the first download: say what saving is for. Goes on once that's accepted (and never asks again). */
+const saveNote = $('saveNote');
+let afterNote = null;
+function beforeSaving(go) {
+  if (localStorage.getItem('saveNoteRead')) return go();
+  afterNote = go;
+  saveNote.classList.remove('hidden');
+  $('saveYes').focus();
+}
+function closeSaveNote(accepted) {
+  const go = afterNote;
+  afterNote = null;
+  saveNote.classList.add('hidden');
+  if (!accepted) return;
+  localStorage.setItem('saveNoteRead', '1');
+  go?.();
+}
+$('saveYes').addEventListener('click', () => closeSaveNote(true));
+$('saveNo').addEventListener('click', () => closeSaveNote(false));
+saveNote.addEventListener('keydown', (e) => {
+  e.stopPropagation(); // no player shortcuts meanwhile
+  if (e.key === 'Escape') closeSaveNote(false);
+});
 
 /** Is a link playing that can be saved? */
 const canSave = () => !!(tracks[current]?.pageUrl && !tracks[current].live) && !pcOn;
@@ -196,7 +220,7 @@ dl.btn.addEventListener('click', async (e) => {
   dl.dir.textContent = `Saves to ${await window.driftwave.downloadDir()}`;
 });
 document.addEventListener('click', (e) => {
-  if (!dl.menu.classList.contains('hidden') && !dl.menu.contains(e.target) && e.target !== dl.btn) dl.menu.classList.add('hidden');
+  if (!dl.menu.classList.contains('hidden') && !dl.menu.contains(e.target) && !saveNote.contains(e.target) && e.target !== dl.btn) dl.menu.classList.add('hidden');
 });
 $('dlChange').addEventListener('click', async () => {
   dl.dir.textContent = `Saves to ${await window.driftwave.chooseDownloadDir()}`;
@@ -219,7 +243,7 @@ for (const k of ['Video', 'Audio']) {
 for (const b of dl.menu.querySelectorAll('.dl-opt')) {
   b.addEventListener('click', () => {
     const t = tracks[current];
-    if (canSave()) queueDownloads([{ link: t.pageUrl, mode: b.dataset.mode, title: t.name }], false);
+    if (canSave()) beforeSaving(() => queueDownloads([{ link: t.pageUrl, mode: b.dataset.mode, title: t.name }], false));
   });
 }
 updateDownloadButton();

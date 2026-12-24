@@ -287,7 +287,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 .url-opt .caret { color: var(--muted); display: inline-block; transition: transform .15s; }
 .url-opt[aria-expanded="true"] .caret { transform: rotate(180deg); }
 .url-dir { font-size: 11px; color: var(--muted); padding: 2px 2px 0; text-align: center; line-height: 1.6; }
-#urlTerms { display: block; }
+#urlTerms { display: inline; }
 .url-dir .link, .url-dir a { font-size: 11px; color: var(--muted); text-decoration: underline; }
 .url-dir .link:hover, .url-dir a:hover { color: var(--text); }
 #urlStatus.error { color: #ff6b8a; }
@@ -567,3 +567,14 @@ body.mini #defCard, body.mini #lightCard { display: none; }
 /* The sound is another app's: its volume, order and repeat are set there. */
 body.listening #volume, body.listening #mute, body.listening #shuffleBtn, body.listening #repeatBtn { opacity: .3; pointer-events: none; }
 body.listening.pc-no-seek .seek { opacity: .4; pointer-events: none; }
+
+/* What downloading is for: once, before the first download. */
+#saveNote { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(5, 5, 10, .6); }
+.save-box { width: min(420px, 90vw); padding: 20px 22px; border-radius: 14px; background: var(--panel); border: 1px solid var(--accent);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, .6); font-size: 13.5px; line-height: 1.5; }
+#saveTitle { font-size: 16px; font-weight: 600; }
+.save-box p { margin: 10px 0 0; color: var(--muted); }
+.save-box p:first-of-type { color: var(--text); }
+.save-box b { color: var(--accent2); font-weight: 600; }
+.save-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.url-dir .save-line, #dlMenu .save-line { color: var(--text); }

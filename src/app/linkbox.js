@@ -66,7 +66,7 @@ $('urlClose').addEventListener('click', closeUrlBox);
 // another app to copy a link doesn't close it.
 document.addEventListener('pointerdown', (e) => {
   if (els.urlBox.classList.contains('hidden') || lookup) return;
-  if (els.urlBox.contains(e.target) || e.target.closest?.('#linkBtn')) return;
+  if (els.urlBox.contains(e.target) || saveNote.contains(e.target) || e.target.closest?.('#linkBtn')) return;
   closeUrlBox();
 });
 els.urlInput.addEventListener('input', showUrlActions);
@@ -132,10 +132,13 @@ for (const b of urlDlOpts.querySelectorAll('.url-opt[data-mode]')) {
     if (!links.length) return;
     lookup = null;
     const isList = (l) => playlistKind(l) === 'list' || (wholeList && playlistKind(l) === 'both');
-    queueDownloads(links.filter((l) => !isList(l)).map((link) => ({ link, title: '', mode })), true);
-    for (const link of links.filter(isList)) queueList(link, mode);
-    // Ready for the next link: pasting replaces the one that's being saved.
-    els.urlInput.focus();
-    els.urlInput.select();
+    const whole = links.filter(isList), single = links.filter((l) => !isList(l));
+    beforeSaving(() => {
+      queueDownloads(single.map((link) => ({ link, title: '', mode })), true);
+      for (const link of whole) queueList(link, mode);
+      // Ready for the next link: pasting replaces the one that's being saved.
+      els.urlInput.focus();
+      els.urlInput.select();
+    });
   });
 }

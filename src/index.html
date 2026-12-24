@@ -120,6 +120,18 @@
       <button id="defNo" class="upd-btn">Not now</button>
     </div>
   </div>
+  <!-- Shown before the first download, until it's accepted (src/app/downloads.js). -->
+  <div id="saveNote" class="hidden" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="save-box">
+      <div id="saveTitle">What downloading is for</div>
+      <p>Downloads are meant for <b>royalty-free or non-copyrighted material</b>, your own videos and music, or anything you have permission to save.</p>
+      <p>Most music and video online is copyrighted, and many sites don't allow downloading. What you save is your responsibility.</p>
+      <div class="save-btns">
+        <button id="saveNo" class="upd-btn">Cancel</button>
+        <button id="saveYes" class="upd-btn go">I understand</button>
+      </div>
+    </div>
+  </div>
   <!-- Only shows when the visuals are straining this computer (src/app/lighter.js). -->
   <div id="lightCard" class="hidden" role="dialog" aria-labelledby="lightTitle">
     <div class="def-text">
@@ -319,7 +331,7 @@
       </div>
       <div class="dl-dir"><span id="dlDir"></span> <button id="dlChange" class="link">change</button></div>
       <div class="dl-line"><div id="dlStatus"></div><button id="dlStop" class="link hidden" title="Stop saving, and forget the ones still waiting">Stop</button></div>
-      <div class="hint">Only save things you have the right to. <a id="dlTerms" href="#">Why?</a></div>
+      <div class="hint save-line">Only for royalty-free or your own content, or with permission. <a id="dlTerms" href="#">Why?</a></div>
     </div>
 
     <div id="urlBox" class="hidden">
@@ -350,7 +362,7 @@
             <button data-mode="mp3" class="url-opt" title="Plays everywhere. Converted with FFmpeg">MP3 <span class="sub">plays everywhere</span></button>
             <button data-mode="audio" class="url-opt" title="Best quality, no conversion">M4A <span class="sub">original quality</span></button>
           </div>
-          <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button><a id="urlTerms" href="#">Only save what you have the right to</a></div>
+          <div class="url-dir"><span id="urlDir"></span> <button id="urlDirChange" class="link">change</button><div class="save-line">Only for royalty-free or your own content, or with permission. <a id="urlTerms" href="#">Why?</a></div></div>
         </div>
       </div>
       <div class="dl-line"><div id="urlStatus"></div><button id="urlStop" class="link hidden" title="Stop saving, and forget the ones still waiting">Stop</button></div>

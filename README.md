@@ -8,6 +8,8 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 
 > ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals.
 
+> ⚠️ **Downloading:** it's meant for **royalty-free or non-copyrighted material**, your own videos and music, or anything you have permission to save. Most music and video online is copyrighted, and many sites don't allow downloading. What you save is your responsibility.
+
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
 - **21 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, **and two calm ones** for podcasts and audiobooks, with auto-switch, favorites and your own rotation.
@@ -90,7 +92,7 @@ Press **Ctrl+L** (or the 🔗 button) and paste a link, several links, or a play
 
 While a link plays, the bar names the site it comes from, with tiny bars that move with the sound; click it to open the page in your browser.
 
-After you paste a link, choose **Stream** (or press Enter) or **Download** (video, or audio as MP3 or M4A). While something plays, **Up next** adds the links without interrupting it. Downloads are saved one after another: add as many as you like, a whole playlist included, and **Stop** ends the lot. While a link is playing, a **⬇** button in the bar saves it too. Saved files go to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. Please respect each site's terms and copyright: see [DISCLAIMER](DISCLAIMER.md).
+After you paste a link, choose **Stream** (or press Enter) or **Download** (video, or audio as MP3 or M4A). While something plays, **Up next** adds the links without interrupting it. Downloads are saved one after another: add as many as you like, a whole playlist included, and **Stop** ends the lot. While a link is playing, a **⬇** button in the bar saves it too. Saved files go to `Music\Driftwave` (changeable). Joining YouTube's separate video and audio uses the FFmpeg that comes with Driftwave. **Only download royalty-free or non-copyrighted material, your own content, or things you have permission to save**, and respect each site's terms: see the [DISCLAIMER](DISCLAIMER.md). Driftwave says so before your first download.
 
 ## Visualizers
 Twenty-one trippy modes, from Spectrum, Swirl and Tunnel to Terrain, Tesla, Nebula, Liquid and Trip, plus **Milkdrop**, which plays about 400 classic Winamp Milkdrop presets (through [butterchurn](https://github.com/jberg/butterchurn)) and changes preset every 25 seconds and on every song. Milkdrop presets can flash brightly. Press **V** (or the ✦ button) to switch, double-click the visuals for fullscreen. **Moonlight** and **Hush** are the calm ones, good for podcasts, audiobooks and mellow music: slow and soft, with Moonlight's lake swelling with the sound and a shooting star now and then, and Hush's silk threads opening into petals. In **⚙** you can pick which modes are in rotation and have them auto-switch every song or every few minutes.
