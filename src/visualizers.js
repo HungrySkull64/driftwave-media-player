@@ -2413,6 +2413,7 @@ const tripVis = {
   acid: makePalette({ flow: 0.02, hold: [12, 18], home: TRIP_ACID, homeHold: [16, 24], vivid: 1 }),
   worlds: Object.keys(TRIP_WORLDS),
   STAY: 80, LAST: 195, MELT: 15, // seconds: the least and the most a world has to itself, and the change-over
+  SETTLE: 20, // seconds into a new song before a change-over can start
   // mirror angles (how many petals) and sizes (how many rosettes)
   ANGLES: [6, 4, 5, 8, 6, 7, 3.5].map((n) => Math.PI / n), SIZES: [0.85, 0.5, 0.32, 0.62, 0.4, 0.24], LOOSE: 1,
   reset() {
@@ -2427,8 +2428,14 @@ const tripVis = {
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
       world: null, coming: null, mix: 0, age: 0, left: [], ready: true,
       full: 0, least: 1, most: 0, quiet: 0, // how full the sound is, its range lately, and seconds of a quiet part so far
+      settle: 0,
     });
     this.world = this.pick(); this.coming = this.pick();
+  },
+  /** Another song: carry on as it is, only learn afresh how quiet and full this one gets. */
+  newSong() {
+    if (this.t === undefined) return;
+    this.settle = this.SETTLE; this.least = 1; this.most = this.quiet = 0;
   },
   /** The next shape for the mirrors: tighter while the song is heavy, loose only when it's calm. */
   next() {
@@ -2463,6 +2470,8 @@ const tripVis = {
     // a song that hardly changes has no quiet parts to wait for: a calm one gets a while, a heavy one runs to LAST
     const low = range < this.most * 0.25 ? full < 0.3 && late > 0.3 : full < this.least + range * (0.35 + 0.25 * late);
     this.quiet = low ? this.quiet + a.dt : 0;
+    this.settle -= a.dt;
+    if (this.settle > 0) return false;
     return age >= LAST || (age >= STAY && this.quiet > 1.2);
   },
   listen(a) {

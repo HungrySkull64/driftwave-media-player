@@ -258,6 +258,7 @@ function onTrackChanged(goingBack = false) {
   const toVideo = expectsVideo(t), covered = toVideo && !visOverVideo;
   if (covered) { /* the visualizer is about to be covered: leave it as it is */ }
   else if (autoVis === 'song' && current > 0) autoSwitchVis();
+  else if (VIS[visIndex].newSong) VIS[visIndex].newSong(); // this one carries on from song to song
   else { VIS[visIndex].reset?.(); if (VIS[visIndex].external) milkdropSend({ next: true }); } // a fresh start for each song
   setCompanion(tracks[current]);
   // Video to video: stay on the picture. After music, the visualizer stays until the video has loaded.

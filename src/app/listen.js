@@ -188,6 +188,7 @@ window.driftwave?.onPcMedia?.(async (m, cover) => {
   showPcTrack();
   if (!same) {
     if (autoVis === 'song' && old !== PC_IDLE) autoSwitchVis();
+    else VIS[visIndex].newSong?.();
     showNowCard(4000);
   }
   if (!cover) return;
