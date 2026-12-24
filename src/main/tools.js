@@ -5,6 +5,7 @@ const path = require('path');
 const { app, net } = require('electron');
 const { execFile } = require('child_process');
 const { fetchVerified, loadConfig, saveConfig, sha256 } = require('./config');
+const { guardArgs, ownProxy } = require('./homenet');
 const { isYouTube } = require('./util');
 
 /**
@@ -107,7 +108,7 @@ function impersonateFor(url) {
 async function jsRuntimeFor(url) {
   let yt = false;
   try { yt = isYouTube(new URL(url)); } catch { /* not a URL */ }
-  if (!yt) return [...NODE_RUNTIME, ...impersonateFor(url)]; // other sites don't need Deno
+  if (!yt) return [...NODE_RUNTIME, ...impersonateFor(url), ...await guardArgs(url)]; // other sites don't need Deno
   if (denoFailed) return NODE_RUNTIME;
   try { return ['--js-runtimes', `deno:${await ensureDeno()}`]; } catch { return NODE_RUNTIME; }
 }
@@ -129,9 +130,11 @@ function ytWorkaround(url) { return isYtUrl(url) ? ytBotArgs : []; }
 function setYtWorkaround(args) { ytBotArgs = args; }
 
 function ytEnv(bin) {
-  return /yt-dlp/i.test(path.basename(bin))
-    ? { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
-    : process.env;
+  if (!/yt-dlp/i.test(path.basename(bin))) return process.env;
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' };
+  // A "no proxy for these" list would let it go around the home network check (homenet.js).
+  if (!ownProxy()) for (const k of Object.keys(env)) if (/^no_proxy$/i.test(k)) delete env[k];
+  return env;
 }
 
 /**

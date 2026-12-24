@@ -115,7 +115,7 @@ test('sameInstall matches the Default apps entry to this exe on any drive', () =
   const { sameInstall } = require('../src/main/util');
   const out = '\r\nHKEY_LOCAL_MACHINE\\Software\\Driftwave Media Player\\Capabilities\r\n    ApplicationIcon    REG_SZ    D:\\Apps\\Driftwave Media Player\\Driftwave Media Player.exe,0\r\n\r\n';
   assert.equal(sameInstall(out, 'd:\\apps\\driftwave media player\\Driftwave Media Player.exe'), true);
-  assert.equal(sameInstall(out, 'C:\\Users\\Lux\\AppData\\Local\\Programs\\Driftwave Media Player\\Driftwave Media Player.exe'), false);
+  assert.equal(sameInstall(out, 'C:\\Users\\Sam\\AppData\\Local\\Programs\\Driftwave Media Player\\Driftwave Media Player.exe'), false);
   assert.equal(sameInstall('', 'C:\\x.exe'), false);
 });
 

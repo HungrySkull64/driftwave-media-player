@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 const { endHelper, helperOptions, ytEnv, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, updateAfterFailure, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
+const { checkHome, guardArgs, homeFetch, leadsHome } = require('./homenet');
 const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtectedSite, itemLink, protectedText, splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
 const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
@@ -39,10 +40,16 @@ function allowStreamsInVisualizer() {
  * A stream's playlist (.m3u8) comes from a website and may name any address.
  * The page never needs a file from a network server for one, and Windows would
  * sign in to that server, so refuse those (unless the app itself runs from one).
+ * Nor may it name a device in your home (see homenet.js).
  */
 function blockNetworkFiles() {
   const own = pathToFileURL(path.join(__dirname, '..')).href;
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*'] }, (d, cb) => {
+  session.defaultSession.webRequest.onBeforeRequest({ urls: ['file://*/*', 'http://*/*', 'https://*/*'] }, (d, cb) => {
+    if (!/^file:/i.test(d.url)) {
+      if (relayPort && d.url.startsWith(`http://127.0.0.1:${relayPort}/`)) return cb({});
+      leadsHome(d.url).then((home) => cb({ cancel: home }), () => cb({}));
+      return;
+    }
     cb({ cancel: d.resourceType === 'xhr' && !/^file:\/\/\//i.test(d.url) && !d.url.startsWith(`${own}/`) });
   });
 }
@@ -93,7 +100,7 @@ new Promise((resolve) => {
       // Ask for the file as it is: a compressed answer wouldn't match its stated length.
       const headers = { ...r.headers, 'Accept-Encoding': 'identity' };
       if (req.headers.range) headers.Range = req.headers.range;
-      const up = await fetch(r.url, { headers, redirect: 'follow', signal: ac.signal });
+      const up = await homeFetch(r.url, { headers, signal: ac.signal });
       const out = { 'access-control-allow-origin': '*', 'accept-ranges': 'bytes' };
       for (const k of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
         const v = up.headers.get(k);
@@ -125,7 +132,7 @@ async function relaySlowly(r, req, res, signal) {
     if (early > 0) await new Promise((go) => setTimeout(go, early));
     if (signal.aborted) return;
     const size = pos === start ? PIECE * 2 : PIECE;
-    const up = await fetch(r.url, { headers: { ...r.headers, 'Accept-Encoding': 'identity', Range: `bytes=${pos}-${pos + size - 1}` }, redirect: 'follow', signal });
+    const up = await homeFetch(r.url, { headers: { ...r.headers, 'Accept-Encoding': 'identity', Range: `bytes=${pos}-${pos + size - 1}` }, signal });
     const total = +(/\/(\d+)$/.exec(up.headers.get('content-range') || '')?.[1] || 0);
     if (up.status !== 206 || !total) throw new Error('No pieces here');
     if (end === Infinity) {
@@ -337,6 +344,7 @@ async function openList(sender, id, url, known = false) {
     if (isProtectedSite(u)) throw new Error('This site is DRM protected');
     const pl = playlistOf(u) || (known ? { url: u.href } : null);
     if (!pl) return { ok: true, count: 0 };
+    await checkHome(pl.url);
     const bin = await ensureYtDlp();
     if (stopped) return { ok: true, stopped, count };
     const max = pl.mix ? MIX_MAX : LIST_MAX;
@@ -357,8 +365,9 @@ async function openList(sender, id, url, known = false) {
       if (!/^url/.test(e._type || '') || !webUrl(link) || link === pl.url) link = itemLink(pl.url, e.playlist_index || given);
       return { title: e.title || '', url: link };
     };
+    const guard = isYouTube(u) ? [] : await guardArgs(pl.url);
     const readAll = () => new Promise((resolve, reject) => {
-      const p = child = spawn(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url),
+      const p = child = spawn(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url), ...guard,
         '--playlist-end', String(max), '--print', LIST_ENTRY, pl.url], { ...helperOptions(), env: ytEnv(bin) });
       let rest = '', err = '', late = false, timer;
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { late = true; endHelper(p); }, LIST_STALLED); };
@@ -438,6 +447,7 @@ async function resolveUrl(url, sharpest) {
   try {
     const u = new URL(url.trim());
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
+    await checkHome(u.href);
     if (DIRECT_MEDIA.test(u.pathname)) {
       return { ok: true, maxRes, url: u.href, title: linkName(u), live: false, direct: true };
     }
@@ -474,6 +484,7 @@ async function resolveUrl(url, sharpest) {
       try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { throw first; }
     }
   } catch (err) {
+    if (err.home) return { ok: false, locked: true, error: whyLocked(err.message, url) };
     return { ok: false, error: err.message || String(err) };
   }
 }
@@ -493,6 +504,7 @@ async function cacheLink(sender, pageUrl) {
     const { url, item } = splitItem(pageUrl);
     const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links');
+    await checkHome(url);
     const bin = await ensureYtDlp();
     const dir = path.join(app.getPath('userData'), 'link-cache');
     fs.mkdirSync(dir, { recursive: true });

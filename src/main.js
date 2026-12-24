@@ -5,6 +5,7 @@
 //   menu.js     right-click menus, in a small window of their own
 //   load.js     how hard Driftwave is working this computer (for Lighter visuals)
 //   links.js    links: YouTube/Twitch/Bandcamp via yt-dlp, playlists, captions, stream relay
+//   homenet.js  keeps links and playlists away from the devices in your home
 //   media.js    local files: tags, folders, FFmpeg probing and live sound, subtitles
 //   saving.js   saving links, snapshots
 //   updates.js  checking for and installing app updates
@@ -29,6 +30,7 @@ const { appLoad } = require('./main/load');
 const { argsForLog, log, setupStartupSafety } = require('./main/startup');
 const { clearRecentMedia, noRecent, setNoRecent } = require('./main/recent');
 const { setupEditorLink } = require('./main/editorlink');
+const { trustHomeLinks } = require('./main/homenet');
 const { canListen, listenSound, mediaCommand, setupListening, startListening, stopListening } = require('./main/listen');
 const { atFromArgv, webUrl } = require('./main/util');
 const { pathToFileURL } = require('url');
@@ -70,6 +72,7 @@ if (!app.requestSingleInstanceLock()) {
   setupMenuIpc(getWin);
 
   ipcMain.handle('resolve-url', (_e, url, maxRes) => resolveUrl(url, maxRes));
+  ipcMain.on('trust-links', (_e, links) => trustHomeLinks(links));
   ipcMain.handle('read-tags', (_e, file, cover) => readTags(file, cover === true));
   ipcMain.handle('scan-folder', (_e, dir) => scanFolder(dir));
   ipcMain.handle('read-playlist', (_e, file) => readPlaylist(file));

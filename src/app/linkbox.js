@@ -89,6 +89,7 @@ $('urlStream').addEventListener('click', streamLinks);
 $('urlQueue').addEventListener('click', () => {
   const links = boxLinks();
   if (!links.length) return;
+  window.driftwave.trustLinks(links);
   addLinks(links, false);
   showToast(links.length > 1 ? `Added ${links.length} links to Up next` : 'Added to Up next', 2000);
   doneWithLinks();
@@ -101,6 +102,7 @@ async function streamLinks() {
   const links = boxLinks();
   const link = links[0] || els.urlInput.value.trim();
   if (!link || lookup?.link === link) return; // already looking this one up
+  window.driftwave.trustLinks(links.length ? links : [link]);
   if (links.length > 1 || playlistKind(link)) {
     addLinks(links, true);
     if (links.length > 1) showToast(`Added ${links.length} links`, 2000);
@@ -130,6 +132,7 @@ for (const b of urlDlOpts.querySelectorAll('.url-opt[data-mode]')) {
   b.addEventListener('click', () => {
     const links = boxLinks(), { mode } = b.dataset;
     if (!links.length) return;
+    window.driftwave.trustLinks(links);
     lookup = null;
     const isList = (l) => playlistKind(l) === 'list' || (wholeList && playlistKind(l) === 'both');
     const whole = links.filter(isList), single = links.filter((l) => !isList(l));

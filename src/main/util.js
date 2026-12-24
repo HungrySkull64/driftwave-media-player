@@ -1,6 +1,7 @@
 'use strict';
 // Small pure helpers (no Electron, no files, no network), so they can be unit-tested
 // with plain Node: `npm test`.
+const net = require('net');
 const path = require('path');
 
 const { isProtectedSite, isYouTube, itemLink, playlistOf, splitItem, youTubeId } = require('../app/linktext');
@@ -124,6 +125,32 @@ function playlistMayOpen(location, playlistFile, known = []) {
 }
 /** An http(s) address, or null: what a website hands us must never be a file: address. */
 const webUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
+
+// ---------------------------------------------------------------- Home network
+const HOME_BLOCKED = 'Home network blocked';
+const homeRanges = new net.BlockList();
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) homeRanges.addSubnet(ip, bits);
+for (const [ip, bits] of [['::', 127], ['fc00::', 7], ['fe80::', 10]]) homeRanges.addSubnet(ip, bits, 'ipv6');
+/** Is this IP address this computer or something on its own network, rather than the internet? */
+function isHomeAddress(ip) {
+  const v = net.isIP(ip);
+  if (!v) return false;
+  if (v === 4) return homeRanges.check(ip);
+  // An IPv4 address written the IPv6 way (::ffff:c0a8:101).
+  const m = /^::ffff:([\da-f]{1,4}):([\da-f]{1,4})$/.exec(new URL(`http://[${ip.split('%')[0]}]`).hostname.slice(1, -1));
+  if (m) { const [a, b] = [parseInt(m[1], 16), parseInt(m[2], 16)]; return homeRanges.check([a >> 8, a & 255, b >> 8, b & 255].join('.')); }
+  return homeRanges.check(ip.split('%')[0], 'ipv6');
+}
+/** The device a link names if it is plainly one of your own (an address or name only used at home), or null. */
+function homeHost(link) {
+  try {
+    const u = new URL(link);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (net.isIP(h)) return isHomeAddress(h) ? h : null;
+    return !h.includes('.') || /\.(local|lan|home|internal|localhost|home\.arpa|plex\.direct|ts\.net)$/.test(h) ? h : null;
+  } catch { return null; }
+}
 
 /** Write a playlist (extended M3U, UTF-8) from {location, title, duration} entries. */
 function buildM3u(items) {
@@ -251,6 +278,7 @@ function protectedText(url, canListen) {
 function whyLocked(msg, url, canListen) {
   const s = String(msg);
   if (isProtected(s)) return protectedText(url, canListen);
+  if (s.includes(HOME_BLOCKED) || /CONNECT tunnel failed, response 403/i.test(s)) return 'it leads to a device on your home network. If that device is yours, paste its own link to play it';
   let host = '';
   try { host = new URL(url).hostname.toLowerCase(); } catch { /* not a link */ }
   // Bandcamp shows songs you can't stream without buying, just without a file.
@@ -282,4 +310,4 @@ function rangePiece(range) {
   return m ? `bytes=${m[1]}-${+m[1] + PIECE - 1}` : range;
 }
 
-module.exports = { whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { HOME_BLOCKED, homeHost, isHomeAddress, whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

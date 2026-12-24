@@ -8,6 +8,7 @@ const { getDownloadDir, getSnapDir } = require('./config');
 const { endHelper, helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
 const { splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
+const { checkHome } = require('./homenet');
 
 // ---------------------------------------------------------------- Snapshots
 const snapDir = getSnapDir;
@@ -152,6 +153,7 @@ async function downloadLink(sender, pageUrl, mode) {
     const { url, item } = splitItem(pageUrl);
     const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links can be saved');
+    await checkHome(url);
     const bin = await ensureYtDlp();
     const dir = getDownloadDir();
     unfinished = path.join(dir, '.driftwave-unfinished');

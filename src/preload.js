@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('driftwave', {
   ready: () => ipcRenderer.send('renderer-ready'),
   /** Experimental: turn a link (stream, YouTube, Twitch…) into something playable. */
   resolveUrl: (url, maxRes) => ipcRenderer.invoke('resolve-url', url, maxRes),
+  /** Links typed or pasted by hand: only those may lead to a device at home (a NAS, a PC). */
+  trustLinks: (links) => ipcRenderer.send('trust-links', links),
   /** Playlists (.m3u / .m3u8): read one, or save Up next as one. */
   readPlaylist: (file) => ipcRenderer.invoke('read-playlist', file),
   savePlaylist: (entries) => ipcRenderer.invoke('save-playlist', entries),
