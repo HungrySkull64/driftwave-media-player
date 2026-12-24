@@ -2386,219 +2386,35 @@ const hush = {
   },
 };
 
-// -------------------------------------------------------------------- Null
-// Four little worlds seen through a kaleidoscope that never opens: a grid of
-// thin lines with neon drifting through it and glass suns, coloured clouds, a
-// dark room of stained glass and lanterns, and carved stone tiles in a teal haze.
-// One dissolves into the next every 15 to 20 seconds, while the mirrors keep
-// gliding between a few big pieces and a field of small rosettes. It runs on the
-// graphics card (WebGL), as every point of the picture is folded back and forth
-// between the mirrors.
+// -------------------------------------------------------------------- Trip
+// Little worlds seen through a kaleidoscope that never opens: a neon grid with
+// glass suns, coloured clouds, a room of lanterns, stone tiles, ink, eyes, gems
+// and more (trip-worlds.js). One dissolves into the next every 15 to 20 seconds,
+// while the mirrors keep gliding between a few big pieces and a field of small
+// rosettes. It runs on the graphics card (WebGL), as every point of the picture is
+// folded back and forth between the mirrors.
 // The music never touches the brightness: each kick sends the colours racing
-// through the picture, voices light more of the neon, hats dot the crossings, and
+// through the picture, voices light more of the neon, hats dot the crossings, each
+// part of the sound swells its own share of the eyes, bubbles and flowers, and
 // the heavy parts of a song close the mirrors and set it all turning. Kicks leave
 // the shapes alone (no bends, twists or jolts): they only ever glide.
-const NULL_VERT = `#version 300 es
-in vec2 at;
-void main() { gl_Position = vec4(at, 0., 1.); }`;
-const NULL_FRAG = `#version 300 es
-precision highp float;
-uniform vec2 uRes, uDrift, uFold;     // uFold: the two extra mirrors around a sun, 0 (away) to 1
-uniform ivec2 uWorld;                 // the world showing, and the one coming in
-uniform float uMix;                   // how far that one has come, 0 to 1
-uniform float uTurn, uSize, uAngle, uCell, uTilt, uEdge, uLean, uSun, uGlass, uScroll, uTime, uFlow, uNeon, uDots;
-uniform vec3 uWarm[8], uCool[8], uHaze[8];
-uniform sampler2D uRandom;             // each dot holds itself and its right, upper and upper right neighbours
-out vec4 color;
+const TRIP_WARM = ['#ff2d1f', '#ff7a18', '#ff2f63', '#ffa21c', '#d8b51e', '#3fae52'].map(hexRgb);
+const TRIP_COOL = ['#7dffc0', '#5f86ff', '#5de0d0', '#e6f56a', '#c763dd'].map(hexRgb);
+const TRIP_ACID = ['#ff3df0', '#3de0ff', '#ffe23d', '#ff6a2d', '#7a4bff', '#3dff8a'].map(hexRgb);
+const TRIP_HAZE = ['#7fb4c2', '#8a6fb0', '#a8508f', '#2f8078', '#a89a4e', '#7a5560'].map(hexRgb);
 
-mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
-vec2 hash(vec2 p) {
-  vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.xx + q.yz) * q.zy);
-}
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  vec4 r = texelFetch(uRandom, ivec2(i) & 255, 0);
-  return mix(mix(r.x, r.y, f.x), mix(r.z, r.w, f.x), f.y);
-}
-vec3 along(vec3 list[8], float f) {
-  f = fract(f) * 8.;
-  int i = int(f);
-  return mix(list[i & 7], list[(i + 1) & 7], fract(f));
-}
-float cloud(vec2 p) {
-  float v = 0., k = .5;
-  for (int i = 0; i < 4; i++) { v += k * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; k *= .5; }
-  return v / .94;
-}
-// the same colour at a set brightness, so racing colours never flicker
-vec3 even(vec3 c, float light) {
-  c *= light / max(.04, dot(c, vec3(.3, .59, .11)));
-  return min(c, vec3(1));
-}
-// mirror whatever lies beyond the line n.p = d back to this side of it
-vec2 mirror(vec2 p, vec2 n, float d) { return p - 2. * max(0., dot(p, n) - d) * n; }
-
-// stained glass: the cell this point is in, and how far it is from the lead
-vec3 glass(vec2 p, float px) {
-  vec2 i = floor(p), f = fract(p), best = vec2(0), cell = vec2(0);
-  float d = 9.;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 o = vec2(x, y), r = o + .15 + .7 * hash(i + o) - f;
-    if (dot(r, r) < d) { d = dot(r, r); best = r; cell = i + o; }
-  }
-  float lead = 9.;
-  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-    vec2 o = vec2(x, y), r = o + .15 + .7 * hash(i + o) - f, e = r - best;
-    if (dot(e, e) > 1e-4) lead = min(lead, dot(.5 * (r + best), normalize(e)));
-  }
-  vec3 c = along(uWarm, hash(cell + 7.).y + uFlow * .6);
-  c *= .72 + .28 * smoothstep(.0, .4, lead);
-  c *= .66 + .34 * smoothstep(.12, .5, noise(p * .17 + 40.)); // darker stretches slide by
-  return mix(vec3(.07, .03, .02), c, smoothstep(.045, .045 + max(px, .05), lead));
-}
-
-// Each world gets q, the folded point measured from the middle of the mirrors.
-
-vec3 grid(vec2 p, vec2 q, vec2 mid, vec2 far, float px) {
-  vec2 u = rot(uTilt) * q / uCell + uDrift;
-  vec2 d = abs(fract(u) - .5) * uCell * uRes.y;     // pixels from the lines
-  float w = max(.55, uCell * uRes.y * .035);
-  vec2 on = 1. - smoothstep(vec2(w - .5), vec2(w + .9), d);
-  float line = max(on.x, on.y);
-  float patch_ = noise(u * .19 + vec2(uTime * .11, -uTime * .07));
-  float lit = smoothstep(.62 - uNeon * .5, .86 - uNeon * .45, patch_);
-  vec3 neon = along(uCool, noise(u * .13 - uTime * .05) * 2.4 - uFlow);
-  vec3 c = line * mix(vec3(.27, .27, .28), neon, lit * .92);
-  // dots where lines cross
-  float dot_ = 1. - smoothstep(w, w + 1.6, length(d) - uDots * uCell * uRes.y * .16);
-  c = mix(c, mix(neon, vec3(.85), .25), dot_ * uDots * smoothstep(.35, .7, patch_) * .85);
-
-  // the glass: beyond a straight edge on the sun's side, and in the far corner
-  vec2 to = rot(uLean) * -normalize(mid);
-  float in1 = dot(q, to) - uEdge;
-  float in2 = dot(q, rot(uLean) * normalize(far)) - length(far) * cos(uLean) + uSun;
-  float in_g = max(in1, in2);
-  c += uWarm[1] * .16 * exp(min(in_g, 0.) * 16.);
-  float m = smoothstep(-.5, .8, in_g * uRes.y);
-  if (m > 0.) c = mix(c, glass(p / uGlass + vec2(0, uScroll), 1.5 * px / uGlass), m);
-  return c;
-}
-
-// billowing smoke in many colours
-vec3 clouds(vec2 q) {
-  vec2 v = q * 2.6 + uDrift * .05 + 20.;
-  vec2 w = vec2(cloud(v + uTime * .03), cloud(v + vec2(5.2, 1.3) - uTime * .024));
-  float n = cloud(v * 1.5 + 2.4 * w);
-  vec3 c = along(uHaze, w.x * 1.5 + w.y * .8 + uFlow * .4);
-  c = mix(c, along(uHaze, n * 1.4 + .35 - uFlow * .4), smoothstep(.45, .7, w.y));
-  float light = .06 + .46 * smoothstep(.25, .72, n);
-  light += .16 * smoothstep(.02, .0, abs(n - .56)) + .12 * smoothstep(.6, .8, cloud(v * 4. + 6. * w));
-  c = even(c, light);
-  return mix(vec3(light), c, .85);
-}
-
-// a dark room: walls of stained glass, lamps, and a ceiling of fine lines
-vec3 room(vec2 q, float px) {
-  vec2 v = q * 2.2 + uDrift * .035 + 60.;
-  float b = noise(v * 1.5) * .7 + noise(v * 3.1 + 9.) * .3;
-  float wall = smoothstep(.47, .5, b) * (1. - smoothstep(.66, .69, b));
-  float glow = 0., core = 0.;
-  vec2 i = floor(v * 1.7), f = fract(v * 1.7);
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 o = vec2(x, y), h = hash(i + o + 3.);
-    float d = length(o + .2 + .6 * h - f);
-    float on = step(.35, fract(h.x * 7.3));
-    glow += on * exp(-d * d * 14.);
-    core += on * smoothstep(.1, .03, d);
-  }
-  vec3 lamp = mix(vec3(1., .72, .36), along(uWarm, uFlow * .6), .3);
-  vec3 dim = even(along(uWarm, b * 1.5 - uFlow * .6), .05 + .05 * noise(v * 6.));
-  float n = b * 34., l = abs(fract(n) - .5), wide = max(fwidth(n), .001);
-  dim += .2 * (1. - smoothstep(wide * .4, wide * 1.3, l)) * smoothstep(.45, .36, b) * smoothstep(.8, .3, wide);
-  vec3 c = dim;
-  if (wall > 0.) {
-    float size = .15;
-    c = mix(c, glass(v / size + vec2(0, uScroll * .4), 3.3 * px / uSize / size) * (.5 + .7 * min(glow, 1.)), wall);
-  }
-  c += lamp * (glow * .2 + min(core, 1.) * .55);
-  return min(c, vec3(1));
-}
-
-// carved stone tiles, some there and some not, over a dark haze
-vec3 stone(vec2 q, float px) {
-  vec2 v = q + 30.;
-  float n = cloud(v * 3.4 + 7.), deep = cloud(v * 5. + 2. * n - uTime * .03);
-  vec3 tint = along(uHaze, n * 1.2 - uFlow * .5);
-  vec3 c = even(mix(tint, vec3(.25, .5, .5), .35), .025 + .17 * smoothstep(.35, .75, deep));
-  vec2 u = rot(.35 + uTilt) * q / .17 + uDrift * .08 + 30., i = floor(u);
-  float here = smoothstep(.42, .56, noise(i * .43 + uTime * .035));
-  vec2 f = abs(fract(u) - .5);
-  float e = .43 * here - max(f.x, f.y), p1 = 1.5 * px / uSize / .17;   // in from the tile's edge
-  c += even(mix(tint, vec3(.9, .85, .7), .4), .22) * exp(-max(0., -e) * 16.) * here;
-  float grain = .82 + .3 * cloud(u * 5.);
-  vec3 rock = mix(vec3(.47, .44, .37), even(tint, .43), .3) * grain;
-  rock *= 1. - .55 * smoothstep(.05 + p1, .05, abs(e - .1) + .025);    // carved line
-  rock = mix(rock, vec3(.86, .82, .7), smoothstep(.03 + p1, .015, e) * .75); // lit rim
-  rock *= .75 + .25 * smoothstep(.0, .3, e);
-  return mix(c, rock, smoothstep(0., p1, e) * step(.02, here));
-}
-
-vec3 world(int which, vec2 p, vec2 mid, vec2 far, float px) {
-  vec2 q = p - mid;
-  if (which == 1) return clouds(q / uSize);
-  if (which == 2) return room(q / uSize, px);
-  if (which == 3) return stone(q / uSize, px);
-  return grid(p, q, mid, far, px);
-}
-
-void main() {
-  float px = 1. / uRes.y;
-  vec2 p = rot(uTurn) * (gl_FragCoord.xy - .5 * uRes) * px;
-
-  // The mirrors: a right-angled triangle with a sun at its sharp corner (0, 0).
-  // The screen's middle is the middle of the triangle.
-  float up = uSize * tan(uAngle), in_ = .5 * (uSize + up - uSize / cos(uAngle));
-  vec2 mid = vec2(uSize - in_, in_), slope = vec2(-sin(uAngle), cos(uAngle));
-  p += mid;
-  for (int i = 0; i < 16; i++) {
-    vec2 was = p;
-    p.y = abs(p.y);
-    p = mirror(p, slope, 0.);
-    p = mirror(p, vec2(1, 0), uSize);
-    if (p == was) break;
-  }
-  float h = uAngle * .5;
-  p = mirror(p, vec2(-sin(h), cos(h)), uSize * (1. - uFold.x));
-  h *= .5;
-  p = mirror(p, vec2(-sin(h), cos(h)), uSize * (1. - uFold.y));
-
-  // one world, or two while they change over: the new one seeps in through the
-  // old in patches that follow the mirrors
-  vec2 far = vec2(uSize, up) - mid;
-  float seep = 0.;
-  if (uMix > 0.) seep = smoothstep(0., .35, uMix * 1.35 - cloud((p - mid) / uSize * 3. + 11.) * .6 - .2);
-  vec3 c = vec3(0);
-  if (seep < 1.) c = world(uWorld.x, p, mid, far, px);
-  if (seep > 0.) c = mix(c, world(uWorld.y, p, mid, far, px), seep);
-  color = vec4(c, 1.);
-}`;
-const NULL_WARM = ['#ff2d1f', '#ff7a18', '#ff2f63', '#ffa21c', '#d8b51e', '#3fae52'].map(hexRgb);
-const NULL_COOL = ['#7dffc0', '#5f86ff', '#5de0d0', '#e6f56a', '#c763dd'].map(hexRgb);
-const NULL_HAZE = ['#7fb4c2', '#8a6fb0', '#a8508f', '#2f8078', '#a89a4e', '#7a5560'].map(hexRgb);
-
-const nullVis = {
-  name: 'Null',
-  ear: makeEar(),
-  warm: makePalette({ flow: 0.012, hold: [14, 22], home: NULL_WARM, homeHold: [26, 38], vivid: 1 }),
-  cool: makePalette({ flow: 0.03, hold: [14, 22], home: NULL_COOL, homeHold: [26, 38], vivid: 1 }),
-  haze: makePalette({ flow: 0.015, hold: [14, 22], home: NULL_HAZE, homeHold: [22, 32] }),
+const tripVis = {
+  name: 'Trip',
+  ear: makeEar(), bands: makeBands(8, 45, 9000, 0.12, 0.5),
+  warm: makePalette({ flow: 0.012, hold: [14, 22], home: TRIP_WARM, homeHold: [26, 38], vivid: 1 }),
+  cool: makePalette({ flow: 0.03, hold: [14, 22], home: TRIP_COOL, homeHold: [26, 38], vivid: 1 }),
+  haze: makePalette({ flow: 0.015, hold: [14, 22], home: TRIP_HAZE, homeHold: [22, 32] }),
+  acid: makePalette({ flow: 0.02, hold: [12, 18], home: TRIP_ACID, homeHold: [16, 24], vivid: 1 }),
+  worlds: Object.keys(TRIP_WORLDS),
   // mirror angles (how many petals) and sizes (how many rosettes)
   ANGLES: [6, 4, 5, 8, 6, 7, 3.5].map((n) => Math.PI / n), SIZES: [0.85, 0.5, 0.32, 0.62, 0.4, 0.24], LOOSE: 1,
   reset() {
-    this.ear.reset(); this.warm.reset(); this.cool.reset(); this.haze.reset();
+    this.ear.reset(); this.warm.reset(); this.cool.reset(); this.haze.reset(); this.acid.reset(); this.bands.reset();
     if (!this.gpu) this.gpu = undefined; // have another go
     const r = (k) => Math.random() * k;
     Object.assign(this, {
@@ -2607,29 +2423,30 @@ const nullVis = {
       angle: [this.ANGLES[0], 0, this.ANGLES[0]], size: [Math.log(this.LOOSE), 0, Math.log(this.SIZES[1])],
       turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0,
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
-      world: Math.floor(r(4)), coming: 0, mix: 0, stay: 12, left: [],
+      world: null, coming: null, mix: 0, stay: 12, left: [], ready: true,
     });
+    this.world = this.pick(); this.coming = this.pick();
   },
   /** The next shape for the mirrors: tighter while the song is heavy, loose only when it's calm. */
   next() {
     this.hits = 0; this.wait = 8;
     const others = this.ANGLES.filter((x) => Math.abs(x - this.angle[2]) > 0.01);
-    this.angle[2] = this.world === 2 && Math.random() < 0.5 ? Math.PI / 4 : others[Math.floor(Math.random() * others.length)];
+    this.angle[2] = this.world === 'room' && Math.random() < 0.5 ? Math.PI / 4 : others[Math.floor(Math.random() * others.length)];
     this.sizeAt = (this.sizeAt + 1) % this.SIZES.length;
     const calm = this.heat < 0.3 && this.sizeAt % 3 === 0;
     this.size[2] = Math.log(calm ? this.LOOSE : this.SIZES[this.sizeAt] * (this.heat > 0.6 ? 0.85 : 1));
     this.way *= Math.random() < 0.4 ? -1 : 1;
   },
-  /** On to another world; each gets its turn before any comes back. */
-  travel() {
-    if (!this.left.length) this.left = [0, 1, 2, 3].filter((x) => x !== this.world);
-    this.coming = this.left.splice(Math.floor(Math.random() * this.left.length), 1)[0];
-    this.mix = 0.001;
+  /** Which world comes next: each gets its turn before any comes back. */
+  pick() {
+    if (!this.left.length) this.left = this.worlds.filter((x) => x !== this.world);
+    return this.left.splice(Math.floor(Math.random() * this.left.length), 1)[0] ?? this.world;
   },
   listen(a) {
     const { ear } = this, dt = a.dt;
-    ear.update(a); this.warm.update(a); this.cool.update(a); this.haze.update(a);
+    ear.update(a); this.warm.update(a); this.cool.update(a); this.haze.update(a); this.acid.update(a);
     const { low, mid, high, energy } = ear;
+    this.bands.update(a, Math.min(1, energy * 1.4));
     this.heat = easeTo(this.heat, Math.min(1, energy * energy * 0.6 + low.env * 0.45 + mid.env * 0.2), dt, 0.7, 2.2);
     const heat = this.heat;
     this.t += dt * (0.5 + energy + heat);
@@ -2649,8 +2466,8 @@ const nullVis = {
     this.stay -= dt * (0.8 + 0.4 * heat);
     if (this.mix > 0) {
       this.mix += dt / 5;
-      if (this.mix >= 1) { this.world = this.coming; this.mix = 0; this.stay = 14; }
-    } else if (this.stay <= 0) this.travel();
+      if (this.mix >= 1) { this.world = this.coming; this.coming = this.pick(); this.mix = 0; this.stay = 12; }
+    } else if (this.stay <= 0 && this.ready) this.mix = 0.001;
     const pull = 1 + 1.2 * heat;
     for (const x of [this.angle, this.size]) {
       x[1] += ((x[2] - x[0]) * pull - 2 * Math.sqrt(pull) * x[1]) * dt;
@@ -2662,26 +2479,15 @@ const nullVis = {
     this.drift[0] += go; this.drift[1] += go * 0.37;
     this.scroll += dt * (0.12 + 0.25 * energy + 0.45 * heat); // in pieces of glass, like drift is in squares
   },
-  /** The graphics card's side of it, made the first time Null is shown. */
+  /** The graphics card's side of it, made the first time Trip is shown. */
   start() {
     const cv = document.createElement('canvas');
     const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
     if (!gl) return null;
-    const prog = gl.createProgram();
-    for (const [type, code] of [[gl.VERTEX_SHADER, NULL_VERT], [gl.FRAGMENT_SHADER, NULL_FRAG]]) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(prog, s);
-    }
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      if (!gl.isContextLost()) console.warn('Null could not start on this graphics card:', gl.getProgramInfoLog(prog));
-      return null;
-    }
-    gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const at = gl.getAttribLocation(prog, 'at');
-    gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     // random dots for the clouds: looking them up is far quicker than working them out
     const N = 256, dots = Uint8Array.from({ length: N * N }, () => Math.random() * 256), four = new Uint8Array(N * N * 4);
     for (let i = 0; i < N * N; i++) {
@@ -2691,8 +2497,41 @@ const nullVis = {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, four);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    const where = {};
-    return { cv, gl, at: (name) => (where[name] ??= gl.getUniformLocation(prog, name)) };
+    return { cv, gl, made: {}, aside: gl.getExtension('KHR_parallel_shader_compile') };
+  },
+  /**
+   * The program for one world, or null while the graphics driver is still
+   * building it on the side (which can take a moment, so it's asked for early).
+   * wait: it's needed right now.
+   */
+  program(name, wait) {
+    const { gl, made, aside } = this.gpu;
+    let m = made[name];
+    if (!m) {
+      const prog = gl.createProgram();
+      for (const [type, code] of [[gl.VERTEX_SHADER, TRIP_VERT], [gl.FRAGMENT_SHADER, TRIP_HEAD + TRIP_WORLDS[name] + TRIP_MAIN]]) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(prog, s);
+      }
+      gl.bindAttribLocation(prog, 0, 'at');
+      gl.linkProgram(prog);
+      const where = {};
+      m = made[name] = { prog, done: false, at: (u) => (where[u] ??= gl.getUniformLocation(prog, u)) };
+    }
+    if (m.done) return m;
+    if (!wait && aside && !gl.getProgramParameter(m.prog, aside.COMPLETION_STATUS_KHR)) return null;
+    if (!gl.getProgramParameter(m.prog, gl.LINK_STATUS)) {
+      if (gl.isContextLost()) return null;
+      // leave this world out from now on
+      console.warn(`Trip could not build "${name}" on this graphics card:`, gl.getProgramInfoLog(m.prog));
+      this.worlds = this.worlds.filter((x) => x !== name);
+      this.left = this.left.filter((x) => x !== name);
+      if (this.coming === name) this.coming = this.pick();
+      if (this.world === name) { this.world = this.coming; this.coming = this.pick(); this.mix = 0; }
+      return null;
+    }
+    m.done = true;
+    return m;
   },
   /** Without WebGL: just the grid, drifting. */
   plain(g, W, H) {
@@ -2710,8 +2549,10 @@ const nullVis = {
     this.listen(a);
     // the graphics driver can reset: then make it again
     if (this.gpu === undefined || this.gpu?.gl.isContextLost()) this.gpu = this.start();
-    if (!this.gpu) return this.plain(g, W, H);
-    const { cv, gl, at } = this.gpu;
+    if (!this.gpu || !this.worlds.length) return this.plain(g, W, H);
+    const { cv, gl } = this.gpu, now = this.program(this.world, true), next = this.program(this.coming, this.mix > 0);
+    this.ready = !!next;
+    if (!now) return this.plain(g, W, H);
     // very large windows are drawn a little smaller and stretched
     const k = Math.min(1, 1920 / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -2721,30 +2562,36 @@ const nullVis = {
     const inner = 0.5 * (1 + Math.tan(angle) - 1 / Math.cos(angle)), lean = 0.55 * Math.sin(slow * 0.13);
     const reach = size * Math.hypot(1 - inner, inner) * Math.cos(lean);
     const sun = size * (0.05 + 0.26 * Math.max(0, this.sun));
-    const set = (name, ...v) => gl[`uniform${v.length}f`](at(name), ...v);
-    set('uRes', w, h);
-    set('uDrift', this.drift[0], this.drift[1]);
     const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-    set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5), ease(this.extra * 2.2 - 0.9));
-    set('uTurn', this.turn); set('uFlow', this.flow);
-    set('uSize', size); set('uAngle', angle);
-    set('uCell', Math.max(8 / h, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09))));
-    set('uTilt', 0.3 * Math.sin(slow * 0.07));
-    set('uEdge', reach - sun); set('uLean', lean);
-    set('uSun', size * 0.24 * ease(this.extra * 1.8 - 0.7));
-    set('uGlass', 0.02 + 0.03 * size); set('uScroll', this.scroll);
-    set('uTime', slow); set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * this.heat));
-    gl.uniform2i(at('uWorld'), this.world, this.coming); set('uMix', this.mix);
     const eight = (pal) => Array.from({ length: 8 }, (_, i) => pal.rgb(i / 8)).flat().map((x) => x / 255);
-    gl.uniform3fv(at('uWarm'), eight(this.warm)); gl.uniform3fv(at('uCool'), eight(this.cool));
-    gl.uniform3fv(at('uHaze'), eight(this.haze));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const colours = { uWarm: eight(this.warm), uCool: eight(this.cool), uHaze: eight(this.haze), uAcid: eight(this.acid) };
+    const paint = ({ prog, at }, mix) => {
+      const set = (name, ...v) => gl[`uniform${v.length}f`](at(name), ...v);
+      gl.useProgram(prog);
+      set('uRes', w, h);
+      set('uDrift', this.drift[0], this.drift[1]);
+      set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5), ease(this.extra * 2.2 - 0.9));
+      set('uTurn', this.turn); set('uFlow', this.flow);
+      set('uSize', size); set('uAngle', angle);
+      set('uCell', Math.max(8 / h, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09))));
+      set('uTilt', 0.3 * Math.sin(slow * 0.07));
+      set('uEdge', reach - sun); set('uLean', lean);
+      set('uSun', size * 0.24 * ease(this.extra * 1.8 - 0.7));
+      set('uGlass', 0.02 + 0.03 * size); set('uScroll', this.scroll);
+      set('uTime', slow); set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * this.heat));
+      set('uMix', mix); gl.uniform1fv(at('uBand'), this.bands.lv);
+      for (const [name, list] of Object.entries(colours)) gl.uniform3fv(at(name), list);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    gl.disable(gl.BLEND);
+    paint(now, 1);
+    if (this.mix > 0 && next) { gl.enable(gl.BLEND); paint(next, this.mix); }
     g.drawImage(cv, 0, 0, W, H);
   },
 };
 
 window.VISUALIZERS = [spectrum, swirl, tunnel, particles, kaleido, kgrid, vortex, sun, spiro, terrain, warp,
-  mandala, aurora, tesla, halo, nebula, ribbons, liquid, nullVis, fireworks, moonlight, hush, milkdrop, driftwaveVis];
+  mandala, aurora, tesla, halo, nebula, ribbons, liquid, tripVis, fireworks, moonlight, hush, milkdrop, driftwaveVis];
 
 /**
  * Turns raw analyser data into the snapshot each visualizer gets.
