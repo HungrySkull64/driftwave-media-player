@@ -2392,18 +2392,18 @@ const hush = {
 // closing in: from a plain grid to a few big rosettes to a field of glass suns,
 // and open again. It runs on the graphics card (WebGL), as every point of the
 // picture is folded back and forth between the mirrors.
-// The music moves the mirrors and the grid and never the brightness: kicks bend
-// the grid and shove the mirrors, voices light more of the neon, hats dot the
-// crossings, and the heavy parts of a song close the mirrors, grow the glass and
-// set it all spinning.
+// The music never touches the brightness: each kick sends the colours racing
+// along the lines and through the glass, voices light more of the neon, hats dot
+// the crossings, and the heavy parts of a song close the mirrors, grow the glass
+// and set it all turning. Kicks leave the grid itself alone (no bends, twists or
+// jolts): the shapes only ever glide.
 const NULL_VERT = `#version 300 es
 in vec2 at;
 void main() { gl_Position = vec4(at, 0., 1.); }`;
 const NULL_FRAG = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uDrift, uFold;     // uFold: the two extra mirrors around a sun, 0 (away) to 1
-uniform float uTurn, uTwist, uSize, uAngle, uCell, uTilt, uEdge, uLean, uSun, uGlass, uScroll, uTime, uNeon, uDots;
-uniform vec4 uRing[4];                // x, y, radius, push
+uniform float uTurn, uSize, uAngle, uCell, uTilt, uEdge, uLean, uSun, uGlass, uScroll, uTime, uFlow, uNeon, uDots;
 uniform vec3 uWarm[8], uCool[8];
 out vec4 color;
 
@@ -2418,10 +2418,10 @@ float noise(vec2 p) {
   f = f * f * (3. - 2. * f);
   return mix(mix(hash(i).x, hash(i + vec2(1, 0)).x, f.x), mix(hash(i + vec2(0, 1)).x, hash(i + vec2(1, 1)).x, f.x), f.y);
 }
-vec3 cool(float f) {
+vec3 along(vec3 list[8], float f) {
   f = fract(f) * 8.;
   int i = int(f);
-  return mix(uCool[i & 7], uCool[(i + 1) & 7], fract(f));
+  return mix(list[i & 7], list[(i + 1) & 7], fract(f));
 }
 // mirror whatever lies beyond the line n.p = d back to this side of it
 vec2 mirror(vec2 p, vec2 n, float d) { return p - 2. * max(0., dot(p, n) - d) * n; }
@@ -2439,7 +2439,7 @@ vec3 glass(vec2 p, float px) {
     vec2 o = vec2(x, y), r = o + .15 + .7 * hash(i + o) - f, e = r - best;
     if (dot(e, e) > 1e-4) lead = min(lead, dot(.5 * (r + best), normalize(e)));
   }
-  vec3 c = uWarm[int(hash(cell + 7.).y * 8.) & 7];
+  vec3 c = along(uWarm, hash(cell + 7.).y + uFlow * .6);
   c *= .72 + .28 * smoothstep(.0, .4, lead);
   c *= .66 + .34 * smoothstep(.12, .5, noise(p * .17 + 40.)); // darker stretches slide by
   return mix(vec3(.07, .03, .02), c, smoothstep(.045, .045 + max(px, .05), lead));
@@ -2448,12 +2448,7 @@ vec3 glass(vec2 p, float px) {
 void main() {
   float px = 1. / uRes.y;
   vec2 p = (gl_FragCoord.xy - .5 * uRes) * px;
-  for (int i = 0; i < 4; i++) {
-    vec2 v = p - uRing[i].xy;
-    float l = length(v), x = (l - uRing[i].z) / .16;
-    p -= v / (l + .06) * uRing[i].w * exp(-x * x);
-  }
-  p = rot(uTurn + uTwist * exp(-dot(p, p) * 2.5)) * p;
+  p = rot(uTurn) * p;
 
   // The mirrors: a right-angled triangle with a sun at its sharp corner (0, 0).
   // The screen's middle is the middle of the triangle.
@@ -2481,7 +2476,7 @@ void main() {
   float line = max(on.x, on.y);
   float patch_ = noise(u * .19 + vec2(uTime * .11, -uTime * .07));
   float lit = smoothstep(.62 - uNeon * .5, .86 - uNeon * .45, patch_);
-  vec3 neon = cool(noise(u * .13 - uTime * .05) * 1.6 + uTime * .02);
+  vec3 neon = along(uCool, noise(u * .13 - uTime * .05) * 2.4 - uFlow);
   vec3 c = line * mix(vec3(.27, .27, .28), neon, lit * .92);
   // dots where lines cross
   float dot_ = 1. - smoothstep(w, w + 1.6, length(d) - uDots * uCell * uRes.y * .16);
@@ -2515,9 +2510,8 @@ const nullVis = {
     Object.assign(this, {
       t: r(100), heat: 0, fold: 0, folding: false, wait: 2.5, hits: 0, stop: 0, sizeAt: 0,
       angle: this.ANGLES[0], angleTo: this.ANGLES[0], size: Math.log(0.95), sizeTo: Math.log(0.95),
-      turn: 0, way: Math.random() < 0.5 ? -1 : 1, twist: 0, twistV: 0, punch: 0, punchV: 0,
+      turn: 0, way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0,
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
-      rings: Array.from({ length: 4 }, () => ({ x: 0, y: 0, r: 9, push: 0 })), ring: 0,
     });
   },
   /** The next shape for the mirrors; tighter while the song is heavy. */
@@ -2539,23 +2533,13 @@ const nullVis = {
     this.t += dt * (0.5 + energy + heat);
     this.neon = easeTo(this.neon, Math.min(1, energy * 0.35 + mid.env * 0.4 + heat * 0.35), dt, 0.18, 0.7);
     this.dots = easeTo(this.dots, Math.min(1, high.env * 0.9 + heat * 0.25), dt, 0.06, 0.35);
-    this.sun = easeTo(this.sun, 0.35 + 0.35 * Math.sin(this.t * 0.17) + heat * 0.45 + low.env * 0.25, dt, 0.12, 0.6);
+    this.sun = easeTo(this.sun, 0.35 + 0.35 * Math.sin(this.t * 0.17) + heat * 0.45, dt, 0.5, 0.9);
     this.extra = easeTo(this.extra, heat, dt, 1.2, 2.5);
 
-    // kicks: a wave through the grid, a shove to the mirrors, a twist
-    if (low.hit > 0.3) {
-      const k = this.ring = (this.ring + 1) % 4, big = low.hit * (0.45 + 0.55 * heat);
-      this.rings[k] = { x: (Math.random() - 0.5) * 0.9, y: (Math.random() - 0.5) * 0.5, r: 0, push: 0.075 * big };
-      this.punchV += 1.5 * big;
-      this.twistV += this.way * 1.9 * big * (this.ring % 2 ? 1 : -1);
-      this.hits++;
-    }
-    for (const r of this.rings) { r.r += dt * (0.9 + 0.8 * heat); r.push *= Math.exp(-dt * 1.7); }
-    const steps = Math.ceil(dt / 0.01), h = dt / steps;
-    for (let i = 0; i < steps; i++) {
-      this.punchV += (-90 * this.punch - 9 * this.punchV) * h; this.punch += this.punchV * h;
-      this.twistV += (-28 * this.twist - 5 * this.twistV) * h; this.twist += this.twistV * h;
-    }
+    // kicks: the colours race ahead, then coast
+    if (low.hit > 0.3) this.hits++;
+    this.rush = easeTo(this.rush, low.env * (0.5 + 0.5 * heat), dt, 0.04, 0.3);
+    this.flow = (this.flow + dt * (0.03 + 0.07 * energy + 0.12 * heat + 1.1 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
 
     // the journey: open, close in, change shape a few times, open again
     this.wait -= dt * (0.6 + 0.4 * energy + heat);
@@ -2572,10 +2556,10 @@ const nullVis = {
 
     // turning, but square to the screen whenever it's open
     const f = this.fold * this.fold * (3 - 2 * this.fold);
-    this.turn += this.way * dt * f * (0.05 + 0.1 * energy + 0.32 * heat + 0.3 * low.env * heat);
+    this.turn += this.way * dt * f * (0.05 + 0.1 * energy + 0.32 * heat);
     const square = Math.round(this.turn / (Math.PI / 2)) * Math.PI / 2;
     this.turn = lerp(this.turn, square, (1 - f) * (1 - Math.exp(-dt * 1.5)));
-    const go = dt * (0.2 + 0.4 * energy + 1.4 * f * (heat + low.env)); // gently while the squares are big
+    const go = dt * (0.2 + 0.4 * energy + 1.6 * f * heat); // gently while the squares are big
     this.drift[0] += go; this.drift[1] += go * 0.37;
     this.scroll += dt * (0.12 + 0.25 * energy + 0.45 * heat); // in pieces of glass, like drift is in squares
     return f;
@@ -2615,7 +2599,7 @@ const nullVis = {
     }
   },
   draw(g, W, H, a) {
-    if (!this.rings) this.reset();
+    if (this.t === undefined) this.reset();
     const f = this.listen(a), { heat } = this;
     // the graphics driver can reset: then make it again
     if (this.gpu === undefined || this.gpu?.gl.isContextLost()) this.gpu = this.start();
@@ -2630,8 +2614,8 @@ const nullVis = {
     // open: the mirrors stand just outside the picture
     const inner = 0.5 * (1 + Math.tan(angle) - 1 / Math.cos(angle));
     const open = Math.log(1.15 * Math.hypot(wide, 1) / 2 / inner);
-    const size = Math.exp(lerp(open, this.size, f)) * (1 - 0.13 * this.punch * f);
-    const lean = (f - 1) * angle / 2 + f * (0.55 * Math.sin(slow * 0.13) + 0.25 * this.twist);
+    const size = Math.exp(lerp(open, this.size, f));
+    const lean = (f - 1) * angle / 2 + f * 0.55 * Math.sin(slow * 0.13);
     // the glass: a strip along the side when open, a sun when folded
     const reach = size * Math.hypot(1 - inner, inner) * Math.cos(lean);
     const half = 0.5 * (Math.abs(Math.cos(this.turn)) * wide + Math.abs(Math.sin(this.turn)));
@@ -2641,15 +2625,14 @@ const nullVis = {
     set('uDrift', this.drift[0], this.drift[1]);
     const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     set('uFold', ease(f * 1.6 - 0.6) * ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5), ease(f * 2 - 1) * ease(this.extra * 2.2 - 0.9));
-    set('uTurn', this.turn); set('uTwist', this.twist * (0.15 + 0.85 * f));
+    set('uTurn', this.turn); set('uFlow', this.flow);
     set('uSize', size); set('uAngle', angle);
-    set('uCell', Math.max(8 / h, lerp(0.078, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09)), f) * (1 + 0.1 * this.punch * f)));
+    set('uCell', Math.max(8 / h, lerp(0.078, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09)), f)));
     set('uTilt', f * 0.3 * Math.sin(slow * 0.07));
     set('uEdge', Math.min(reach - sun, half * 0.72)); set('uLean', lean);
     set('uSun', size * 0.24 * ease(this.extra * 1.8 - 0.7) * f);
     set('uGlass', lerp(0.085, 0.02 + 0.03 * size, f)); set('uScroll', this.scroll);
     set('uTime', slow); set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * heat));
-    gl.uniform4fv(at('uRing'), this.rings.flatMap((r) => [r.x, r.y, r.r, r.push * (0.5 + 0.5 * f)]));
     const eight = (pal) => Array.from({ length: 8 }, (_, i) => pal.rgb(i / 8)).flat().map((x) => x / 255);
     gl.uniform3fv(at('uWarm'), eight(this.warm)); gl.uniform3fv(at('uCool'), eight(this.cool));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
