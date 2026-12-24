@@ -991,28 +991,30 @@ const warp = {
 // that lights up the smoke around them.
 const tesla = {
   name: 'Tesla',
-  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null,
-  roll: 0, rollV: 0, punch: 0, twirl: 1, pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, lit: 0, much: 0, bolts: null, prev: null,
+  roll: 0, rollV: 0, punch: 0, push: 0, pulse: 0, twirl: 1, pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
   reset() {
-    this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null;
-    this.roll = 0; this.rollV = 0; this.punch = 0; this.twirl = 1; this.pal.reset();
+    this.buf = null; this.ph = Math.random() * 50; this.crack = this.lit = this.much = 0; this.prev = null;
+    this.bolts = Array.from({ length: 7 }, () => ({ at: new Float32Array(129), to: new Float32Array(129), due: new Float32Array(129), d: new Float32Array(129) }));
+    this.roll = 0; this.rollV = 0; this.punch = this.push = this.pulse = 0; this.twirl = 1; this.pal.reset();
   },
-  bolt(g, x1, y1, x2, y2, rough, depth) {
-    let segs = [[x1, y1], [x2, y2]];
-    let off = Math.hypot(x2 - x1, y2 - y1) * rough;
-    for (let d = 0; d < depth; d++) {
-      const next = [segs[0]];
-      for (let i = 1; i < segs.length; i++) {
-        const [ax, ay] = segs[i - 1], [bx, by] = segs[i];
-        const nx = -(by - ay), ny = bx - ax, nl = Math.hypot(nx, ny) || 1;
-        const k = (Math.random() - 0.5) * off;
-        next.push([(ax + bx) / 2 + nx / nl * k, (ay + by) / 2 + ny / nl * k], segs[i]);
-      }
-      segs = next; off *= 0.55;
+  /**
+   * One bolt from a to b. Its kinks slide to new places instead of jumping, so
+   * it crawls like electricity without flickering.
+   */
+  bolt(g, b, dt, x1, y1, x2, y2, rough) {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+    const { at, to, due, d } = b;
+    for (let i = 1; i < 128; i++) {
+      due[i] -= dt;
+      if (due[i] <= 0) { to[i] = Math.random() - 0.5; due[i] = 0.08 + Math.random() * 0.22; }
+      at[i] = easeTo(at[i], to[i], dt, 0.07, 0.07);
+    }
+    for (let step = 64, amp = len * rough * 1.3; step >= 1; step /= 2, amp *= 0.55) {
+      for (let i = step; i < 128; i += step * 2) d[i] = (d[i - step] + d[i + step]) / 2 + at[i] * amp;
     }
     g.beginPath();
-    g.moveTo(segs[0][0], segs[0][1]);
-    for (let i = 1; i < segs.length; i++) g.lineTo(segs[i][0], segs[i][1]);
+    for (let i = 0; i <= 128; i++) g.lineTo(lerp(x1, x2, i / 128) + nx * d[i], lerp(y1, y2, i / 128) + ny * d[i]);
   },
   draw(g, W, H, a) {
     const bw = 400, bh = Math.max(1, Math.round(bw * H / W)), sx = W / bw;
@@ -1030,7 +1032,9 @@ const tesla = {
     if (a.kick) this.rollV += (Math.random() - 0.5) * (0.4 + a.nb * 0.6);
     this.rollV *= Math.exp(-a.dt * 2.2);
     this.roll += this.rollV * a.dt;
-    this.punch = Math.max(this.punch * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
+    this.push = Math.max(this.push * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
+    this.punch = easeTo(this.punch, this.push, a.dt, 0.06, 0.02);
+    const pulse = this.pulse = easeTo(this.pulse, a.pulse, a.dt, 0.06, 0.02);
     const cam = 1.3 + Math.abs(Math.sin(this.roll)) * 0.35 + this.punch;
     // the orbs dance on slow, looping paths and swing apart with the bass
     const spread = 0.26 + a.nb * 0.08;
@@ -1043,8 +1047,8 @@ const tesla = {
     // The camera zooms in and rolls, which used to push the orbs out of the
     // picture. Work out where each one lands on screen, ease it to a stop before
     // the edge, and turn that back into a place on the smoke.
-    const trail = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
-    const room = Math.max(trail * cam / 2, Math.min(bw, bh) * (0.035 + a.nb * 0.025 + a.pulse * 0.02)) + Math.min(bw, bh) * 0.03;
+    const trail = bw * (0.03 + a.nb * 0.035 + pulse * 0.02);
+    const room = Math.max(trail * cam / 2, Math.min(bw, bh) * (0.035 + a.nb * 0.025 + pulse * 0.02)) + Math.min(bw, bh) * 0.03;
     const cosR = Math.cos(this.roll), sinR = Math.sin(this.roll);
     const ease = (v, max) => v / (1 + (v / max) ** 4) ** 0.25;
     for (const p of o) {
@@ -1064,8 +1068,8 @@ const tesla = {
     c.fillStyle = '#020108';
     c.fillRect(0, 0, bw, bh);
     this.twirl = lerp(this.twirl, Math.sin(ph * 0.19) > 0 ? 1 : -1, 0.015);
-    const spin = this.twirl * (0.025 + a.nm * 0.04 + a.pulse * 0.03);
-    const z = 1.014 + a.nb * 0.02 + a.pulse * 0.03;
+    const spin = this.twirl * (0.025 + a.nm * 0.04 + pulse * 0.03);
+    const z = 1.014 + a.nb * 0.02 + pulse * 0.03;
     const rings = 6, Rmax = Math.hypot(bw, bh) * 0.6;
     for (let k = rings - 1; k >= 0; k--) {
       const r1 = Rmax * ((k + 1) / rings) ** 1.4;
@@ -1088,8 +1092,10 @@ const tesla = {
       c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(o[k][0], o[k][1]); c.stroke();
     }
     // the music itself, as a shimmering ribbon strung between the orbs
+    // (fainter in pale colours, which are far brighter than blue or red ones)
     const n = a.wave.length;
-    c.strokeStyle = pal.css(0.33, 0.25 + a.level * 0.4, 0.2);
+    const [red, green, blue] = pal.rgb(0.33), bright = (0.21 * red + 0.72 * green + 0.07 * blue) / 255;
+    c.strokeStyle = pal.css(0.33, (0.25 + a.level * 0.3) / (0.9 + bright * 1.5), 0.2);
     c.lineWidth = 1.5;
     c.beginPath();
     for (let i = 0; i <= 64; i++) {
@@ -1099,14 +1105,16 @@ const tesla = {
     }
     c.stroke();
     this.prev = o;
-    this.crack = Math.max(this.crack * 0.85, a.kick ? 1 : 0);
-    // a big bolt lights up the smoke around the orbs
-    if (this.crack > 0.3) {
+    // a kick swells the lightning and lights up the smoke around the orbs, as a
+    // soft glow that comes and goes, never as a flash
+    this.crack = Math.max(this.crack * Math.exp(-a.dt * 5), a.kick ? 1 : 0);
+    this.lit = easeTo(this.lit, this.crack, a.dt, 0.12, 0.35);
+    if (this.lit > 0.02) {
       c.globalCompositeOperation = 'lighter';
       for (let k = 0; k < 2; k++) {
         const r = bw * 0.35;
         const gr = c.createRadialGradient(o[k][0], o[k][1], 0, o[k][0], o[k][1], r);
-        gr.addColorStop(0, pal.css(tone[k], 0.12 * this.crack, 0.3));
+        gr.addColorStop(0, pal.css(tone[k], Math.min(1, a.dt * 1.8) * this.lit));
         gr.addColorStop(1, 'rgba(0,0,0,0)');
         c.fillStyle = gr; c.fillRect(o[k][0] - r, o[k][1] - r, r * 2, r * 2);
       }
@@ -1123,7 +1131,7 @@ const tesla = {
     g.drawImage(this.buf, 0, 0, W, H);
     // crisp orbs and electricity on top, at full resolution
     const m = Math.min(W, H);
-    const orbR = m * (0.035 + a.nb * 0.025 + a.pulse * 0.02) / cam;
+    const orbR = m * (0.035 + a.nb * 0.025 + pulse * 0.02) / cam;
     const O = o.map(([x, y]) => [x * sx, y * sx]);
     g.globalCompositeOperation = 'lighter';
     O.forEach(([x, y], k) => {
@@ -1133,18 +1141,19 @@ const tesla = {
       gl.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gl; g.fillRect(x - orbR * 4, y - orbR * 4, orbR * 8, orbR * 8);
     });
-    const bolts = Math.round(a.nm * 2 + a.level * 2 + this.crack * 3);
+    this.much = easeTo(this.much, a.nm * 2 + a.level * 2 + this.lit * 2, a.dt, 0.15, 0.4);
     g.lineJoin = 'round';
-    for (let b = 0; b < bolts; b++) {
-      const f = tone[b % 2];
-      this.bolt(g, O[0][0], O[0][1], O[1][0], O[1][1], 0.1 + a.nt * 0.12 + this.crack * 0.08, 7);
-      g.strokeStyle = pal.css(f, 0.1 + this.crack * 0.15, 0.3);
-      g.lineWidth = m * (0.01 + this.crack * 0.01) / cam;
+    this.bolts.forEach((b, i) => {
+      const al = Math.min(1, this.much + 0.5 - i), f = tone[i % 2]; // bolts fade in and out one by one
+      if (al <= 0) return;
+      this.bolt(g, b, a.dt, O[0][0], O[0][1], O[1][0], O[1][1], 0.1 + a.nt * 0.12 + this.lit * 0.08);
+      g.strokeStyle = pal.css(f, (0.1 + this.lit * 0.06) * al, 0.3);
+      g.lineWidth = m * (0.01 + this.lit * 0.006) / cam;
       g.stroke();
-      g.strokeStyle = pal.css(f, 0.45 + this.crack * 0.45, 0.8);
+      g.strokeStyle = pal.css(f, (0.5 + this.lit * 0.2) * al, 0.8);
       g.lineWidth = Math.max(1, m * 0.002 / cam);
       g.stroke();
-    }
+    });
     g.restore();
     g.globalCompositeOperation = 'source-over';
   },
