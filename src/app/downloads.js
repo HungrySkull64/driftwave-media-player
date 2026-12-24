@@ -78,7 +78,7 @@ async function runDownloads() {
     dlLastPct = 0;
     setDlText('Starting…');
     const r = await window.driftwave.download(dl.now.link, dl.now.mode).catch((e) => ({ ok: false, error: e.message }));
-    if (r.ok) { dl.done++; dl.lastFile = r.file; } else if (!r.stopped) dl.failed.push({ ...dl.now, error: r.error });
+    if (r.ok) { dl.done++; dl.lastFile = r.file; } else if (!r.stopped) dl.failed.push({ ...dl.now, error: r.error, locked: r.locked });
   }
   finishDownloads();
 }
@@ -100,7 +100,9 @@ function finishDownloads() {
   if (stopped) text = done ? `Stopped. Saved ${done} of ${total}.` : 'Stopped.';
   else if (!failed.length) text = total > 1 ? `Saved all ${total}.` : 'Saved.';
   else if (total === 1) text = `Couldn't save: ${first.error}`;
-  else {
+  else if (failed.every((f) => f.locked)) {
+    text = done ? `Saved ${done} of ${total}. The ${failed.length === 1 ? 'other one isn’t' : `other ${failed.length} aren’t`} available for free.` : 'None of these are available for free.';
+  } else {
     const rest = failed.length > 1 ? ` and ${failed.length - 1} more` : '';
     text = `Saved ${done} of ${total}. Couldn't save “${first.title || first.link}”${rest}: ${first.error}`;
   }

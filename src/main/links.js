@@ -5,9 +5,9 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
-const { endHelper, helperOptions, ytEnv, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
+const { endHelper, helperOptions, ytEnv, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, updateAfterFailure, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtected, protectedText } = require('./util');
+const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtectedSite, itemLink, protectedText, splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
 const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
 
@@ -186,7 +186,7 @@ function playable(json, ways, wrap = (url) => url) {
 }
 
 // One video, always: without '--playlist-items 1' a list's page would be read to its end, every video in full.
-const askYtDlp = async (bin, url, args, timeout) => JSON.parse(await run(bin, ['--no-playlist', '--playlist-items', '1', '--no-warnings', ...args, '-J', url], timeout));
+const askYtDlp = async (bin, url, args, timeout, item = 1) => JSON.parse(await run(bin, ['--no-playlist', '--playlist-items', String(item), '--no-warnings', ...args, '-J', url], timeout));
 
 /**
  * YouTube doesn't always unlock its good streams, and then hands out one 360p
@@ -257,10 +257,21 @@ async function extractYouTube(bin, url, maxRes) {
   return out;
 }
 
-/** Every other site: the sharpest way it offers, whether that's one stream or two. */
-async function extractOther(bin, url, maxRes) {
-  let json = await askYtDlp(bin, url, await jsRuntimeFor(url));
-  while (json && !json.formats && Array.isArray(json.entries)) json = json.entries.find(Boolean); // a post with several videos
+/**
+ * Every other site: the sharpest way it offers, whether that's one stream or two.
+ * `{ list: true }` if the page turns out to hold several (an artist's page, a short
+ * link to an album, a post with a few videos), which openList then reads.
+ */
+async function extractOther(bin, link, maxRes) {
+  const { url, item } = splitItem(link);
+  const args = await jsRuntimeFor(url);
+  // Flat: a list only names its first song, instead of looking it up in full.
+  let json = await askYtDlp(bin, url, item ? args : [...args, '--flat-playlist'], 60000, item || 1);
+  if (!item && Array.isArray(json?.entries)) {
+    if (json.playlist_count !== 1) return { list: true, title: json.title || '' };
+    if (!json.entries[0]?.formats) json = await askYtDlp(bin, url, args);
+  }
+  while (json && !json.formats && Array.isArray(json.entries)) json = json.entries.find(Boolean);
   const formats = (json?.formats || []).filter((f) => webUrl(f.url));
   if (!formats.length) throw new Error('No playable stream found');
   const wrap = (u, f) => viaProxy(u, f.http_headers || json.http_headers, f.cookies || json.cookies);
@@ -270,8 +281,10 @@ async function extractOther(bin, url, maxRes) {
   // handed over as it is; if it won't stream, the player loads a copy instead.
   const sound = formats.filter((f) => f.vcodec === 'none' && f.acodec !== 'none');
   const list = sound.length ? sound : formats;
+  // SoundCloud gives only the first 30 seconds of some songs to people without a subscription.
+  const preview = list.every((x) => /(^|_)preview(_|$)/i.test(x.format_id || ''));
   const f = list.filter((x) => /^m3u8/.test(x.protocol || '')).pop() || list[list.length - 1];
-  const out = { title: json.title || url, live: !!json.is_live, url: wrap(f.url, f) };
+  const out = { title: json.title || url, live: !!json.is_live, preview, url: wrap(f.url, f) };
   if (/^m3u8/.test(f.protocol || '')) out.hlsUrls = [out.url];
   return out;
 }
@@ -303,15 +316,16 @@ function youTubeSubs(json) {
 // ---------------------------------------------------------------- Playlists
 const LIST_MAX = 500, MIX_MAX = 100; // a mix never ends
 const LIST_STALLED = 60000;          // ms without a word from the site
-const LIST_ENTRY = '%(.{id,title,url,webpage_url,ie_key,playlist,playlist_id})j';
+const LIST_ENTRY = '%(.{_type,id,title,url,webpage_url,ie_key,playlist,playlist_id,playlist_index})j';
 const lists = new Map();             // the ones being read: id -> stop()
 /**
  * Reads a playlist and hands its videos to the window as they come in (YouTube
  * gives them page by page), so the first can play while the rest load. Only
  * their names and links: streams are looked up when a video's turn comes.
- * Resolves at the end; `count` 0 means it's a single link after all.
+ * Resolves at the end; `count` 0 means it's a single link after all. `known`: the
+ * address doesn't look like a playlist's, but looking it up showed that it is.
  */
-async function openList(sender, id, url) {
+async function openList(sender, id, url, known = false) {
   let stopped = false, child = null, count = 0, title = '';
   const stop = () => { stopped = true; endHelper(child); };
   lists.set(id, stop);
@@ -319,7 +333,8 @@ async function openList(sender, id, url) {
   try {
     const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
-    const pl = playlistOf(u);
+    if (isProtectedSite(u)) throw new Error('This site is DRM protected');
+    const pl = playlistOf(u) || (known ? { url: u.href } : null);
     if (!pl) return { ok: true, count: 0 };
     const bin = await ensureYtDlp();
     if (stopped) return { ok: true, stopped, count };
@@ -335,11 +350,13 @@ async function openList(sender, id, url) {
       if (/^\[(private|deleted)/i.test(e.title || '')) return null;
       if (pl.mix && seen.has(e.id)) return null; // mixes repeat themselves
       seen.add(e.id);
-      let link = e.url || e.webpage_url || '';
-      if (!/^https?:/i.test(link) && e.id && /youtube/i.test(e.ie_key || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
-      return /^https?:/i.test(link) ? { title: e.title || '', url: link } : null;
+      let link = e.url || '';
+      if (!webUrl(link) && e.id && /youtube/i.test(e.ie_key || '')) link = `https://www.youtube.com/watch?v=${e.id}`;
+      // Songs without a page of their own: `url` is then a stream that soon expires, or not an address at all.
+      if (!/^url/.test(e._type || '') || !webUrl(link) || link === pl.url) link = itemLink(pl.url, e.playlist_index || given);
+      return { title: e.title || '', url: link };
     };
-    await new Promise((resolve, reject) => {
+    const readAll = () => new Promise((resolve, reject) => {
       const p = child = spawn(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url),
         '--playlist-end', String(max), '--print', LIST_ENTRY, pl.url], { ...helperOptions(), env: ytEnv(bin) });
       let rest = '', err = '', late = false, timer;
@@ -366,9 +383,16 @@ async function openList(sender, id, url) {
         reject(new Error(late ? 'The site took too long to answer' : (err.trim().split('\n').pop() || 'No answer').replace(/^ERROR:\s*/, '').replace(/ \(caused by .*/, '').slice(0, 180)));
       });
     });
+    try { await readAll(); } catch (first) {
+      if (whyLocked(first.message, pl.url)) throw first;
+      if (/client challenge/i.test(first.message)) impersonateHosts.add(u.hostname.toLowerCase());
+      else await updateAfterFailure(bin);
+      if (!stopped) try { await readAll(); } catch { throw first; }
+    }
     return { ok: true, stopped, count, title, mix: !!pl.mix, more: given >= max };
   } catch (err) {
-    return { ok: false, error: err.message || String(err) };
+    const locked = whyLocked(err.message, url, canListen());
+    return { ok: false, locked: !!locked, error: locked || err.message || String(err) };
   } finally {
     lists.delete(id);
     if (!sender.isDestroyed()) sender.removeListener('destroyed', stop);
@@ -408,13 +432,15 @@ async function resolveUrl(url, sharpest) {
     const u = new URL(url.trim());
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links are supported');
     if (DIRECT_MEDIA.test(u.pathname)) {
-      return { ok: true, maxRes, url: u.href, title: linkName(u), live: false };
+      return { ok: true, maxRes, url: u.href, title: linkName(u), live: false, direct: true };
     }
+    if (isProtectedSite(u)) return { ok: false, locked: true, error: protectedText(u.href, canListen()) };
     const bin = await ensureYtDlp();
     try {
       return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) };
     } catch (first) {
-      if (isProtected(first.message)) throw new Error(protectedText(u.href, canListen())); // nothing to retry
+      const locked = whyLocked(first.message, u.href, canListen());
+      if (locked) return { ok: false, locked: true, error: locked }; // nothing to retry
       // YouTube's "confirm you're not a bot": try the other ways in (no sign-in).
       if (isBotCheck(first.message) && isYouTube(u)) {
         let low = null; // got in, but only to the 360p file: see if another way does better
@@ -437,8 +463,7 @@ async function resolveUrl(url, sharpest) {
         impersonateHosts.add(u.hostname.toLowerCase());
         try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { /* fall through */ }
       }
-      // Sites change often; a fresh yt-dlp usually fixes it.
-      try { await run(bin, ['-U'], 90000); } catch { /* ignore */ }
+      await updateAfterFailure(bin);
       try { return { ok: true, maxRes, ...(await extract(bin, u.href, maxRes)) }; } catch { throw first; }
     }
   } catch (err) {
@@ -458,12 +483,13 @@ const COPY_FORMAT = ['-f', `bv*${SHOWS}+ba/b${SHOWS}/bv*+ba/b`];
 async function cacheLink(sender, pageUrl) {
   const send = (text) => { if (!sender.isDestroyed()) sender.send('cache-status', text); };
   try {
-    const u = new URL(pageUrl);
+    const { url, item } = splitItem(pageUrl);
+    const u = new URL(url);
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http(s) links');
     const bin = await ensureYtDlp();
     const dir = path.join(app.getPath('userData'), 'link-cache');
     fs.mkdirSync(dir, { recursive: true });
-    const common = ['--no-playlist', '--no-warnings', '--newline', '--progress',
+    const common = ['--no-playlist', ...(item ? ['--playlist-items', String(item)] : []), '--no-warnings', '--newline', '--progress',
       '--progress-template', 'download:dl:%(progress._percent_str)s',
       '-P', dir, '-o', '%(id)s.%(ext)s', '--print', 'after_move:FILE:%(filepath)s'];
     const onProgress = (pct) => send(`Loading a copy… ${Math.round(pct)}%`);

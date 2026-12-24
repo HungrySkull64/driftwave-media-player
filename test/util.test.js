@@ -185,3 +185,12 @@ test('open-ended requests are cut into 10 MB pieces', () => {
   assert.equal(rangePiece('bytes=0-99'), 'bytes=0-99');
   assert.equal(rangePiece(undefined), undefined);
 });
+
+test('whyLocked: only what trying again would not change', () => {
+  const { whyLocked } = require('../src/main/util');
+  assert.match(whyLocked('[Bandcamp] 123: No video formats found!', 'https://a.bandcamp.com/track/x'), /bought on Bandcamp/);
+  assert.match(whyLocked('[soundcloud] 1: This video is DRM protected', 'https://soundcloud.com/a/b'), /copy-protected/);
+  assert.match(whyLocked('This video is not available from your location due to geo restriction', 'https://soundcloud.com/a/b'), /country/);
+  // An extractor that broke, or a bad connection: worth another try.
+  for (const [msg, url] of [['No video formats found!', 'https://soundcloud.com/a/b'], ['HTTP Error 503', 'https://a.bandcamp.com/track/x'], ['Got client challenge webpage response', 'https://a.bandcamp.com/album/x']]) assert.equal(whyLocked(msg, url), null, msg);
+});

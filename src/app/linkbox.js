@@ -116,6 +116,8 @@ async function streamLinks() {
     els.urlInput.focus();
     return;
   }
+  if (res.list) { addLinks([link], true, true); return doneWithLinks(); }
+  if (res.preview) showToast('Only a short preview of this one is free', 4000);
   addTracks([{ file: null, filename: res.title, name: res.title, ...linkFields(res, link) }], true);
   doneWithLinks();
 }

@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   download: (url, mode) => ipcRenderer.invoke('download-link', url, mode),
   stopDownload: () => ipcRenderer.invoke('stop-download'),
   /** Read a playlist link: its videos arrive in parts, the promise resolves at the end. */
-  openList: (id, url) => ipcRenderer.invoke('open-list', id, url),
+  openList: (id, url, known) => ipcRenderer.invoke('open-list', id, url, known),
   closeList: (id) => ipcRenderer.send('close-list', id),
   onListPart: (cb) => ipcRenderer.on('list-part', (_e, part) => cb(part)),
   /** A YouTube video's title. */

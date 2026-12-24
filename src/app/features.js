@@ -504,10 +504,10 @@ const nameOfLink = (l) => l.replace(/^https?:\/\/(www\.)?/i, '');
 const listReaders = new Map();
 let listCount = 0;
 window.driftwave?.onListPart?.((m) => listReaders.get(m.id)?.(m));
-function readList(link, onPart) {
+function readList(link, onPart, known = false) {
   const id = ++listCount;
   listReaders.set(id, onPart);
-  const done = window.driftwave.openList(id, link).catch((e) => ({ ok: false, error: e.message })).finally(() => listReaders.delete(id));
+  const done = window.driftwave.openList(id, link, known).catch((e) => ({ ok: false, error: e.message })).finally(() => listReaders.delete(id));
   return { done, stop: () => { listReaders.delete(id); window.driftwave.closeList(id); } };
 }
 
@@ -541,7 +541,7 @@ function fillPlaylist(t, link) {
       mine.push(...list);
     };
     const reader = readList(link, ({ entries }) => {
-      let list = entries.map((e) => pendingTrack(e.url, e.title || `Track ${++n}`));
+      let list = entries.map((e) => ({ ...pendingTrack(e.url, e.title || nameInLink(e.url) || `Track ${n + 1}`), fromList: ++n }));
       if (early) {
         const at = list.findIndex((x) => linkId(x.pageUrl) === own);
         if (at < 0) { early.push(...list); return; }
@@ -560,13 +560,13 @@ function fillPlaylist(t, link) {
         list = list.slice(1);
         ready(true);
       }
-      if (list.length) addAfter(list); else renderQueue();
-    });
+      if (list.length) addAfter(list); else { renderQueue(); prefetchNext(); }
+    }, t.list);
     reader.done.then((res) => {
       if (early?.length && tracks.includes(t)) addAfter(early); // its own video wasn't on the list
-      if (!res.ok) t.failed = res.error;
+      if (!res.ok) { t.failed = res.error; t.locked = !!res.locked && t.list; }
       if (t.list && tracks.includes(t)) { t.name = t.filename = nameOfLink(link); renderQueue(); } // nothing came through
-      if (res.ok && res.count && !res.stopped) showToast(`Added ${res.more && !res.mix ? 'the first ' : ''}${res.count} from “${res.title || 'the playlist'}”`, 2500);
+      if (res.ok && res.count && !res.stopped && !t.fromList) showToast(`Added ${res.more && !res.mix ? 'the first ' : ''}${res.count} from “${res.title || 'the playlist'}”`, 2500);
       else if (!res.ok && own) showToast(`Couldn't read the playlist: ${res.error}`, 4000);
       t.filling = null;
       ready(false); // (does nothing if videos came through)
@@ -576,10 +576,10 @@ function fillPlaylist(t, link) {
 }
 
 /** Add links to Up next. They get their names (and playlists their videos) in the background. */
-async function addLinks(links, playNow) {
+async function addLinks(links, playNow, isList = false) {
   const list = links.map((l) => {
     const t = pendingTrack(l, nameOfLink(l));
-    t.list = playlistKind(l) === 'list';
+    t.list = isList || playlistKind(l) === 'list';
     if (t.list) t.name = t.filename = 'Reading the playlist…';
     return t;
   });
@@ -609,14 +609,27 @@ function resolveLater(t) {
   t.list ??= playlistKind(t.pageUrl) === 'list'; // e.g. from a saved playlist file
   t.resolving ??= (async () => {
     t.failed = null;
+    t.locked = false;
     if (t.list) {
       if (await fillPlaylist(t, t.pageUrl) || t.failed) return false;
       t.list = false; // a single link after all
     }
     const res = await lookUpLink(t.pageUrl).catch((e) => ({ ok: false, error: e.message }));
-    if (!res?.ok) { t.failed = res?.error || 'no answer'; return false; }
+    if (res?.list) { // the address didn't say so, but it's a playlist
+      t.list = true;
+      if (!await fillPlaylist(t, t.pageUrl)) t.failed ||= 'nothing in it can be played';
+      return false;
+    }
+    // A playlist passes over songs that only have a preview; on its own, the link plays it.
+    const teaser = res?.ok && res.preview && t.fromList;
+    if (!res?.ok || teaser) {
+      t.failed = teaser ? 'only a short preview of it is free' : res?.error || 'no answer';
+      t.locked = teaser || !!res?.locked;
+      if (t.locked) renderQueue();
+      return false;
+    }
     Object.assign(t, linkFields(res, t.pageUrl), FRESH_LINK, { pending: false, playedOk: false });
-    if (res.title) { t.name = res.title; t.filename = res.title; }
+    if (res.title && !(res.direct && t.fromList)) { t.name = res.title; t.filename = res.title; }
     delete t.subsList; delete t.subIdx;
     renderQueue();
     return true;
@@ -652,19 +665,28 @@ function playPending(i, autoplay, goingBack = false) {
   updatePlayButton();
   updateDownloadButton();
   els.subtitle.textContent = 'Finding the stream…';
+  // The one before wasn't free either: look a little further ahead at the same time.
+  if (tracks[i - 1]?.locked && !shuffle) tracks.slice(i + 1, i + 3).forEach((x) => { if (x.pending && x.fromList && !x.locked) resolveLater(x); });
   resolveLater(t).then((ok) => {
     if (t.unfolded && tracks[current] === t.unfolded) return playIndex(current, autoplay, goingBack);
     if (tracks[current] !== t) return;
     if (ok) return playIndex(current, autoplay, goingBack);
-    els.subtitle.textContent = `Can't play this one (${t.failed}), skipping…`;
+    // Songs that aren't free are passed over at once. Another failure shows for a moment.
+    const more = t.locked ? nextIndex() >= 0 : current < tracks.length - 1;
+    els.subtitle.textContent = `Can't play this one (${t.failed})${more ? ', skipping…' : ''}`;
+    if (more && t.locked && t.fromList) return next();
     pictureFailed();
-    setTimeout(() => { if (tracks[current] === t && current < tracks.length - 1) next(); }, 2000);
+    if (more) setTimeout(() => { if (tracks[current] === t) next(); }, 2000);
   });
 }
 /** While one plays, quietly look up the next playlist entry. */
 function prefetchNext() {
   const n = tracks[nextIndex()];
-  if (n?.pending && !n.resolving) setTimeout(() => { if (tracks[nextIndex()] === n && n.pending) resolveLater(n); }, 4000);
+  if (n?.pending && !n.resolving) setTimeout(async () => {
+    if (tracks[nextIndex()] !== n || !n.pending) return;
+    await resolveLater(n);
+    if (n.locked) prefetchNext(); // on to the one after it
+  }, tracks.some((t) => t.locked) ? 500 : 4000);
 }
 
 // ---------- Chapters ([ and ]) ----------

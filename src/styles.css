@@ -60,6 +60,7 @@ body.morph #app { opacity: 0; transition: none; }
   font-size: 13px; cursor: pointer; }
 #queue li:hover { background: #1c1c2b; }
 #queue li.current { color: var(--accent2); }
+#queue li.locked { color: var(--muted); opacity: .55; } /* not free to play: passed over */
 #queue li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #queue li .rm { opacity: 0; color: var(--muted); padding: 0 4px; }
 #queue li:hover .rm { opacity: 1; }

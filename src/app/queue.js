@@ -181,7 +181,8 @@ function renderQueue() {
     name.className = 'name';
     const artist = t.tags?.artist ? ` · ${t.tags.artist}` : '';
     name.textContent = (i === current ? '▶ ' : '') + t.name + artist;
-    name.title = t.filename;
+    name.title = t.locked ? `${t.filename}\nCan't play this one: ${t.failed}` : t.filename;
+    li.classList.toggle('locked', !!t.locked);
     const rm = document.createElement('button');
     rm.className = 'rm';
     rm.textContent = '✕';
@@ -304,7 +305,7 @@ function next() {
   if (current < 0) { if (tracks.length) playIndex(0); return; }
   const i = nextIndex();
   // Pressed on the last song: back to the first one.
-  playIndex(i >= 0 ? i : 0);
+  playIndex(i >= 0 ? i : Math.max(0, tracks.findIndex((t) => !t.locked)));
 }
 
 function prev() {
@@ -318,8 +319,9 @@ function prev() {
       if (i >= 0 && i !== current) return playIndex(i, true, true);
     }
   }
-  if (current <= 0) audio.currentTime = 0;
-  else playIndex(current - 1);
+  const before = tracks.findLastIndex((t, i) => i < current && !t.locked);
+  if (before < 0) audio.currentTime = 0;
+  else playIndex(before);
 }
 
 const durText = () => (nowLength() === Infinity ? 'LIVE' : fmt(nowLength()));
