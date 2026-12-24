@@ -8,8 +8,6 @@ A minimal, free media player for Windows, Linux and Mac, with its source code op
 
 > ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals.
 
-> ⚠️ **Downloading:** it's meant for **royalty-free or non-copyrighted material**, your own videos and music, or anything you have permission to save. Most music and video online is copyrighted, and many sites don't allow downloading. What you save is your responsibility.
-
 ## Features
 - **Plays almost anything:** MP3, WAV, FLAC, OGG/Opus, M4A/AAC, MP4, MOV, M4V, MKV and WebM natively, plus AVI, WMV, FLV, MPEG/VOB, M2TS, 3GP, WMA, AIFF, APE and more through FFmpeg, converted live as they play, like VLC.
 - **21 trippy visualizers plus Milkdrop** (the classic Winamp presets) that move with the beat, **and two calm ones** for podcasts and audiobooks, with auto-switch, favorites and your own rotation.
