@@ -249,7 +249,7 @@ body.fullscreen:not(.awake) .deck { cursor: none; }
 #urlInput:focus { border-color: var(--accent); }
 #urlInput { padding-right: 38px; }
 .url-close { position: absolute; top: 16px; right: 16px; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 13px; z-index: 1;
-  background: var(--bg); box-shadow: -6px 0 6px var(--bg); /* long links pass under it */ }
+  background: var(--bg); box-shadow: -6px 0 6px var(--bg), 5px 0 0 var(--bg); /* long links pass under it */ }
 .url-close:hover { color: var(--text); background: #1f1f30; }
 #urlStatus { font-size: 12px; color: var(--muted); padding: 6px 4px 0; min-height: 0; text-align: center; }
 #urlStatus:empty { display: none; }
