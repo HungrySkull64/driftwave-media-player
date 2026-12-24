@@ -1025,6 +1025,13 @@ const tesla = {
     pal.update(a);
     this.ph += a.dt * (0.45 + a.nm * 0.5 + a.pulse * 0.6);
     const ph = this.ph;
+    // camera: rolls on a spring that the kicks knock around, and punches in
+    this.rollV += (Math.sin(ph * 0.33) * 0.22 - this.roll) * a.dt * 1.5;
+    if (a.kick) this.rollV += (Math.random() - 0.5) * (0.4 + a.nb * 0.6);
+    this.rollV *= Math.exp(-a.dt * 2.2);
+    this.roll += this.rollV * a.dt;
+    this.punch = Math.max(this.punch * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
+    const cam = 1.3 + Math.abs(Math.sin(this.roll)) * 0.35 + this.punch;
     // the orbs dance on slow, looping paths and swing apart with the bass
     const spread = 0.26 + a.nb * 0.08;
     const cx = bw / 2 + Math.sin(ph * 0.23) * bw * 0.08, cy = bh / 2 + Math.cos(ph * 0.31) * bh * 0.06;
@@ -1033,6 +1040,19 @@ const tesla = {
       [cx + Math.cos(ang) * bw * spread, cy + Math.sin(ang * 1.3) * bh * spread * 1.1],
       [cx - Math.cos(ang) * bw * spread, cy - Math.sin(ang * 1.3) * bh * spread * 1.1],
     ];
+    // The camera zooms in and rolls, which used to push the orbs out of the
+    // picture. Work out where each one lands on screen, ease it to a stop before
+    // the edge, and turn that back into a place on the smoke.
+    const trail = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
+    const room = Math.max(trail * cam / 2, Math.min(bw, bh) * (0.035 + a.nb * 0.025 + a.pulse * 0.02)) + Math.min(bw, bh) * 0.03;
+    const cosR = Math.cos(this.roll), sinR = Math.sin(this.roll);
+    const ease = (v, max) => v / (1 + (v / max) ** 4) ** 0.25;
+    for (const p of o) {
+      const dx = (p[0] - bw / 2) * cam, dy = (p[1] - bh / 2) * cam;
+      const x = ease(dx * cosR - dy * sinR, Math.max(1, bw / 2 - room)), y = ease(dx * sinR + dy * cosR, Math.max(1, bh / 2 - room));
+      p[0] = bw / 2 + (x * cosR + y * sinR) / cam;
+      p[1] = bh / 2 + (y * cosR - x * sinR) / cam;
+    }
     const tone = [0.08, 0.58];
     // smoke: last frame, flown into (zoom toward the orbs) and twisted into a
     // whirlpool: the middle turns more than the edges, and the spin keeps
@@ -1064,7 +1084,7 @@ const tesla = {
     for (let k = 0; k < 2; k++) {
       const p0 = this.prev ? this.prev[k] : o[k];
       c.strokeStyle = pal.css(tone[k], 0.65 + a.level * 0.35);
-      c.lineWidth = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
+      c.lineWidth = trail;
       c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(o[k][0], o[k][1]); c.stroke();
     }
     // the music itself, as a shimmering ribbon strung between the orbs
@@ -1092,17 +1112,10 @@ const tesla = {
       }
       c.globalCompositeOperation = 'source-over';
     }
-    // camera: rolls on a spring that the kicks knock around, and punches in
-    this.rollV += (Math.sin(ph * 0.33) * 0.22 - this.roll) * a.dt * 1.5;
-    if (a.kick) this.rollV += (Math.random() - 0.5) * (0.4 + a.nb * 0.6);
-    this.rollV *= Math.exp(-a.dt * 2.2);
-    this.roll += this.rollV * a.dt;
-    this.punch = Math.max(this.punch * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
     g.fillStyle = '#020108'; g.fillRect(0, 0, W, H);
     g.save();
     g.translate(W / 2, H / 2);
     g.rotate(this.roll);
-    const cam = 1.3 + Math.abs(Math.sin(this.roll)) * 0.35 + this.punch;
     g.scale(cam, cam);
     g.translate(-W / 2, -H / 2);
     g.imageSmoothingEnabled = true;
