@@ -228,6 +228,11 @@ body.video-mode .deck.active { display: block; }
   background: #000; display: none; cursor: default; }
 body.video-mode.has-companion .companion { display: block; }
 body.video-mode.has-companion .deck.active { display: none; }
+/* After skipping ahead: a small, quick picture until the sharp one is there (skip.js) */
+.preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: translate(var(--vpanx, 0px), var(--vpany, 0px)) scale(var(--vzoom, 1));
+  background: #000; opacity: 0; pointer-events: none; display: none; }
+body.video-mode.has-companion .preview { display: block; }
+.preview.show { opacity: 1; }
 /* Between two videos: the last frame stays up until the next picture is ready
    (and eases to black if that takes a while, e.g. a link being looked up). */
 #heldFrame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--vfit, contain); transform: translate(var(--vpanx, 0px), var(--vpany, 0px)) scale(var(--vzoom, 1));

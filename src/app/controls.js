@@ -175,9 +175,11 @@ function applySpeed() {
   for (const d of decks) {
     const r = rateFor(d.track);
     d.el.defaultPlaybackRate = r;
-    if (d.el.playbackRate !== r) d.el.playbackRate = r;
+    // 0 while the sound waits for the picture after a skip (skip.js).
+    const now = d === active && soundHeld ? 0 : r;
+    if (d.el.playbackRate !== now) d.el.playbackRate = now;
   }
-  if (companion.playbackRate !== audio.playbackRate) companion.playbackRate = audio.playbackRate;
+  syncCompanion();
 }
 function setSpeed(v) {
   speed = SPEEDS.includes(v) ? v : 1;

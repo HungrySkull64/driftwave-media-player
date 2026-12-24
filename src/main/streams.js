@@ -47,7 +47,7 @@ function waysToPlay(json, { maxRes = 1080, youtube = false } = {}) {
   const variant = best(fmts.filter((f) => isHls(f) && hasPicture(f) && hasSound(f)));
   const file = best(fmts.filter((f) => isDirect(f) && hasPicture(f) && hasSound(f)));
 
-  if (picture && sound) add('split', picture, { url: sound.url, sound, videoUrl: picture.url });
+  if (picture && sound) add('split', picture, { url: sound.url, sound, videoUrl: picture.url, preview: quickPicture(fmts, picture) });
   if (master) add('master', master, { url: webUrl(master.manifest_url) });
   if (variant) add('variant', variant);
   if (file) add('file', file);
@@ -55,6 +55,16 @@ function waysToPlay(json, { maxRes = 1080, youtube = false } = {}) {
   const order = youtube ? ['split', 'master', 'variant', 'file'] : ['variant', 'file', 'split', 'master'];
   const rank = (w) => Math.floor(w.score / 10); // sharpness only: the codec doesn't decide between ways
   return ways.sort((a, b) => rank(b) - rank(a) || order.indexOf(a.kind) - order.indexOf(b.kind));
+}
+
+/**
+ * A small version of the same picture (about 360p), shown for a moment after
+ * skipping ahead while the sharp one loads. None if the picture is small itself.
+ */
+function quickPicture(fmts, picture) {
+  if (resOf(picture) < 720) return null;
+  const small = fmts.filter((f) => isDirect(f) && hasPicture(f) && !hasSound(f) && resOf(f) >= 240 && resOf(f) <= 480 && score(f, 480) > 0);
+  return small.sort((a, b) => Math.abs(resOf(a) - 360) - Math.abs(resOf(b) - 360) || score(b, 480) - score(a, 480))[0] || null;
 }
 
 /** The video's own language first (never a dub), then the best bitrate. */

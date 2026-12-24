@@ -17,6 +17,7 @@
       <video id="deckA" class="deck active" preload="auto" playsinline></video>
       <video id="deckB" class="deck" preload="auto" playsinline></video>
       <video id="companion" class="companion" muted playsinline></video>
+      <video id="preview" class="preview" muted playsinline preload="metadata" aria-hidden="true"></video>
       <canvas id="heldFrame" hidden aria-hidden="true"></canvas>
       <canvas id="viz"></canvas>
       <div id="visName"></div>
@@ -390,8 +391,10 @@
   <script src="app/linktext.js"></script>
   <script src="app/core.js"></script>
   <script src="app/media.js"></script>
+  <script src="app/skip.js"></script>
   <script src="app/queue.js"></script>
   <script src="app/controls.js"></script>
+  <script src="app/ahead.js"></script>
   <script src="app/subparse.js"></script>
   <script src="app/subtitles.js"></script>
   <script src="app/features.js"></script>

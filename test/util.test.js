@@ -175,3 +175,11 @@ test('copy-protected links get a plain explanation', () => {
   assert.doesNotMatch(protectedText('https://open.spotify.com/track/abc', false), /monitor button/);
   assert.doesNotMatch(protectedText('https://notspotify.com/a', true), /Spotify/);
 });
+
+test('open-ended requests are cut into 10 MB pieces', () => {
+  const { rangePiece } = require('../src/main/util');
+  assert.equal(rangePiece('bytes=0-'), 'bytes=0-10485759');
+  assert.equal(rangePiece('bytes=500-'), 'bytes=500-10486259');
+  assert.equal(rangePiece('bytes=0-99'), 'bytes=0-99');
+  assert.equal(rangePiece(undefined), undefined);
+});

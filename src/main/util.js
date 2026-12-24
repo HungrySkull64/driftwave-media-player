@@ -261,4 +261,11 @@ function mediaChanged(before, now, secs) {
   return Math.abs((now.at || 0) - ((before.at || 0) + (before.playing ? secs : 0))) > 1.2;
 }
 
-module.exports = { isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+/** "bytes=5-" (all the rest) becomes one piece of at most 10 MB; anything else stays as it is. */
+const PIECE = 10 << 20;
+function rangePiece(range) {
+  const m = /^bytes=(\d+)-$/.exec(range || '');
+  return m ? `bytes=${m[1]}-${+m[1] + PIECE - 1}` : range;
+}
+
+module.exports = { rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

@@ -120,7 +120,7 @@ setAutoVis(autoVis);
       video: !!t && audio.videoWidth > 0,
       width: t ? audio.videoWidth : 0,
       height: t ? audio.videoHeight : 0,
-      rate: audio.playbackRate,
+      rate: rateFor(active.track),
     };
   };
   const tell = () => { if (editors) api.linkEvent({ event: 'state', ...linkState() }); };

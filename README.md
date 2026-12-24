@@ -130,6 +130,8 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/index.html`, `src/styles.css` | The window's layout and look |
 | `src/app/core.js` | Shared state, the two players (decks), the audio chain (EQ, levelling) |
 | `src/app/media.js` | Stream quality note, language picker, live FFmpeg sound, companion video, gapless and crossfade |
+| `src/app/skip.js` | Skipping in links: keeps the separate picture in step with the sound, quick preview picture |
+| `src/app/ahead.js` | Loads the first seconds of the next link once the current one is fully loaded |
 | `src/app/queue.js` | Up next, tags, play / pause / next, now-playing card, player events and error recovery |
 | `src/app/controls.js` | Buttons, ⚙ settings, resume, keyboard shortcuts |
 | `src/app/subparse.js` | Reading SRT / WebVTT subtitle text (unit-tested) |

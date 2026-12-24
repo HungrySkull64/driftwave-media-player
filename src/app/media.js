@@ -357,26 +357,21 @@ function setCompanion(t) {
   if (t && t.videoUrl) {
     if (companionFor === t) return;
     holdPicture();
+    dropPreview();
     companionFor = t;
     companion.src = t.videoUrl;
     document.body.classList.add('has-companion');
   } else if (companionFor) {
     holdPicture();
     companionFor = null;
+    dropPreview();
     companion.pause();
     companion.removeAttribute('src');
     companion.load();
     document.body.classList.remove('has-companion');
   }
 }
-function syncCompanion() {
-  if (!companionFor || companion.readyState < 1) return;
-  if (audio.paused && !companion.paused) companion.pause();
-  if (!audio.paused && companion.paused) companion.play().catch(() => {});
-  if (companion.playbackRate !== audio.playbackRate) companion.playbackRate = audio.playbackRate;
-  if (!companion.seeking && Math.abs(companion.currentTime - audio.currentTime) > 0.3) companion.currentTime = audio.currentTime;
-}
-setInterval(syncCompanion, 250);
+// Keeping it in step with the sound: skip.js.
 // The sound keeps playing while the picture stream hangs: after 10 seconds of
 // that, switch to a stream that follows the connection's speed.
 let picStuckSince = 0;

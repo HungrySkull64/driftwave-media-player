@@ -6,7 +6,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
-const { isYouTube, cleanYouTubeUrl, playlistOf, cookieHeader, webUrl, isProtected, protectedText } = require('./util');
+const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtected, protectedText } = require('./util');
 const { canListen } = require('./listen');
 const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
 
@@ -59,6 +59,10 @@ function dressStreamRequests() {
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['*://*.googlevideo.com/*'] }, (details, cb) => {
     const headers = { ...details.requestHeaders };
     if (streamUA) headers['User-Agent'] = streamUA;
+    // YouTube slows down requests for more than about 10 MB at a time (yt-dlp asks
+    // in pieces for the same reason). The player asks for the next piece by itself.
+    const range = Object.keys(headers).find((k) => k.toLowerCase() === 'range');
+    if (range) headers[range] = rangePiece(headers[range]);
     headers.Origin = 'https://www.youtube.com';
     headers.Referer = 'https://www.youtube.com/';
     cb({ requestHeaders: headers });
@@ -84,6 +88,7 @@ new Promise((resolve) => {
     const ac = new AbortController();
     res.on('close', () => ac.abort());
     try {
+      if (r.pace) return await relaySlowly(r, req, res, ac.signal);
       // Ask for the file as it is: a compressed answer wouldn't match its stated length.
       const headers = { ...r.headers, 'Accept-Encoding': 'identity' };
       if (req.headers.range) headers.Range = req.headers.range;
@@ -104,16 +109,59 @@ new Promise((resolve) => {
   srv.listen(0, '127.0.0.1', () => { relayPort = srv.address().port; resolve(); });
   srv.on('error', () => resolve());
 });
+/**
+ * Passes a file on in small pieces: the first part at full speed, the rest at
+ * `r.pace` bytes a second. A piece is only asked for when it's due, so nothing
+ * piles up along the way.
+ */
+const PIECE = 256e3, AT_ONCE = 600e3;
+async function relaySlowly(r, req, res, signal) {
+  const from = Date.now();
+  const start = +(/^bytes=(\d+)-/.exec(req.headers.range || '')?.[1] || 0);
+  let pos = start, end = Infinity;
+  while (pos < end && !signal.aborted) {
+    const early = ((pos - start - AT_ONCE) / r.pace) * 1000 - (Date.now() - from);
+    if (early > 0) await new Promise((go) => setTimeout(go, early));
+    if (signal.aborted) return;
+    const size = pos === start ? PIECE * 2 : PIECE;
+    const up = await fetch(r.url, { headers: { ...r.headers, 'Accept-Encoding': 'identity', Range: `bytes=${pos}-${pos + size - 1}` }, redirect: 'follow', signal });
+    const total = +(/\/(\d+)$/.exec(up.headers.get('content-range') || '')?.[1] || 0);
+    if (up.status !== 206 || !total) throw new Error('No pieces here');
+    if (end === Infinity) {
+      end = total;
+      res.writeHead(206, { 'access-control-allow-origin': '*', 'accept-ranges': 'bytes', 'content-type': up.headers.get('content-type') || 'video/mp4',
+        'content-length': end - start, 'content-range': `bytes ${start}-${end - 1}/${end}` });
+    }
+    for await (const chunk of up.body) { pos += chunk.length; res.write(chunk); }
+  }
+  res.end();
+}
+/**
+ * The small picture shown after a skip (see quickPicture in streams.js). The window
+ * would load it as fast as it can, at the cost of the sharp one, so it's slowed
+ * down to a little more than it needs.
+ */
+function previewUrl(f, headers, cookies) {
+  if (!f || !relayPort) return null;
+  const youtube = /\.googlevideo\.com$/i.test(new URL(f.url).hostname);
+  const h = { ...(headers || {}), ...(youtube ? { Origin: 'https://www.youtube.com', Referer: 'https://www.youtube.com/' } : {}) };
+  const cookie = cookieHeader(cookies);
+  if (cookie) h.Cookie = cookie;
+  return addRelay({ url: f.url, headers: h, pace: Math.max(125e3, ((f.tbr || 0) * 1000 / 8) * 1.5) });
+}
+function addRelay(entry) {
+  const id = require('crypto').randomBytes(8).toString('hex');
+  relays.set(id, entry);
+  if (relays.size > 50) relays.delete(relays.keys().next().value);
+  return `http://127.0.0.1:${relayPort}/s/${id}/video`;
+}
 function viaProxy(url, headers, cookies) {
   if (!url || !relayPort || /\.m3u8(\?|$)/i.test(url) || !/^https?:/i.test(url)) return url;
   const cookie = cookieHeader(cookies);
   if (!cookie && !headers?.Referer) return url; // plain links play directly
   const h = { ...(headers || {}) };
   if (cookie) h.Cookie = cookie;
-  const id = require('crypto').randomBytes(8).toString('hex');
-  relays.set(id, { url, headers: h });
-  if (relays.size > 50) relays.delete(relays.keys().next().value);
-  return `http://127.0.0.1:${relayPort}/s/${id}/video`;
+  return addRelay({ url, headers: h });
 }
 
 // ---------------------------------------------------------------- Choosing the streams
@@ -128,6 +176,7 @@ function playable(json, ways, wrap = (url) => url) {
   const out = {
     title: json.title || '', live: !!json.is_live,
     url: urlOf(best), videoUrl: best.videoUrl ? wrap(best.videoUrl, best.format) : null,
+    previewUrl: previewUrl(best.preview, best.preview?.http_headers || json.http_headers, best.preview?.cookies || json.cookies),
     fallbackUrl: urlOf(backup), safeUrl: urlOf(safe),
     res: best.res, safeRes: safe?.res || 0, readyAt: readyAt(json),
   };
@@ -391,4 +440,4 @@ async function cacheLink(sender, pageUrl) {
   }
 }
 
-module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, resolveUrl, subUrls };
+module.exports = { allowStreamsInVisualizer, blockNetworkFiles, cacheLink, dressStreamRequests, linkTitle, listLink, previewUrl, resolveUrl, subUrls };

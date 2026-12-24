@@ -84,3 +84,11 @@ test('readyAt: when YouTube opens the streams, a minute away at most', () => {
   assert.equal(readyAt({ formats: [{ available_at: 9999 }] }, 0), 60000);
   assert.equal(readyAt({ formats: [{}] }), 0);
 });
+
+test('a sharp picture comes with a small one for skipping ahead', () => {
+  const small = picture(640, 360), all = [picture(256, 144), picture(426, 240), small, picture(854, 480), picture(1920, 1080), sound];
+  assert.equal(youtube(all)[0].preview, small);
+  assert.equal(youtube([picture(854, 480), small, sound])[0].preview, null); // not sharp itself: no need
+  assert.equal(youtube([picture(1920, 1080), picture(256, 144), sound])[0].preview, null); // too blurry
+  assert.equal(youtube([picture(1920, 1080), picture(640, 360, { vcodec: 'hvc1' }), sound])[0].preview, null); // might not show
+});

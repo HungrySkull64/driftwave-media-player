@@ -488,7 +488,7 @@ async function sharpestPicture() {
 const lookUpLink = async (link) => window.driftwave.resolveUrl(link, await sharpestPicture());
 function linkFields(res, link) {
   return {
-    url: res.url, videoUrl: res.videoUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null,
+    url: res.url, videoUrl: res.videoUrl || null, previewUrl: res.previewUrl || null, fallbackUrl: res.fallbackUrl || null, safeUrl: res.safeUrl || null,
     stream: true, live: res.live, pageUrl: res.pageUrl || link, start: res.start || 0, subs: res.subs || [],
     origLang: res.origLang || null, hlsUrls: res.hlsUrls || [], maxRes: res.maxRes || 1080,
     res: res.res || 0, safeRes: res.safeRes || 0, limited: !!res.limited, readyAt: res.readyAt || 0,
