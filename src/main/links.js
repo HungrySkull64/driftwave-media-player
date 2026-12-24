@@ -285,6 +285,7 @@ async function extractOther(bin, link, maxRes) {
   const preview = list.every((x) => /(^|_)preview(_|$)/i.test(x.format_id || ''));
   const f = list.filter((x) => /^m3u8/.test(x.protocol || '')).pop() || list[list.length - 1];
   const out = { title: json.title || url, live: !!json.is_live, preview, url: wrap(f.url, f) };
+  if (SOUNDCLOUD_ID.test(url) && webUrl(json.webpage_url)) out.pageUrl = json.webpage_url; // the song's real page
   if (/^m3u8/.test(f.protocol || '')) out.hlsUrls = [out.url];
   return out;
 }
@@ -401,15 +402,21 @@ async function openList(sender, id, url, known = false) {
 const closeList = (id) => lists.get(id)?.();
 const closeLists = () => { for (const stop of lists.values()) stop(); };
 
-/** A YouTube video's title, from the small public answer YouTube gives for embedding. */
+// SoundCloud names only the first few songs of a set; the rest come as addresses like this one.
+const SOUNDCLOUD_ID = /^https:\/\/api(?:-v2)?\.soundcloud\.com\/tracks\/(\d+)$/;
+/** A YouTube or SoundCloud link's title, from the small public answer they give for embedding. */
 async function linkTitle(url) {
   try {
     const u = new URL(url);
-    if (!isYouTube(u)) return null;
-    const ask = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(cleanYouTubeUrl(u).url)}`;
+    const song = SOUNDCLOUD_ID.exec(u.href)?.[1];
+    if (!song && !isYouTube(u)) return null;
+    const ask = song ? `https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(`https://api.soundcloud.com/tracks/${song}`)}`
+      : `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(cleanYouTubeUrl(u).url)}`;
     const res = await net.fetch(ask, { signal: AbortSignal.timeout(10000) });
-    const { title } = res.ok ? await res.json() : {};
-    return typeof title === 'string' && title.trim() ? title.trim().slice(0, 300) : null;
+    let { title, author_name: by } = res.ok ? await res.json() : {};
+    if (typeof title !== 'string') return null;
+    if (song && by && title.endsWith(` by ${by}`)) title = title.slice(0, -` by ${by}`.length);
+    return title.trim().slice(0, 300) || null;
   } catch { return null; }
 }
 

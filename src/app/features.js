@@ -541,7 +541,10 @@ function fillPlaylist(t, link) {
       mine.push(...list);
     };
     const reader = readList(link, ({ entries }) => {
-      let list = entries.map((e) => ({ ...pendingTrack(e.url, e.title || nameInLink(e.url) || `Track ${n + 1}`), fromList: ++n }));
+      let list = entries.map((e) => {
+        const name = e.title || nameInLink(e.url);
+        return { ...pendingTrack(e.url, name || `Track ${n + 1}`), fromList: ++n, nameless: !name };
+      });
       if (early) {
         const at = list.findIndex((x) => linkId(x.pageUrl) === own);
         if (at < 0) { early.push(...list); return; }
@@ -568,11 +571,24 @@ function fillPlaylist(t, link) {
       if (t.list && tracks.includes(t)) { t.name = t.filename = nameOfLink(link); renderQueue(); } // nothing came through
       if (res.ok && res.count && !res.stopped && !t.fromList) showToast(`Added ${res.more && !res.mix ? 'the first ' : ''}${res.count} from “${res.title || 'the playlist'}”`, 2500);
       else if (!res.ok && own) showToast(`Couldn't read the playlist: ${res.error}`, 4000);
+      nameTracks(mine.filter((x) => x.nameless));
       t.filling = null;
       ready(false); // (does nothing if videos came through)
     });
   });
   return t.filling;
+}
+
+/** Name links in Up next, one after another, where the site tells a name without a full look. */
+async function nameTracks(list) {
+  for (const t of list) {
+    const title = t.pending && tracks.includes(t) && await window.driftwave.linkTitle(t.pageUrl);
+    if (!title || !t.pending) continue;
+    t.name = t.filename = title;
+    t.named = true;
+    if (dragFrom < 0) renderQueue();
+    if (tracks[current] === t) els.title.textContent = title;
+  }
 }
 
 /** Add links to Up next. They get their names (and playlists their videos) in the background. */
@@ -591,18 +607,8 @@ async function addLinks(links, playNow, isList = false) {
   const waiting = (t) => t.pending && !t.resolving && tracks.includes(t);
   // YouTube tells a video's name right away; anything else needs a full look.
   const quick = (t) => !t.list && siteName(t.pageUrl) === 'YouTube';
-  const nameQuick = async () => {
-    for (const t of list.filter(quick)) {
-      const title = t.pending && tracks.includes(t) && await window.driftwave.linkTitle(t.pageUrl);
-      if (!title || !t.pending) continue;
-      t.name = t.filename = title;
-      t.named = true;
-      if (dragFrom < 0) renderQueue();
-      if (tracks[current] === t) els.title.textContent = title;
-    }
-  };
   const nameOthers = async () => { for (const t of list) if (!quick(t) && waiting(t)) await resolveLater(t); };
-  await Promise.all([nameQuick(), nameOthers()]);
+  await Promise.all([nameTracks(list.filter(quick)), nameOthers()]);
 }
 /** Look up a link's stream (or a playlist's videos, which then take its place). */
 function resolveLater(t) {
