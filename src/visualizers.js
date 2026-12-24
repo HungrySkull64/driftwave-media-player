@@ -984,361 +984,155 @@ const warp = {
 };
 
 // ------------------------------------------------------------------- Tesla
-// Two glowing orbs travel down a winding stream together, with the camera
-// drifting after them. Each leaves a ribbon of light on the way, and the music
-// weaves the water between the ribbons. The stream bends, dips and runs from
-// open lake to steep banks; louder music means faster water. Kicks send rings
-// out over the stream, and electricity crawls between the orbs all the way.
-//
-// Everything sits in a small 3D world: x across, y up, and s, the distance
-// down the stream. Hits show as movement, never as a flash: brightness only
-// follows how loud the song is, slowly.
+// Two glowing orbs chase each other on a journey through smoky, swirling
+// colour. The camera flies forward after them, rolls and lurches with the
+// music; the smoke twists into whirlpools that flip direction; electricity
+// jumps between the orbs as the music builds, and each kick cracks a big bolt
+// that lights up the smoke around them.
 const tesla = {
   name: 'Tesla',
-  buf: null, tmp: null, ph: 0, s: 0, surge: 0, warm: 0,
-  side: 1, swap: 1, swapIn: 0, hop: [0, 0], hopV: [0, 0], twirl: 1, mist: 0, woven: 0, laid: 0,
-  look: 0, wave: null, goal: null, trail: [], strands: [], ripples: [], bolts: null, orbs: null,
-  ear: makeEar(), pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
+  buf: null, tmp: null, bw: 0, bh: 0, ph: 0, crack: 0, prev: null,
+  roll: 0, rollV: 0, punch: 0, twirl: 1, pal: makePalette({ vivid: 1, flow: 0.01, hold: [14, 22] }),
   reset() {
-    this.buf = null; this.ph = Math.random() * 50; this.s = this.mist = this.woven = this.laid = Math.random() * 500;
-    this.surge = this.warm = 0; this.twirl = 1;
-    this.side = 1; this.swap = 1; this.swapIn = 9;
-    this.hop = [0, 0]; this.hopV = [0, 0];
-    this.trail = []; this.strands = []; this.ripples = [];
-    this.bolts = Array.from({ length: 4 }, () => ({ at: new Float32Array(65), to: new Float32Array(65), due: new Float32Array(65) }));
-    this.look = 0; this.wave = new Float32Array(41); this.goal = new Float32Array(41);
-    this.ear.reset(); this.pal.reset();
+    this.buf = null; this.ph = Math.random() * 50; this.crack = 0; this.prev = null;
+    this.roll = 0; this.rollV = 0; this.punch = 0; this.twirl = 1; this.pal.reset();
   },
-  // the course of the stream
-  bend: (s) => 2.3 * Math.sin(s * 0.13) + 1.1 * Math.sin(s * 0.29 + 1.3),
-  dip: (s) => 0.26 * Math.sin(s * 0.17) + 0.05 * Math.sin(s * 0.41 + 2),
-  /** 0 is an open lake, 1 is between steep banks. */
-  gorge: (s) => 0.5 + 0.5 * Math.sin(s * 0.075 + 1.2 * Math.sin(s * 0.031)),
-  /** Move the pair along: how far across, how high and how far ahead each orb is. */
-  steer(a) {
-    const { ear, hop, hopV } = this, ph = this.ph;
-    // now and then they trade places, one gliding over the other
-    this.swapIn -= a.dt;
-    if (this.swapIn < 0 && (ear.low.hit > 0.5 || this.swapIn < -4)) { this.side = -this.side; this.swap = 0; this.swapIn = 13 + Math.random() * 9; }
-    this.swap = Math.min(1, this.swap + a.dt / 2.6);
-    const e = this.swap * this.swap * (3 - 2 * this.swap), over = Math.sin(Math.PI * e);
-    const across = this.side * (2 * e - 1);
-    const sway = 0.3 * Math.sin(ph * 0.53);
-    return [0, 1].map((k) => {
-      const w = k ? -1 : 1;
-      // kicks and snares lift one each, like stones skipping on the water
-      hopV[k] += ((k ? ear.mid.env : ear.low.env) * 6.5 - hop[k] * 34 - hopV[k] * 5) * a.dt;
-      hop[k] += hopV[k] * a.dt;
-      return {
-        x: w * across * (0.98 + 0.13 * Math.sin(ph * (0.71 + k * 0.23) + k)) + sway,
-        y: 0.42 + 0.1 * Math.sin(ph * (0.9 + k * 0.37) + k * 2) + hop[k] + w * this.side * over * 0.3,
-        z: 3.3 + w * 0.42 * Math.sin(ph * 0.31) + w * this.side * over * 0.35 + this.surge * 0.25,
-      };
-    });
-  },
-  /**
-   * The waveform as 41 smooth points, still at both ends. It takes a fresh look
-   * a few times a second and glides there, so it sways instead of flickering.
-   */
-  listen(a) {
-    const { wave, goal } = this;
-    for (let i = 0; i <= 40; i++) wave[i] = easeTo(wave[i], goal[i], a.dt, 0.11, 0.11);
-    this.look -= a.dt;
-    if (this.look > 0) return wave;
-    this.look = 0.2;
-    const step = Math.floor(a.wave.length / 41 / 2);
-    for (let i = 0; i <= 40; i++) {
-      let sum = 0;
-      for (let j = 0; j < step * 2; j++) sum += a.wave[Math.min(a.wave.length - 1, i * step + j)] - 128;
-      goal[i] = sum / (step * 2) / 100 * Math.sin(i / 40 * Math.PI);
-    }
-    return wave;
-  },
-  /** A soft line through points, instead of one with corners. */
-  soft(g, pts) {
-    if (pts.length < 3) return;
-    g.beginPath();
-    g.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const p = pts[i], q = pts[i + 1];
-      g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
-    }
-    g.stroke();
-  },
-  /** One arc from a to b. Its kinks slide to new places instead of jumping. */
-  arc(g, b, dt, x1, y1, x2, y2, rough) {
-    const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
-    const d = new Float32Array(65);
-    for (let i = 1; i < 64; i++) {
-      b.due[i] -= dt;
-      if (b.due[i] <= 0) { b.to[i] = Math.random() - 0.5; b.due[i] = 0.12 + Math.random() * 0.3; }
-      b.at[i] = easeTo(b.at[i], b.to[i], dt, 0.09, 0.09);
-    }
-    for (let step = 32, amp = len * rough; step >= 1; step /= 2, amp *= 0.55) {
-      for (let i = step; i < 64; i += step * 2) d[i] = (d[i - step] + d[i + step]) / 2 + b.at[i] * amp;
+  bolt(g, x1, y1, x2, y2, rough, depth) {
+    let segs = [[x1, y1], [x2, y2]];
+    let off = Math.hypot(x2 - x1, y2 - y1) * rough;
+    for (let d = 0; d < depth; d++) {
+      const next = [segs[0]];
+      for (let i = 1; i < segs.length; i++) {
+        const [ax, ay] = segs[i - 1], [bx, by] = segs[i];
+        const nx = -(by - ay), ny = bx - ax, nl = Math.hypot(nx, ny) || 1;
+        const k = (Math.random() - 0.5) * off;
+        next.push([(ax + bx) / 2 + nx / nl * k, (ay + by) / 2 + ny / nl * k], segs[i]);
+      }
+      segs = next; off *= 0.55;
     }
     g.beginPath();
-    for (let i = 0; i <= 64; i++) g.lineTo(lerp(x1, x2, i / 64) + nx * d[i], lerp(y1, y2, i / 64) + ny * d[i]);
+    g.moveTo(segs[0][0], segs[0][1]);
+    for (let i = 1; i < segs.length; i++) g.lineTo(segs[i][0], segs[i][1]);
   },
   draw(g, W, H, a) {
-    if (!this.bolts) this.reset();
-    const { pal, ear, trail, strands, ripples } = this;
-    const bw = 400, bh = Math.max(1, Math.round(bw * H / W)), toBuf = bw / W;
-    if (!this.buf || this.buf.width !== bw || this.buf.height !== bh) {
+    const bw = 400, bh = Math.max(1, Math.round(bw * H / W)), sx = W / bw;
+    if (!this.buf || this.bw !== bw || this.bh !== bh) {
       this.buf = document.createElement('canvas'); this.buf.width = bw; this.buf.height = bh;
       this.tmp = document.createElement('canvas'); this.tmp.width = bw; this.tmp.height = bh;
+      this.bw = bw; this.bh = bh; this.prev = null;
     }
-    pal.update(a); ear.update(a);
-    const dt = a.dt, tone = [0.08, 0.58];
-    this.warm = easeTo(this.warm, ear.energy, dt, 0.35, 0.9);
-    this.surge = easeTo(this.surge, ear.low.env, dt, 0.07, 0.35);
-    const warm = this.warm, surge = this.surge;
-    this.ph += dt * (0.5 + warm * 0.6);
-    this.s += dt * (0.9 + warm * 2.1 + surge * 1.3);
-    const ph = this.ph, S = this.s;
-
-    // ---- the camera follows the stream and leans into its bends
-    const camX = this.bend(S + 0.4), camY = this.dip(S + 2), yaw = (this.bend(S + 3.4) - camX) / 3;
-    const roll = -yaw * 0.16 + Math.sin(ph * 0.33) * 0.05;
-    const F = Math.min(H * 1.12, W * 0.82), eye = 1.12, hy = H * 0.4;
-    const cr = Math.cos(roll), sr = Math.sin(roll);
-    const see = (x, y, s) => {
-      const z = Math.max(0.25, s - S), k = F / z;
-      const px = (x - camX - yaw * (z - 0.4)) * k, py = (camY + eye - y) * k + hy - H / 2;
-      return [W / 2 + px * cr - py * sr, H / 2 + px * sr + py * cr, k];
-    };
-    const water = (s, u) => this.dip(s) + (0.02 + warm * 0.05) * Math.sin(s * 2.1 - ph * 2.2 + u * 1.7);
-
-    // ---- the orbs, always kept inside the picture
-    const m = Math.min(W, H);
-    const place = this.steer(a).map(({ x, y, z }) => ({ s: S + z, x: this.bend(S + z) + x, y: this.dip(S + z) + y }));
-    const orbR = m * (0.034 + warm * 0.012 + surge * 0.008);
-    const edge = orbR * 1.5 + m * 0.03;
-    const O = this.orbs = place.map((p) => {
-      const [x, y, k] = see(p.x, p.y, p.s);
-      return [Math.max(edge, Math.min(W - edge, x)), Math.max(edge, Math.min(H - edge, y)), orbR * k / F * 3.3];
-    });
-    if (!trail.length || S - this.laid > 0.045) { trail.push(place); this.laid = S; }
-    while (trail.length > 2 && trail[1][0].s < S && trail[1][1].s < S) trail.shift();
-
-    // pale and yellow-green colours are far brighter than blue or red ones, so
-    // everything that moves fast is drawn fainter in them
-    const even = (f) => { const [r, gr, b] = pal.rgb(f); return 1.1 / (0.75 + 1.5 * (0.21 * r + 0.72 * gr + 0.07 * b) / 255); };
-
-    // ---- smoke: last frame, flowing toward us out of the distance, with the
-    // middle twisting one way and then the other
+    const pal = this.pal;
+    pal.update(a);
+    this.ph += a.dt * (0.45 + a.nm * 0.5 + a.pulse * 0.6);
+    const ph = this.ph;
+    // the orbs dance on slow, looping paths and swing apart with the bass
+    const spread = 0.26 + a.nb * 0.08;
+    const cx = bw / 2 + Math.sin(ph * 0.23) * bw * 0.08, cy = bh / 2 + Math.cos(ph * 0.31) * bh * 0.06;
+    const ang = ph * 0.9;
+    const o = [
+      [cx + Math.cos(ang) * bw * spread, cy + Math.sin(ang * 1.3) * bh * spread * 1.1],
+      [cx - Math.cos(ang) * bw * spread, cy - Math.sin(ang * 1.3) * bh * spread * 1.1],
+    ];
+    const tone = [0.08, 0.58];
+    // smoke: last frame, flown into (zoom toward the orbs) and twisted into a
+    // whirlpool: the middle turns more than the edges, and the spin keeps
+    // flipping back and forth
     const c = this.buf.getContext('2d'), tc = this.tmp.getContext('2d');
     tc.globalCompositeOperation = 'copy';
     tc.drawImage(this.buf, 0, 0);
     c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#020108'; c.fillRect(0, 0, bw, bh);
-    const far = see(this.bend(S + 9), this.dip(S + 9) + 0.5, S + 9);
-    const vx = far[0] * toBuf, vy = far[1] * toBuf;
-    this.twirl = lerp(this.twirl, Math.sin(ph * 0.19) > 0 ? 1 : -1, 1 - Math.exp(-dt));
-    const spin = this.twirl * dt * (0.35 + warm * 0.7), zoom = Math.exp(dt * (0.45 + warm * 0.75 + surge * 0.5));
-    const rings = 5, Rmax = Math.hypot(bw, bh);
+    c.fillStyle = '#020108';
+    c.fillRect(0, 0, bw, bh);
+    this.twirl = lerp(this.twirl, Math.sin(ph * 0.19) > 0 ? 1 : -1, 0.015);
+    const spin = this.twirl * (0.025 + a.nm * 0.04 + a.pulse * 0.03);
+    const z = 1.014 + a.nb * 0.02 + a.pulse * 0.03;
+    const rings = 6, Rmax = Math.hypot(bw, bh) * 0.6;
     for (let k = rings - 1; k >= 0; k--) {
+      const r1 = Rmax * ((k + 1) / rings) ** 1.4;
       c.save();
-      c.beginPath(); c.arc(vx, vy, Rmax * ((k + 1) / rings) ** 1.4 + 1, 0, TAU); c.clip();
-      c.translate(vx, vy);
-      c.rotate(spin * (1 - k / rings));
-      c.scale(zoom, zoom);
-      c.drawImage(this.tmp, -vx, -vy + Math.sin(ph * 0.5 + k) * 0.3);
+      c.beginPath(); c.arc(cx, cy, r1 + 1, 0, TAU); c.clip();
+      c.translate(cx, cy);
+      c.rotate(spin * (1 - k / rings) * 1.6 + Math.sin(ph * 0.7 + k) * 0.004);
+      c.scale(z, z);
+      c.drawImage(this.tmp, -cx, -cy + Math.sin(ph * 0.5 + k) * 0.5);
       c.restore();
     }
-    c.fillStyle = `rgba(2,1,8,${1 - Math.exp(-dt * 2.2)})`;
+    c.fillStyle = 'rgba(2,1,8,0.04)'; // slow fade: trails linger
     c.fillRect(0, 0, bw, bh);
-    // the music draws a wisp along the horizon, which the flow carries up over
-    // us as woven smoke
-    const wave = this.listen(a), base = c.createLinearGradient(0, 0, bw, 0);
-    for (let i = 0; i <= 4; i++) base.addColorStop(i / 4, pal.css(0.08 + i * 0.125, Math.min(1, even(0.08 + i * 0.125)) * (i % 4 ? 1 : 0.3)));
-    c.globalCompositeOperation = 'lighter';
-    c.lineJoin = c.lineCap = 'round';
-    c.strokeStyle = base;
-    for (let k = 0; k < 3; k++) {
-      c.globalAlpha = Math.min(1, dt * (5 + warm * 6));
-      c.lineWidth = [3, 1.3, 2][k];
-      const pts = [];
-      for (let i = 0; i <= 40; i++) {
-        const q = i / 20 - 1, arch = bh * (0.05 + 0.05 * Math.sin(ph * 0.4 + k * 2) + (k > 1 ? 0.17 : 0)) * (1 - q * q * 0.8);
-        const v = wave[k === 1 ? i : 40 - i] * bh * 0.55 + Math.sin(i * 0.35 + ph * (k ? 0.9 : -0.7)) * bh * 0.025;
-        pts.push([vx + q * bw * (0.42 + k * 0.12), vy - arch - bh * 0.03 + v]);
+    c.lineCap = 'round';
+    // each orb paints a thick streak from where it was to where it is
+    for (let k = 0; k < 2; k++) {
+      const p0 = this.prev ? this.prev[k] : o[k];
+      c.strokeStyle = pal.css(tone[k], 0.65 + a.level * 0.35);
+      c.lineWidth = bw * (0.03 + a.nb * 0.035 + a.pulse * 0.02);
+      c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(o[k][0], o[k][1]); c.stroke();
+    }
+    // the music itself, as a shimmering ribbon strung between the orbs
+    const n = a.wave.length;
+    c.strokeStyle = pal.css(0.33, 0.25 + a.level * 0.4, 0.2);
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const f = i / 64, sV = (a.wave[(f * (n - 1)) | 0] - 128) / 128;
+      const x = lerp(o[0][0], o[1][0], f), y = lerp(o[0][1], o[1][1], f) + sV * bh * 0.18 * Math.sin(f * Math.PI);
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.stroke();
+    this.prev = o;
+    this.crack = Math.max(this.crack * 0.85, a.kick ? 1 : 0);
+    // a big bolt lights up the smoke around the orbs
+    if (this.crack > 0.3) {
+      c.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 2; k++) {
+        const r = bw * 0.35;
+        const gr = c.createRadialGradient(o[k][0], o[k][1], 0, o[k][0], o[k][1], r);
+        gr.addColorStop(0, pal.css(tone[k], 0.12 * this.crack, 0.3));
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gr; c.fillRect(o[k][0] - r, o[k][1] - r, r * 2, r * 2);
       }
-      this.soft(c, pts);
+      c.globalCompositeOperation = 'source-over';
     }
-    c.globalAlpha = 1;
-    c.globalCompositeOperation = 'source-over';
-    // each orb smokes, and mist rolls off the banks ahead
-    const puff = (x, y, r, f, al) => {
-      const gr = c.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, pal.css(f, al, -0.35)); gr.addColorStop(1, pal.css(f, 0, -0.35));
-      c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2);
-    };
-    O.forEach(([x, y, r], k) => puff(x * toBuf, y * toBuf, r * toBuf * 1.7, tone[k], Math.min(1, dt * (5 + warm * 6))));
-    for (; this.mist < S; this.mist += 0.16) {
-      const s = S + 4.5 + Math.random() * 7, w = Math.random() < 0.5 ? -1 : 1;
-      const [x, y, k] = see(this.bend(s) + w * (1.9 + Math.random() * 2.6), this.dip(s) + Math.random() * (0.5 + 1.9 * this.gorge(s)), s);
-      puff(x * toBuf, y * toBuf, k * toBuf * (0.7 + Math.random() * 0.8), 0.2 + Math.random() * 0.5, 0.08 + warm * 0.1);
-    }
-
-    g.globalCompositeOperation = 'source-over';
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(this.buf, 0, 0, W, H);
-
-    // ---- the stream: a sheet of glowing water winding off to the horizon, with
-    // streaks of current that slide past, and banks that rise and fall away
-    const shore = (s, w) => w * (1 - Math.max(0, (s - S - 9) / 15) ** 1.5) * (1.75 - this.gorge(s) * 0.35 + 0.14 * Math.sin(s * 0.55 + w));
-    const line = (n, from, to, at) => {
-      for (let j = 0; j <= n; j++) {
-        const s = S + from * (to / from) ** (j / n), p = see(...at(s), s);
-        g.lineTo(p[0], p[1]);
-      }
-    };
-    const top = Math.min(far[1], H * 0.6) - H * 0.03;
-    const down = (f, al, light) => {
-      const gr = g.createLinearGradient(0, top, 0, H);
-      gr.addColorStop(0, pal.css(f, 0, light)); gr.addColorStop(0.18, pal.css(f, al, light)); gr.addColorStop(1, pal.css(f + 0.1, al * 0.3, light));
-      return gr;
-    };
-    g.globalCompositeOperation = 'lighter';
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    g.beginPath();
-    line(36, 0.5, 24, (s) => [this.bend(s) + shore(s, -1), water(s, -1)]);
-    for (let j = 36; j >= 0; j--) {
-      const s = S + 0.5 * 48 ** (j / 36), p = see(this.bend(s) + shore(s, 1), water(s, 1), s);
-      g.lineTo(p[0], p[1]);
-    }
-    g.fillStyle = down(0.33, (0.16 + warm * 0.1) * even(0.33), -0.3); g.fill();
-    // it mirrors the smoke above it, rocking gently
+    // camera: rolls on a spring that the kicks knock around, and punches in
+    this.rollV += (Math.sin(ph * 0.33) * 0.22 - this.roll) * a.dt * 1.5;
+    if (a.kick) this.rollV += (Math.random() - 0.5) * (0.4 + a.nb * 0.6);
+    this.rollV *= Math.exp(-a.dt * 2.2);
+    this.roll += this.rollV * a.dt;
+    this.punch = Math.max(this.punch * Math.exp(-a.dt * 4), a.kick ? 0.06 + a.nb * 0.05 : 0);
+    g.fillStyle = '#020108'; g.fillRect(0, 0, W, H);
     g.save();
-    g.clip();
-    g.globalAlpha = 0.7 * Math.min(1, even(0.33));
-    g.translate(far[0], far[1]);
-    g.rotate(roll * 2);
-    g.scale(1 + 0.02 * Math.sin(ph * 1.3), -1.5);
-    g.drawImage(this.buf, -far[0] - W * 0.2, -far[1], W * 1.4, H);
-    g.restore();
-    for (const w of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        g.strokeStyle = down(0.33 + w * (0.12 + i * 0.03), (i ? 0.3 * (1 - i / 6) : 0.6) + warm * 0.1, i ? 0 : 0.25);
-        g.lineWidth = Math.max(1, m * (i ? 0.0018 : 0.004));
-        g.beginPath();
-        line(32, 0.6, 24, (s) => {
-          const go = this.gorge(s), h = i / 4;
-          return [this.bend(s) + shore(s, w) + w * h * (1.9 - go * 0.9),
-            water(s, w) + h ** 1.3 * (0.25 + go * 2) * (0.8 + 0.22 * Math.sin(s * 0.8 + w * 2 + i * 0.25) + 0.1 * Math.sin(s * 1.9 + i * 0.5))];
-        });
-        g.stroke();
-      }
-    }
-    // glints on the water: each has its own place on the stream, so they slide
-    // past as we go, and they lift with the sound
-    const gap = 0.14;
-    for (let n = Math.ceil((S + 0.7) / gap); n * gap < S + 14; n++) {
-      const r1 = Math.abs(Math.sin(n * 127.1) * 43758.5) % 1, r2 = Math.abs(Math.sin(n * 311.7) * 24634.6) % 1;
-      const s = n * gap, z = s - S, u = (r1 * 2 - 1) * 1.3, half = 0.07 + r2 * 0.17;
-      const al = Math.min(1, z - 0.7) * Math.min(1, (14 - z) / 6) * (0.2 + 0.2 * Math.sin(ph * 1.7 + n * 2.4) + warm * 0.25);
-      if (al <= 0.01) continue;
-      g.strokeStyle = pal.css(0.15 + r2 * 0.36, al, 0.4);
-      g.lineWidth = Math.max(1, F / z * 0.009);
-      const x = this.bend(s) + u, l = see(x - half, water(s, u - half), s), q = see(x + half, water(s, u + half), s);
-      const mid = see(x, water(s, u) + 0.035, s);
-      g.beginPath(); g.moveTo(l[0], l[1]); g.quadraticCurveTo(mid[0], mid[1], q[0], q[1]); g.stroke();
-    }
-
-    // rings spread over the water from under the orbs, and drift past us
-    if (ear.low.hit > 0.25) ripples.push({ s: place[0].s, x: place[0].x, r: 0.1, life: ear.low.hit, f: tone[0] });
-    if (ear.mid.hit > 0.35) ripples.push({ s: place[1].s, x: place[1].x, r: 0.1, life: ear.mid.hit * 0.8, f: tone[1] });
-    for (const r of ripples) {
-      r.r += dt * 1.5; r.life -= dt * 0.75; r.age = (r.age || 0) + dt;
-      if (r.life <= 0) continue;
-      g.strokeStyle = pal.css(r.f, Math.min(1, r.age * 6) * r.life * 0.55, 0.15);
-      g.lineWidth = Math.max(1, m * 0.0035);
-      g.beginPath();
-      let on = false;
-      for (let i = 0; i <= 48; i++) {
-        const s = r.s + Math.sin(i / 48 * TAU) * r.r;
-        if (s - S < 0.4) { on = false; continue; }
-        const p = see(r.x + Math.cos(i / 48 * TAU) * r.r, water(s, 0), s);
-        on ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]);
-        on = true;
-      }
+    g.translate(W / 2, H / 2);
+    g.rotate(this.roll);
+    const cam = 1.3 + Math.abs(Math.sin(this.roll)) * 0.35 + this.punch;
+    g.scale(cam, cam);
+    g.translate(-W / 2, -H / 2);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.buf, 0, 0, W, H);
+    // crisp orbs and electricity on top, at full resolution
+    const m = Math.min(W, H);
+    const orbR = m * (0.035 + a.nb * 0.025 + a.pulse * 0.02) / cam;
+    const O = o.map(([x, y]) => [x * sx, y * sx]);
+    g.globalCompositeOperation = 'lighter';
+    O.forEach(([x, y], k) => {
+      const gl = g.createRadialGradient(x, y, 0, x, y, orbR * 4);
+      gl.addColorStop(0, pal.css(tone[k], 1, 0.85));
+      gl.addColorStop(0.2, pal.css(tone[k], 0.75, 0.15));
+      gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gl; g.fillRect(x - orbR * 4, y - orbR * 4, orbR * 8, orbR * 8);
+    });
+    const bolts = Math.round(a.nm * 2 + a.level * 2 + this.crack * 3);
+    g.lineJoin = 'round';
+    for (let b = 0; b < bolts; b++) {
+      const f = tone[b % 2];
+      this.bolt(g, O[0][0], O[0][1], O[1][0], O[1][1], 0.1 + a.nt * 0.12 + this.crack * 0.08, 7);
+      g.strokeStyle = pal.css(f, 0.1 + this.crack * 0.15, 0.3);
+      g.lineWidth = m * (0.01 + this.crack * 0.01) / cam;
+      g.stroke();
+      g.strokeStyle = pal.css(f, 0.45 + this.crack * 0.45, 0.8);
+      g.lineWidth = Math.max(1, m * 0.002 / cam);
       g.stroke();
     }
-    this.ripples = ripples.filter((r) => r.life > 0 && r.s + r.r > S);
-
-    // the music, woven between the two ribbons strand by strand
-    if (S - this.woven > 0.17) {
-      this.woven = S;
-      strands.push({ a: place[0], b: place[1], w: Float32Array.from(wave) });
-    }
-    while (strands.length && Math.max(strands[0].a.s, strands[0].b.s) < S + 0.4) strands.shift();
-    for (const { a: p, b: q, w } of strands) {
-      const z = (p.s + q.s) / 2 - S, born = Math.min(1, (3.6 - z) * 3);
-      const al = Math.max(0, Math.min(1, (z - 0.5) / 1.4)) * Math.max(0, born) * (0.24 + warm * 0.16) * even(0.33);
-      if (al <= 0) continue;
-      g.strokeStyle = pal.css(0.33, al, 0.2);
-      g.lineWidth = Math.max(1, F / z * 0.008);
-      const pts = [];
-      for (let i = 0; i <= 40; i++) {
-        const f = i / 40, s = lerp(p.s, q.s, f);
-        if (s - S < 0.3) continue;
-        pts.push(see(lerp(p.x, q.x, f), lerp(p.y, q.y, f) - Math.sin(f * Math.PI) * 0.22 + w[i] * 0.65, s));
-      }
-      this.soft(g, pts);
-    }
-
-    // ribbons: every place the orbs have been, from our feet up to them
-    g.globalCompositeOperation = 'lighten';
-    for (let k = 0; k < 2; k++) {
-      let last = null;
-      for (let i = 0; i <= trail.length; i++) {
-        const p = (trail[i] || place)[k], z = p.s - S;
-        if (z < 0.4) continue;
-        const v = i < trail.length ? see(p.x, p.y, p.s) : [O[k][0], O[k][1], O[k][2]];
-        if (last && i < trail.length && Math.hypot(v[0] - last[0], v[1] - last[1]) < m * 0.025) continue;
-        const near = Math.max(0, Math.min(1, (z - 0.5) / 2.6));
-        if (last) {
-          g.strokeStyle = pal.css(tone[k], 1, -1 + near ** 1.4 * (0.72 + warm * 0.2));
-          g.lineWidth = F / z * (0.05 + 0.035 * near);
-          g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(v[0], v[1]); g.stroke();
-        }
-        last = v;
-      }
-      // a bright thread down the middle of each
-      g.strokeStyle = down(tone[k], 0.55, 0.45); g.lineWidth = Math.max(1, m * 0.003);
-      this.soft(g, [...trail.filter((p) => p[k].s - S > 0.5).map((p) => see(p[k].x, p[k].y, p[k].s)), O[k]]);
-    }
-
-    // the orbs, and their light on the water
-    g.globalCompositeOperation = 'lighter';
-    O.forEach(([x, y, r], k) => {
-      const p = place[k], w = see(p.x, this.dip(p.s) - 0.12, p.s);
-      g.save();
-      g.translate(w[0], w[1]); g.scale(1.5, 0.42);
-      const rf = g.createRadialGradient(0, 0, 0, 0, 0, r * 3.4);
-      rf.addColorStop(0, pal.css(tone[k], 0.4 + warm * 0.15, 0.1)); rf.addColorStop(1, pal.css(tone[k], 0));
-      g.fillStyle = rf; g.fillRect(-r * 3.4, -r * 3.4, r * 6.8, r * 6.8);
-      g.restore();
-      const gl = g.createRadialGradient(x, y, 0, x, y, r * 4);
-      gl.addColorStop(0, pal.css(tone[k], 1, 0.85));
-      gl.addColorStop(0.13, pal.css(tone[k], 1, 0.45));
-      gl.addColorStop(0.24, pal.css(tone[k], 0.8, 0.1));
-      gl.addColorStop(0.29, pal.css(tone[k], 0.3));
-      gl.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gl; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
-    });
-
-    // electricity: louder music brings in more arcs, kicks make them wilder
-    this.bolts.forEach((b, i) => {
-      const al = Math.max(0, Math.min(1, 0.55 + warm * 3.4 - i));
-      this.arc(g, b, dt, O[0][0], O[0][1], O[1][0], O[1][1], 0.2 + warm * 0.12 + surge * 0.22);
-      if (al <= 0) return;
-      g.strokeStyle = pal.css(tone[i % 2], 0.13 * al, 0.3);
-      g.lineWidth = m * 0.013; g.stroke();
-      g.strokeStyle = pal.css(tone[i % 2], 0.7 * al, 0.75);
-      g.lineWidth = Math.max(1, m * 0.0024); g.stroke();
-    });
+    g.restore();
     g.globalCompositeOperation = 'source-over';
   },
 };
