@@ -159,6 +159,7 @@ test('the mini player stays on screen and keeps the edge it sits at', () => {
   const wa = { x: 0, y: 0, width: 1920, height: 1040 };
   assert.deepEqual(miniInner('audio', 'medium'), { width: 460, height: 112 });
   assert.deepEqual(miniInner('video', 'medium'), { width: 460, height: 371 });
+  assert.deepEqual(miniInner('slim', 'medium'), { width: 460, height: 297 });
   assert.equal(miniInner('audio', 'nope').width, MINI_WIDTH.medium);
   const bar = { width: 460, height: 112 };
   // Opening the picture at the top left grows down; at the bottom right it grows up.
@@ -166,6 +167,19 @@ test('the mini player stays on screen and keeps the edge it sits at', () => {
   assert.deepEqual(placeMini(cornerSpot('br', bar, wa), 640, 472, wa), cornerSpot('br', { width: 640, height: 472 }, wa));
   assert.deepEqual(placeMini({ x: 700, y: 400, ...bar }, 640, 112, wa), { x: 700, y: 400, width: 640, height: 112 });
   assert.equal(placeMini({ x: 700, y: 850, ...bar }, 460, 371, wa).y, 1040 - 371);
+});
+
+test('the mini player snaps to the edges it is let go near', () => {
+  const { snapSpot } = require('../src/main/util');
+  const wa = { x: -1920, y: 40, width: 1920, height: 1000 }; // a second screen on the left, taskbar on top
+  const at = (x, y) => snapSpot({ x, y, width: 460, height: 112 }, wa);
+  const size = { width: 460, height: 112 };
+  assert.equal(at(-1200, 500), null);
+  assert.deepEqual(at(-1890, 500), { x: -1920, y: 500, ...size });
+  assert.deepEqual(at(-1200, 10), { x: -1200, y: 40, ...size }); // a little past the edge
+  assert.deepEqual(at(-480, 900), { x: -460, y: 928, ...size }); // near two edges: the corner
+  assert.equal(at(-460, 928), null); // already there
+  assert.equal(at(-300, 500), null); // pushed well off the screen on purpose
 });
 
 test('copy-protected links get a plain explanation', () => {

@@ -339,33 +339,51 @@ let miniVideo = localStorage.getItem('miniVideo') !== 'off';
 // One button beside the volume shows or hides the picture for both, and
 // ✦ beside repeat switches to the next visual (greyed out for videos).
 let miniVis = localStorage.getItem('miniVis') === 'on';
-const miniKind = () => ((isVideo ? miniVideo : miniVis) ? 'video' : 'audio');
-const miniVisBtn = $('miniVisBtn'), miniVidBtn = $('miniVidBtn');
+// The bar under the picture can be a thin one with only the essentials (remembered).
+let miniSlim = localStorage.getItem('miniSlim') === 'on';
+const miniKind = () => (!(isVideo ? miniVideo : miniVis) ? 'audio' : miniSlim ? 'slim' : 'video');
+const miniVisBtn = $('miniVisBtn'), miniVidBtn = $('miniVidBtn'), miniSlimBtn = $('miniSlimBtn');
 function syncMiniPicBtn() {
   const shown = isVideo ? miniVideo : miniVis;
   miniVidBtn.classList.toggle('flip', !shown);
   document.body.classList.toggle('mini-pic', shown);
+  miniSlimBtn.title = miniSlim ? 'Back to the regular mini player' : `Just the ${isVideo ? 'video' : 'visualizer'} and a thin bar`;
   miniVidBtn.title = shown ? `Hide the ${isVideo ? 'video' : 'visualizer'} (just the bar)` : `Show the ${isVideo ? 'video' : 'visualizer'}`;
 }
 /**
- * Open or close the picture in one step. Opening: the picture is drawn first,
- * out of sight, and then the window grows to show it. Closing: the window
+ * Change the mini player's layout in one step. Growing: the page is drawn first,
+ * out of sight, and then the window grows to show it. Shrinking: the window
  * shrinks first, and the page tidies up after it. The window never goes through
  * sizes in between, where the page can't keep up on Windows.
  */
+const MINI_ORDER = ['audio', 'slim', 'video']; // from the smallest window to the largest
+let miniLaid = 'audio';
 async function fitMiniPic() {
   const page = () => {
     document.body.classList.toggle('mini-vis', miniVis);
     document.body.classList.toggle('mini-novid', !miniVideo);
+    miniLaid = miniKind();
+    document.body.classList.toggle('mini-slim', miniLaid === 'slim');
     requestAnimationFrame(updateMarquee);
   };
   if (!miniOn) return page();
-  if (miniKind() === 'video') { page(); await nextFrame(); }
+  const from = miniLaid, to = miniKind();
+  const grows = MINI_ORDER.indexOf(to) >= MINI_ORDER.indexOf(from);
+  // Only the bar changes: hold the picture still while the window catches up.
+  document.body.classList.toggle('mini-hold', from !== to && from !== 'audio' && to !== 'audio');
+  if (grows) { page(); await nextFrame(); }
   // Asked for again after the wait: a quick second click may have changed it.
   const w = innerWidth, h = innerHeight;
   await window.driftwave?.setMiniKind?.(miniKind());
-  if (miniKind() !== 'video') await sizeLanded(w, h);
+  if (from !== to) await sizeLanded(w, h);
   page();
+  document.body.classList.remove('mini-hold');
+}
+/** The thin bar on or off; if the picture is hidden, it opens too. */
+function showMiniSlim(on) {
+  miniSlim = on;
+  localStorage.setItem('miniSlim', on ? 'on' : 'off');
+  if (isVideo) showMiniVideo(true); else showMiniVis(true);
 }
 function showMiniVis(on) {
   miniVis = on;
@@ -380,6 +398,7 @@ function showMiniVideo(on) {
   fitMiniPic();
 }
 miniVidBtn.addEventListener('click', () => (isVideo ? showMiniVideo(!miniVideo) : showMiniVis(!miniVis)));
+miniSlimBtn.addEventListener('click', () => showMiniSlim(!miniSlim));
 // ✦: next visual; if the visualizer is hidden, show it first.
 miniVisBtn.addEventListener('click', () => { if (isVideo) return showVisOverVideo(true); if (!miniVis) showMiniVis(true); else nextVis(); });
 showMiniVis(miniVis);

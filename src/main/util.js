@@ -235,12 +235,15 @@ function atFromArgv(argv) {
 }
 
 // ---------------------------------------------------------------- Mini player sizes
-// The bar is always the same height; a picture above it is 16:9. Inside sizes.
+// Three layouts: 'audio' is just the bar, 'video' a 16:9 picture (video or
+// visualizer) above the bar, 'slim' the picture above a thin bar. Inside sizes.
 const MINI_WIDTH = { small: 400, medium: 460, large: 640 };
 const MINI_BAR = 112;
+const MINI_SLIM_BAR = 38;
 function miniInner(kind, size) {
   const width = MINI_WIDTH[size] || MINI_WIDTH.medium;
-  return { width, height: MINI_BAR + (kind === 'video' ? Math.round(width * 9 / 16) : 0) };
+  const picture = kind === 'audio' ? 0 : Math.round(width * 9 / 16);
+  return { width, height: picture + (kind === 'slim' ? MINI_SLIM_BAR : MINI_BAR) };
 }
 const MINI_EDGE = 24; // this close to the right or bottom of the screen counts as "at" it
 const MINI_GAP = 16;  // room left around it in a corner
@@ -264,6 +267,21 @@ function cornerSpot(corner, { width, height }, wa) {
     y: corner[0] === 't' ? wa.y + MINI_GAP : wa.y + wa.height - height - MINI_GAP,
     width, height,
   };
+}
+
+const MINI_SNAP = 40; // let go this close to an edge of the screen and it snaps to it
+/**
+ * Where a mini player let go at `b` snaps to: flush with every edge of the work
+ * area it's near (two edges make a corner). null when it's near none, or already there.
+ */
+function snapSpot(b, wa) {
+  const near = (at, size, start, length) => {
+    const toStart = Math.abs(at - start), toEnd = Math.abs(at + size - start - length);
+    if (Math.min(toStart, toEnd) > MINI_SNAP) return at;
+    return toStart <= toEnd ? start : start + length - size;
+  };
+  const x = near(b.x, b.width, wa.x, wa.width), y = near(b.y, b.height, wa.y, wa.height);
+  return x === b.x && y === b.y ? null : { x, y, width: b.width, height: b.height };
 }
 
 // ---------------------------------------------------------------- Copy-protected links
@@ -317,4 +335,4 @@ function rangePiece(range) {
   return m ? `bytes=${m[1]}-${+m[1] + PIECE - 1}` : range;
 }
 
-module.exports = { helperArgs, HOME_BLOCKED, homeHost, isHomeAddress, whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { helperArgs, HOME_BLOCKED, homeHost, isHomeAddress, whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, snapSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

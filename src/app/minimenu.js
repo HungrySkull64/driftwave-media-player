@@ -12,6 +12,7 @@ async function openMiniMenu(at) {
   if (!miniOn) return;
   const shown = isVideo ? miniVideo : miniVis;
   const seeText = (v) => (v ? `${v}%` : 'Off');
+  const snapText = () => (look.snap ? '✓ Snap to screen edges' : 'Snap to screen edges');
   const topText = () => (look.top ? '✓ Always on top' : 'Always on top');
   // Picking a visual shows it, if the picture is hidden.
   const parts = visMenuParts(at, null, () => { if (!miniVis) showMiniVis(true); });
@@ -20,6 +21,7 @@ async function openMiniMenu(at) {
     ...(hasVideo ? [{ label: isVideo ? 'Visualizer instead of the video' : 'Back to the video', action: () => showVisOverVideo(isVideo) }, 'sep'] : []),
     ...visuals,
     { label: `${shown ? 'Hide' : 'Show'} the ${isVideo ? 'video' : 'visualizer'}`, action: () => (isVideo ? showMiniVideo(!shown) : showMiniVis(!shown)) },
+    { label: shown && miniSlim ? 'Regular bar' : `Just the ${isVideo ? 'video' : 'visualizer'} and a thin bar`, action: () => showMiniSlim(!(shown && miniSlim)) },
     'sep',
     { title: 'Size' },
     { chips: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']].map(([v, label]) => ({
@@ -38,6 +40,11 @@ async function openMiniMenu(at) {
       look.top = !look.top;
       dw.setMiniOption('top', look.top);
       menuSet('mTop', topText());
+    } },
+    { label: snapText(), id: 'mSnap', keep: true, tip: 'Let go near an edge of the screen and it slides up against it', action: () => {
+      look.snap = !look.snap;
+      dw.setMiniOption('snap', look.snap);
+      menuSet('mSnap', snapText());
     } },
     'sep',
     ...(pcCan ? [{ label: pcOn ? '✓ Listen to my PC' : 'Listen to my PC', tip: 'The visuals react to whatever your computer is playing', action: toggleListening }] : []),

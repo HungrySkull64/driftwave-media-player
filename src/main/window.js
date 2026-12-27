@@ -7,7 +7,7 @@ const { pathToFileURL } = require('url');
 const { loadConfig, saveConfig } = require('./config');
 const { captureAllowed } = require('./listen');
 const { log, watchWindow } = require('./startup');
-const { MINI_WIDTH, cornerSpot, miniInner, placeMini } = require('./util');
+const { MINI_WIDTH, cornerSpot, miniInner, placeMini, snapSpot } = require('./util');
 
 // The window's files live one folder up, in src/.
 const SRC = path.join(__dirname, '..');
@@ -107,6 +107,9 @@ function createWindow() {
     const p = screen.getCursorScreenPoint(), b = win.getContentBounds(), z = win.webContents.getZoomFactor() || 1;
     win.webContents.send('mini-menu', (p.x - b.x) / z, (p.y - b.y) / z);
   });
+  // Windows says when a drag by the bar ends. (Mac sends this all through the
+  // drag and Linux never does; there, dragging by the picture still snaps.)
+  if (process.platform === 'win32') win.on('moved', () => { if (mini) snapToEdges(); });
   win.on('maximize', () => win?.webContents.send('maximized', true));
   win.on('unmaximize', () => win?.webContents.send('maximized', false));
   win.on('closed', () => { watchCursor(false); win = null; rendererReady = false; mini = false; normalBounds = null; faded = false; });
@@ -190,8 +193,9 @@ function sizeMini() {
   if (glide) glide.stop();
   win.setBounds(miniBounds(miniKind, at));
 }
-// The mini player is a slim control bar; with a video playing it keeps a small
-// picture above the bar. Sizes are for the inside of the window (no frame).
+// The mini player's layout: 'audio' (just the bar), 'video' (a picture above the
+// bar) or 'slim' (a picture above a thin bar). Sizes are for the inside of the window.
+const MINI_KINDS = ['audio', 'video', 'slim'];
 let miniKind = 'audio';
 function miniBounds(kind, at) {
   const outer = win.getBounds(), inner = win.getContentBounds();
@@ -201,13 +205,14 @@ function miniBounds(kind, at) {
 }
 
 // How the mini player looks, chosen in its right-click menu and remembered:
-// its size, how see-through it is, and whether it stays on top.
+// its size, how see-through it is, whether it stays on top and snaps to edges.
 function miniOptions() {
   const c = loadConfig();
   return {
     size: Object.hasOwn(MINI_WIDTH, c.miniSize) ? c.miniSize : 'medium',
     opacity: Number.isFinite(c.miniOpacity) ? Math.max(0.3, Math.min(1, c.miniOpacity)) : 1,
     top: c.miniTop !== false,
+    snap: c.miniSnap !== false,
     canFade: process.platform !== 'linux', // Linux windows can't be see-through this way
   };
 }
@@ -230,6 +235,9 @@ function setMiniOption(key, value) {
   } else if (key === 'top' && typeof value === 'boolean') {
     saveConfig({ miniTop: value });
     win.setAlwaysOnTop(value, 'floating');
+  } else if (key === 'snap' && typeof value === 'boolean') {
+    saveConfig({ miniSnap: value });
+    if (value) snapToEdges();
   }
   return miniOptions();
 }
@@ -240,6 +248,14 @@ async function snapMini(corner) {
   await glideTo(cornerSpot(corner, b, screen.getDisplayMatching(b).workArea));
   saveMiniSpot();
 }
+/** After a drag: near an edge of the screen, slide up against it. */
+async function snapToEdges() {
+  if (!win || !mini) return;
+  const b = win.getBounds();
+  const to = miniOptions().snap && snapSpot(b, screen.getDisplayMatching(b).workArea);
+  if (to) await glideTo(to, 110);
+  saveMiniSpot();
+}
 function saveMiniSpot() {
   try { if (win && mini) saveConfig({ miniSpot: win.getBounds() }); } catch { /* ignore */ }
 }
@@ -247,7 +263,7 @@ async function setMini(on, kind) {
   if (!win || on === mini) return mini;
   mini = on;
   if (on) {
-    miniKind = kind === 'video' ? 'video' : 'audio';
+    miniKind = MINI_KINDS.includes(kind) ? kind : 'audio';
     if (win.isFullScreen()) {
       await new Promise((ok) => { win.once('leave-full-screen', ok); win.setFullScreen(false); setTimeout(ok, 1000); });
     }
@@ -282,10 +298,9 @@ async function setMini(on, kind) {
   }
   return mini;
 }
-/** A video started or stopped while mini: grow to show the picture, or shrink back to the bar. */
+/** Another layout while mini (a video started, the picture was hidden, the thin bar was picked…). */
 function setMiniKind(kind) {
-  kind = kind === 'video' ? 'video' : 'audio';
-  if (!win || !mini || kind === miniKind) return;
+  if (!win || !mini || !MINI_KINDS.includes(kind) || kind === miniKind) return;
   miniKind = kind;
   sizeMini();
 }
@@ -296,9 +311,9 @@ function setMiniKind(kind) {
 let dragFrom = null;
 function miniDrag(phase, dx, dy) {
   if (!win || !mini) return;
-  if (phase === 'start') dragFrom = win.getPosition();
+  if (phase === 'start') { if (glide) glide.stop(); dragFrom = win.getPosition(); }
   else if (phase === 'move' && dragFrom) win.setPosition(Math.round(dragFrom[0] + dx), Math.round(dragFrom[1] + dy));
-  else if (phase === 'end') { dragFrom = null; saveMiniSpot(); }
+  else if (phase === 'end') { dragFrom = null; snapToEdges(); }
 }
 function winControl(action) {
   if (!win) return;

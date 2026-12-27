@@ -80,7 +80,7 @@ contextBridge.exposeInMainWorld('driftwave', {
   /** Mini player: small, always on top. */
   setMini: (on, kind) => ipcRenderer.invoke('set-mini', on, kind),
   setMiniKind: (kind) => ipcRenderer.invoke('set-mini-kind', kind),
-  /** The mini player's look: { size, opacity, top, canFade }, changing it, and its corners. */
+  /** The mini player's look: { size, opacity, top, snap, canFade }, changing it, and its corners. */
   miniOptions: () => ipcRenderer.invoke('mini-options'),
   setMiniOption: (key, value) => ipcRenderer.invoke('set-mini-option', key, value),
   snapMini: (corner) => ipcRenderer.invoke('snap-mini', corner),
