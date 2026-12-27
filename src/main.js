@@ -24,7 +24,7 @@ const { findSubs, hasSoundTrack, probeMedia, readPlaylist, readSubs, readTags, s
 const { downloadLink, saveSnapshot, showSaved, showSnapshots, stopDownload } = require('./main/saving');
 const { getDownloadDir, getSnapDir, saveConfig } = require('./main/config');
 const { checkAppUpdate, installUpdate, updateInfo, canSetDefault, openDefaultApps } = require('./main/updates');
-const { keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
+const { keepDenoFresh, keepYtDlpFresh, updateYtDlpNow } = require('./main/tools');
 const { setupMenuIpc } = require('./main/menu');
 const { appLoad } = require('./main/load');
 const { argsForLog, log, setupStartupSafety } = require('./main/startup');
@@ -168,7 +168,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     sendFiles(filesFromArgv(process.argv), atFromArgv(process.argv));
     setupEditorLink(getWin, ipcMain);
-    setTimeout(keepYtDlpFresh, 30000);
+    setTimeout(() => keepYtDlpFresh().then(keepDenoFresh), 30000);
     // Leftover from v0.9.7 (sound was converted to files before live decoding existed).
     fs.rm(path.join(app.getPath('userData'), 'sound-cache'), { recursive: true, force: true }, () => {});
     app.on('activate', () => {

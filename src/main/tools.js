@@ -59,8 +59,9 @@ async function ensureYtDlp() {
  * YouTube now needs a JavaScript runtime to unlock its streams. We use Deno,
  * which yt-dlp recommends because it runs that code in a sandbox (no access
  * to your files or network). It's downloaded (and checksum-verified) the first
- * time a YouTube link is used. If that ever fails, we fall back to the app's
- * own built-in Node.js (Electron can run as plain Node).
+ * time a YouTube link is used, and kept up to date after that. If it ever
+ * fails, we fall back to the app's own built-in Node.js (Electron can run as
+ * plain Node).
  */
 const NODE_RUNTIME = ['--js-runtimes', `node:${process.execPath}`];
 const denoPath = () => path.join(app.getPath('userData'), 'deno', process.platform === 'win32' ? 'deno.exe' : 'deno');
@@ -68,26 +69,50 @@ let denoJob = null;
 function ensureDeno() {
   const exe = denoPath();
   if (fs.existsSync(exe)) return Promise.resolve(exe);
+  return getDeno();
+}
+/** Is there a newer Deno? Its published checksum is a tiny file, so ask for that first. */
+async function keepDenoFresh() {
+  try {
+    const { denoChecked = 0, denoSha } = loadConfig();
+    if (!fs.existsSync(denoPath()) || Date.now() - denoChecked < 5 * 24 * 3600 * 1000) return;
+    if (await publishedDenoSha() !== denoSha) await getDeno();
+    else saveConfig({ denoChecked: Date.now() });
+  } catch { /* offline or in use: try again next time */ }
+}
+const DENO_BASE = 'https://github.com/denoland/deno/releases/latest/download/';
+const denoZip = () => `deno-${process.platform === 'win32' ? 'x86_64-pc-windows-msvc'
+  : process.platform === 'darwin' ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
+    : 'x86_64-unknown-linux-gnu'}.zip`;
+async function publishedDenoSha() {
+  const res = await net.fetch(`${DENO_BASE}${denoZip()}.sha256sum`);
+  if (!res.ok) throw new Error(`Couldn't download Deno's checksum (HTTP ${res.status})`);
+  const sha = ((await res.text()).match(/[a-f0-9]{64}/i) || [])[0];
+  if (!sha) throw new Error('No published checksum for Deno');
+  return sha.toLowerCase();
+}
+/** Download the newest Deno and put it in place (of the old one, if there is one). */
+function getDeno() {
   denoJob ??= (async () => {
-    const target = process.platform === 'win32' ? 'x86_64-pc-windows-msvc'
-      : process.platform === 'darwin' ? (process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin')
-        : 'x86_64-unknown-linux-gnu';
-    const name = `deno-${target}.zip`;
-    const base = 'https://github.com/denoland/deno/releases/latest/download/';
-    const [res, sums] = await Promise.all([net.fetch(base + name), net.fetch(base + name + '.sha256sum')]);
-    if (!res.ok || !sums.ok) throw new Error(`Couldn't download Deno (HTTP ${res.ok ? sums.status : res.status})`);
+    const exe = denoPath(), dir = path.dirname(exe), fresh = path.join(dir, 'new');
+    const [res, want] = await Promise.all([net.fetch(DENO_BASE + denoZip()), publishedDenoSha()]);
+    if (!res.ok) throw new Error(`Couldn't download Deno (HTTP ${res.status})`);
     const buf = Buffer.from(await res.arrayBuffer());
-    const want = ((await sums.text()).match(/[a-f0-9]{64}/i) || [])[0];
-    if (!want || sha256(buf) !== want.toLowerCase()) throw new Error('Deno failed its safety check (checksum mismatch)');
-    const dir = path.dirname(exe);
-    fs.mkdirSync(dir, { recursive: true });
-    const zip = path.join(dir, name);
-    fs.writeFileSync(zip, buf);
-    if (process.platform === 'win32') await run(systemTool('tar'), ['-xf', zip, '-C', dir], 120000);
-    else await run('unzip', ['-o', zip, '-d', dir], 120000);
-    fs.rmSync(zip, { force: true });
-    if (!fs.existsSync(exe)) throw new Error('Deno download looked wrong');
-    if (process.platform !== 'win32') fs.chmodSync(exe, 0o755);
+    if (sha256(buf) !== want) throw new Error('Deno failed its safety check (checksum mismatch)');
+    fs.rmSync(fresh, { recursive: true, force: true });
+    fs.mkdirSync(fresh, { recursive: true });
+    try {
+      const zip = path.join(fresh, 'deno.zip');
+      fs.writeFileSync(zip, buf);
+      if (process.platform === 'win32') await run(systemTool('tar'), ['-xf', zip, '-C', fresh], 120000);
+      else await run('unzip', ['-o', zip, '-d', fresh], 120000);
+      const got = path.join(fresh, path.basename(exe));
+      if (!fs.existsSync(got)) throw new Error('Deno download looked wrong');
+      if (process.platform !== 'win32') fs.chmodSync(got, 0o755);
+      // Windows refuses this while the old one is working; it stays then, until the next try.
+      fs.renameSync(got, exe);
+    } finally { fs.rmSync(fresh, { recursive: true, force: true }); }
+    saveConfig({ denoSha: want, denoChecked: Date.now() });
     return exe;
   })().finally(() => { denoJob = null; });
   return denoJob;
@@ -215,4 +240,4 @@ async function ensureFfmpeg(onStatus) {
   return exe;
 }
 
-module.exports = { endHelper, helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepYtDlpFresh, run, setYtWorkaround, updateAfterFailure, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
+module.exports = { endHelper, helperOptions, systemTool, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, isYtUrl, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, keepDenoFresh, keepYtDlpFresh, run, setYtWorkaround, updateAfterFailure, updateYtDlpNow, ytDlpPath, ytEnv, ytWorkaround };
