@@ -12,6 +12,7 @@ A minimal, free media player for Windows, Linux and Mac that plays your music an
 - **Trip follows the beat:** the kaleidoscope visualizer sends a wave of new color through its pattern on every kick, and drifts or races with the song.
 - **Whole playlists:** paste a playlist or album link and all of it goes into Up next, or paste several links at once.
 - **Faster links:** skipping ahead picks up again quickly, and the next video usually starts right away.
+- **Mini player with a thin bar** (1.5.7): just the visualizer or video with a slim strip of controls under it. It also snaps to the edges of your screen.
 - **Smoother mini player:** it opens, closes and resizes in one clean step.
 - **Safer links and downloads** (1.5.6): links can't reach devices on your home network, and saving ignores stray settings files.
 
