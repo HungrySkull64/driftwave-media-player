@@ -126,6 +126,13 @@ function playlistMayOpen(location, playlistFile, known = []) {
 /** An http(s) address, or null: what a website hands us must never be a file: address. */
 const webUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
 
+/**
+ * A helper program's full arguments. yt-dlp also takes settings from a yt-dlp.conf
+ * in the folder it saves to, and those can run any program: a stray file among your
+ * downloads must not be able to do that, so it only ever gets Driftwave's own.
+ */
+const helperArgs = (bin, args) => (/^yt-dlp/i.test(String(bin).split(/[\\/]/).pop()) ? ['--ignore-config', ...args] : args);
+
 // ---------------------------------------------------------------- Home network
 const HOME_BLOCKED = 'Home network blocked';
 const homeRanges = new net.BlockList();
@@ -310,4 +317,4 @@ function rangePiece(range) {
   return m ? `bytes=${m[1]}-${+m[1] + PIECE - 1}` : range;
 }
 
-module.exports = { HOME_BLOCKED, homeHost, isHomeAddress, whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };
+module.exports = { helperArgs, HOME_BLOCKED, homeHost, isHomeAddress, whyLocked, isProtectedSite, itemLink, splitItem, rangePiece, isProtected, protectedText, coverUrl, mediaChanged, MINI_WIDTH, miniInner, placeMini, cornerSpot, networkServer, playlistMayOpen, webUrl, hideNames, LINK_PROTOCOL, parseLinkMessage, atFromArgv, sameInstall, isYouTube, parseStart, cleanYouTubeUrl, playlistOf, cookieHeader, decodeText, expectedHash, newer, parseM3u, buildM3u, audioRank };

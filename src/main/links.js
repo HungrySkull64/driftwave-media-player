@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 const { endHelper, helperOptions, ytEnv, NODE_RUNTIME, YT_BOT_STEPS, isBotCheck, markDenoFailed, ensureFfmpeg, ensureYtDlp, impersonateFor, impersonateHosts, jsRuntimeFor, run, setYtWorkaround, updateAfterFailure, ytWorkaround } = require('./tools');
 const { ytDownload } = require('./saving');
 const { checkHome, guardArgs, homeFetch, leadsHome } = require('./homenet');
-const { isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtectedSite, itemLink, protectedText, splitItem, whyLocked } = require('./util');
+const { helperArgs, isYouTube, cleanYouTubeUrl, rangePiece, playlistOf, cookieHeader, webUrl, isProtectedSite, itemLink, protectedText, splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
 const { bestSound, cleanMaxRes, isLocked, readyAt, resOf, waysToPlay } = require('./streams');
 
@@ -367,8 +367,8 @@ async function openList(sender, id, url, known = false) {
     };
     const guard = isYouTube(u) ? [] : await guardArgs(pl.url);
     const readAll = () => new Promise((resolve, reject) => {
-      const p = child = spawn(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url), ...guard,
-        '--playlist-end', String(max), '--print', LIST_ENTRY, pl.url], { ...helperOptions(), env: ytEnv(bin) });
+      const p = child = spawn(bin, helperArgs(bin, ['--encoding', 'utf-8', '--flat-playlist', '--lazy-playlist', '--no-warnings', ...impersonateFor(pl.url), ...guard,
+        '--playlist-end', String(max), '--print', LIST_ENTRY, pl.url]), { ...helperOptions(), env: ytEnv(bin) });
       let rest = '', err = '', late = false, timer;
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { late = true; endHelper(p); }, LIST_STALLED); };
       const take = (lines) => {

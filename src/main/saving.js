@@ -6,7 +6,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { getDownloadDir, getSnapDir } = require('./config');
 const { endHelper, helperOptions, ensureFfmpeg, ensureYtDlp, isYtUrl, jsRuntimeFor, ytEnv, ytWorkaround } = require('./tools');
-const { splitItem, whyLocked } = require('./util');
+const { helperArgs, splitItem, whyLocked } = require('./util');
 const { canListen } = require('./listen');
 const { checkHome } = require('./homenet');
 
@@ -102,7 +102,7 @@ function ytDownloadOnce(bin, args, onProgress, job) {
   return new Promise((resolve, reject) => {
     if (job.stopped) return reject(new Error('Stopped'));
     // Force UTF-8 so titles with accents, emoji etc. come back as real file paths.
-    const p = spawn(bin, ['--encoding', 'utf-8', ...args], { ...helperOptions(), env: ytEnv(bin) });
+    const p = spawn(bin, helperArgs(bin, ['--encoding', 'utf-8', ...args]), { ...helperOptions(), env: ytEnv(bin) });
     job.child = p;
     let out = '', err = '';
     p.stdout.on('data', (d) => {

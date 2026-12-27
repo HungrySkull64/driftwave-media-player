@@ -6,7 +6,7 @@ const { app, net } = require('electron');
 const { execFile } = require('child_process');
 const { fetchVerified, loadConfig, saveConfig, sha256 } = require('./config');
 const { guardArgs, ownProxy } = require('./homenet');
-const { isYouTube } = require('./util');
+const { helperArgs, isYouTube } = require('./util');
 
 /**
  * Windows looks for a program named without a folder in the current folder
@@ -163,7 +163,7 @@ function run(bin, args, timeout = 60000) {
   return new Promise((resolve, reject) => {
     let late = false;
     const timer = setTimeout(() => { late = true; endHelper(p); }, timeout);
-    const p = execFile(bin, args, { ...helperOptions(), maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
+    const p = execFile(bin, helperArgs(bin, args), { ...helperOptions(), maxBuffer: 32 * 1024 * 1024, env: ytEnv(bin) }, (err, stdout, stderr) => {
       clearTimeout(timer);
       if (late) reject(new Error('It took too long to answer'));
       else if (err) {
