@@ -13,8 +13,9 @@ AllowRootDirInstall true
   FunctionEnd
 !macroend
 
-; First page: flashing lights, before anything is installed. The app itself
-; doesn't repeat it. Silent installs and in-app updates never show it, and "for everyone" installs, where the wizard
+; First page: flashing lights, before anything is installed. On Linux and Mac,
+; which have no setup, the app shows it instead (src/app/flashnote.js). Silent installs and
+; in-app updates never show it, and "for everyone" installs, where the wizard
 ; starts itself again as administrator, don't show it twice. A page that is
 ; skipped is still shown if someone clicks Back to it: being the first page,
 ; skipping it backwards would close the setup.

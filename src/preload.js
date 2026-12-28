@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // A tiny, safe bridge between the window and the main process.
 contextBridge.exposeInMainWorld('driftwave', {
+  /** On Windows? Its setup has already shown the flashing lights warning. */
+  isWindows: process.platform === 'win32',
   /** Files opened from Windows Explorer (double-click / "Open with"). */
   onOpenFiles: (cb) => ipcRenderer.on('open-files', (_e, items) => cb(items)),
   /** Signals that the window is ready to receive files. */

@@ -21,10 +21,21 @@ test('Uninstall removes the Private mode flag from every file type', () => {
   }
 });
 
-test('Setup warns about flashing lights on its first page', () => {
-  const nsh = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
+test('Setup and the app both warn about flashing lights, in the same words', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const nsh = read('build/installer.nsh');
   const page = nsh.slice(nsh.indexOf('!macro customWelcomePage'));
-  assert.match(page.slice(0, page.indexOf('!macroend')), /flashing lights[\s\S]*photosensitive epilepsy/);
+  const html = read('src/index.html');
+  const note = html.slice(html.indexOf('id="flashText"'), html.indexOf('id="flashOk"'));
+  const said = [...note.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  assert.equal(said.length, 3);
+  for (const text of said) assert.ok(page.includes(`"${text}"`), `the setup page doesn't say: ${text}`);
+});
+
+test('The app only shows the warning where there is no setup: not on Windows', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  assert.match(read('src/preload.js'), /isWindows: process\.platform === 'win32'/);
+  assert.match(read('src/app/flashnote.js'), /flashNoteOpen = !window\.driftwave\?\.isWindows && /);
 });
 
 test('The desktop shortcut is a choice, and updates keep it', () => {
