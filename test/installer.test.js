@@ -21,6 +21,17 @@ test('Uninstall removes the Private mode flag from every file type', () => {
   }
 });
 
+test('Setup and the app both warn about flashing lights, in the same words', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const nsh = read('build/installer.nsh');
+  const page = nsh.slice(nsh.indexOf('!macro customWelcomePage'));
+  const html = read('src/index.html');
+  const note = html.slice(html.indexOf('id="flashText"'), html.indexOf('id="flashOk"'));
+  const said = [...note.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  assert.equal(said.length, 3);
+  for (const text of said) assert.ok(page.includes(`"${text}"`), `the setup page doesn't say: ${text}`);
+});
+
 test('The desktop shortcut is a choice, and updates keep it', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const nsh = fs.readFileSync(path.join(root, pkg.build.nsis.include), 'utf8');

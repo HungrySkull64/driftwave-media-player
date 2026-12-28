@@ -600,6 +600,24 @@ body.mini #defCard, body.mini #lightCard { display: none; }
 body.listening #volume, body.listening #mute, body.listening #shuffleBtn, body.listening #repeatBtn { opacity: .3; pointer-events: none; }
 body.listening.pc-no-seek .seek { opacity: .4; pointer-events: none; }
 
+/* Flashing lights: once, the first time Driftwave opens. Below – ▢ ✕, so the window can still be closed. */
+#flashNote { position: fixed; inset: 32px 0 0; z-index: 39; display: grid; place-items: center; overflow: auto; padding: 16px; background: var(--bg); }
+body.fullscreen #flashNote { inset: 0; }
+.flash-box { width: min(500px, 100%); text-align: center; font-size: 14.5px; line-height: 1.55; }
+.flash-sign { width: 60px; height: 60px; fill: none; stroke: #ffc857; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#flashTitle { margin-top: 8px; font-size: 22px; font-weight: 600; }
+.flash-box p { margin: 12px 0 0; }
+.flash-box b { color: #ffc857; font-weight: 600; }
+.flash-box .upd-btn { margin-top: 22px; padding: 9px 26px; font-size: 14px; }
+.flash-box .upd-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 3px; }
+@media (max-height: 460px) {
+  .flash-box { font-size: 13px; line-height: 1.45; }
+  .flash-sign { width: 38px; height: 38px; }
+  #flashTitle { margin-top: 2px; font-size: 18px; }
+  .flash-box p { margin-top: 8px; }
+  .flash-box .upd-btn { margin-top: 14px; }
+}
+
 /* What downloading is for: once, before the first download. */
 #saveNote { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(5, 5, 10, .6); }
 .save-box { width: min(420px, 90vw); padding: 20px 22px; border-radius: 14px; background: var(--panel); border: 1px solid var(--accent);

@@ -13,6 +13,56 @@ AllowRootDirInstall true
   FunctionEnd
 !macroend
 
+; First page: flashing lights, before anything is installed. The app shows the same
+; warning the first time it opens (src/app/flashnote.js). Silent installs and
+; in-app updates never show it, and "for everyone" installs, where the wizard
+; starts itself again as administrator, don't show it twice. A page that is
+; skipped is still shown if someone clicks Back to it: being the first page,
+; skipping it backwards would close the setup.
+!macro customWelcomePage
+  Var driftwaveWarned
+  Page custom driftwaveFlashPage
+  Function driftwaveFlashPage
+    ${If} $driftwaveWarned == ""
+      StrCpy $driftwaveWarned "yes"
+      ${If} ${isUpdated}
+      ${OrIf} ${UAC_IsInnerInstance}
+        Abort
+      ${EndIf}
+    ${EndIf}
+
+    !insertmacro MUI_HEADER_TEXT "Warning: Flashing Lights" "Please read this before installing Driftwave Media Player."
+    nsDialogs::Create 1018
+    Pop $0
+
+    ; Windows' own yellow warning sign
+    ${NSD_CreateIcon} 0 2u 21u 20u ""
+    Pop $0
+    System::Call 'user32::LoadIconW(p 0, p 32515) p .r1'
+    SendMessage $0 ${STM_SETICON} $1 0
+
+    CreateFont $2 "$(^Font)" "11" "700"
+    ${NSD_CreateLabel} 30u 4u 270u 16u "This application contains flashing lights"
+    Pop $0
+    SendMessage $0 ${WM_SETFONT} $2 0
+
+    CreateFont $3 "$(^Font)" "9" "400"
+    ${NSD_CreateLabel} 30u 26u 268u 30u "Driftwave's visualizers can flash, strobe and show fast-moving patterns. These may trigger seizures in people with photosensitive epilepsy, including people who do not know they have it."
+    Pop $0
+    SendMessage $0 ${WM_SETFONT} $3 0
+    ${NSD_CreateLabel} 30u 62u 268u 30u "If you or anyone in your family has epilepsy or has ever had a seizure, talk to a doctor before using the visualizers."
+    Pop $0
+    SendMessage $0 ${WM_SETFONT} $3 0
+    ${NSD_CreateLabel} 30u 90u 268u 30u "Stop right away if you feel dizzy, your vision changes, or your eyes or muscles twitch."
+    Pop $0
+    SendMessage $0 ${WM_SETFONT} $3 0
+
+    GetDlgItem $0 $HWNDPARENT 1
+    SendMessage $0 ${WM_SETTEXT} 0 "STR:I understand"
+    nsDialogs::Show
+  FunctionEnd
+!macroend
+
 ; Updating replaces the old version and makes a new desktop shortcut every time,
 ; silent in-app updates included. Note here if Driftwave is installed without one
 ; (unticked on the last page, or deleted since), so customInstall can leave it out.

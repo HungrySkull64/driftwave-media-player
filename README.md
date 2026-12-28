@@ -6,7 +6,7 @@ A minimal, free media player for Windows, Linux and Mac that plays your music an
 
 <p align="center"><img src="docs/visualizers.png" width="720" alt="All 24 visualizers, from Spectrum to Driftwave"></p>
 
-> ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals.
+> ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals. Driftwave also says so in the Windows setup and the first time it opens.
 
 ## New in 1.5
 - **Trip follows the beat:** the kaleidoscope visualizer sends a wave of new color through its pattern on every kick, and drifts or races with the song.
@@ -150,6 +150,7 @@ npm run dist:mac     # Mac .dmg files (Apple Silicon and Intel; run on a Mac)
 | `src/preload.js` | The small, safe bridge between the window and the app process |
 | `src/index.html`, `src/styles.css` | The window's layout and look |
 | `src/app/core.js` | Shared state, the two players (decks), the audio chain (EQ, levelling) |
+| `src/app/flashnote.js` | The flashing lights warning the first time Driftwave opens |
 | `src/app/media.js` | Stream quality note, language picker, live FFmpeg sound, companion video, gapless and crossfade |
 | `src/app/skip.js` | Skipping in links: keeps the separate picture in step with the sound, quick preview picture |
 | `src/app/ahead.js` | Loads the first seconds of the next link once the current one is fully loaded |

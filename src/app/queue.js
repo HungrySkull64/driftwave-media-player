@@ -108,7 +108,7 @@ window.driftwave?.onOpenFiles((items) => {
   openTimer = setTimeout(() => {
     const batch = openBatch.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     openBatch = [];
-    addOpenedFiles(batch);
+    afterFlashNote(() => addOpenedFiles(batch));
   }, 250);
 });
 
