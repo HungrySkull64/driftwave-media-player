@@ -406,7 +406,7 @@ function frame(now) {
     return;
   }
   if (!mini) miniRested = false;
-  const idle = !nowSound() || nothingOn() || isVideo || flashNoteOpen;
+  const idle = !nowSound() || nothingOn() || isVideo;
   showMilkdrop(!idle && !!VIS[visIndex].external);
   if (idle) {
     // Clear once, then rest until there's something to draw.

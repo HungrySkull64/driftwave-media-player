@@ -60,7 +60,7 @@ $('defBtn').addEventListener('click', openDefaultApps);
 (async () => {
   if (!await window.driftwave?.canSetDefault?.()) return;
   $('defRow').classList.remove('hidden');
-  if (!localStorage.getItem('defaultAsked')) afterFlashNote(() => setTimeout(() => { if (!miniOn) defCard.classList.remove('hidden'); }, 1200));
+  if (!localStorage.getItem('defaultAsked')) setTimeout(() => { if (!miniOn) defCard.classList.remove('hidden'); }, 1200);
 })();
 
 // Restore the auto-switch setting.

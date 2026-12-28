@@ -21,15 +21,10 @@ test('Uninstall removes the Private mode flag from every file type', () => {
   }
 });
 
-test('Setup and the app both warn about flashing lights, in the same words', () => {
-  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  const nsh = read('build/installer.nsh');
+test('Setup warns about flashing lights on its first page', () => {
+  const nsh = fs.readFileSync(path.join(root, 'build/installer.nsh'), 'utf8');
   const page = nsh.slice(nsh.indexOf('!macro customWelcomePage'));
-  const html = read('src/index.html');
-  const note = html.slice(html.indexOf('id="flashText"'), html.indexOf('id="flashOk"'));
-  const said = [...note.matchAll(/<p>(.*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
-  assert.equal(said.length, 3);
-  for (const text of said) assert.ok(page.includes(`"${text}"`), `the setup page doesn't say: ${text}`);
+  assert.match(page.slice(0, page.indexOf('!macroend')), /flashing lights[\s\S]*photosensitive epilepsy/);
 });
 
 test('The desktop shortcut is a choice, and updates keep it', () => {
