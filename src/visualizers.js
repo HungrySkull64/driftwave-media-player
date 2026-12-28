@@ -2412,7 +2412,7 @@ const TRIP_HAZE = ['#7fb4c2', '#8a6fb0', '#a8508f', '#2f8078', '#a89a4e', '#7a55
 
 const tripVis = {
   name: 'Trip',
-  ear: makeEar(), bands: makeBands(8, 45, 9000, 0.05, 0.3),
+  ear: makeEar(), bands: makeBands(8, 45, 9000, 0.09, 0.45),
   warm: makePalette({ flow: 0.012, hold: [14, 22], home: TRIP_WARM, homeHold: [26, 38], vivid: 1 }),
   cool: makePalette({ flow: 0.03, hold: [14, 22], home: TRIP_COOL, homeHold: [26, 38], vivid: 1 }),
   haze: makePalette({ flow: 0.015, hold: [14, 22], home: TRIP_HAZE, homeHold: [22, 32] }),
@@ -2427,10 +2427,10 @@ const tripVis = {
     if (!this.gpu) this.gpu = undefined; // have another go
     const r = (k) => Math.random() * k;
     Object.assign(this, {
-      t: r(100), heat: 0, wait: 5, hits: 0, sizeAt: 0,
+      t: r(100), heat: 0, wait: 5, play: 0, usual: 0, body: 0, lead: 0, wild: 0.4, sizeAt: 0,
       // [now, speed, going to]: these glide
       angle: [this.ANGLES[0], 0, this.ANGLES[0]], size: [Math.log(this.LOOSE), 0, Math.log(this.SIZES[1])],
-      turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0, pace: 0, time: r(100), waves: [], glowed: 9, vivid: 1, shimmer: 0, swing: 0, sway: 0,
+      turn: r(TAU), way: Math.random() < 0.5 ? -1 : 1, flow: r(1), rush: 0, pace: 0, time: r(100), waves: [], glowed: 9, vivid: 1, shimmer: 0, swing: 0,
       drift: [r(50), r(50)], scroll: r(50), neon: 0, dots: 0, sun: 0, extra: 0,
       world: null, coming: null, mix: 0, age: 0, left: [], ready: true,
       full: 0, least: 1, most: 0, quiet: 0, // how full the sound is, its range lately, and seconds of a quiet part so far
@@ -2445,7 +2445,7 @@ const tripVis = {
   },
   /** The next shape for the mirrors: tighter while the song is heavy, loose only when it's calm. */
   next() {
-    this.hits = 0; this.wait = 7;
+    this.wait = 7;
     const others = this.ANGLES.filter((x) => Math.abs(x - this.angle[2]) > 0.01);
     this.angle[2] = this.world === 'room' && Math.random() < 0.5 ? Math.PI / 4 : others[Math.floor(Math.random() * others.length)];
     this.sizeAt = (this.sizeAt + 1) % this.SIZES.length;
@@ -2485,42 +2485,52 @@ const tripVis = {
     ear.update(a); this.warm.update(a); this.cool.update(a); this.haze.update(a); this.acid.update(a);
     const { low, mid, high, energy } = ear;
     this.bands.update(a, Math.min(1, energy * 1.4));
-    this.heat = easeTo(this.heat, Math.min(1, energy * energy * 0.6 + low.env * 0.45 + mid.env * 0.2), dt, 0.7, 2.2);
+    // the whole song at once, kicks aside: the body (voices, chords, guitars), the lead (the bright top), and both together
+    const lv = this.bands.lv, level = (from, to) => lv.slice(from, to).reduce((x, y) => x + y, 0) / (to - from);
+    this.body = easeTo(this.body, level(2, 5), dt, 0.1, 0.4);
+    this.lead = easeTo(this.lead, level(5, 8), dt, 0.1, 0.4);
+    this.play = easeTo(this.play, Math.min(1, (this.body + this.lead) * 0.55 + energy * 0.15 + mid.swell * 0.3 + high.swell * 0.15), dt, 0.06, 0.28);
+    this.heat = easeTo(this.heat, Math.min(1, energy * energy * 0.6 + this.play * 0.4 + low.env * 0.1), dt, 0.7, 2.2);
     const heat = this.heat;
     this.t += dt * (0.5 + energy + heat);
     this.neon = easeTo(this.neon, Math.min(1, energy * 0.35 + mid.env * 0.4 + heat * 0.35), dt, 0.18, 0.7);
     this.dots = easeTo(this.dots, Math.min(1, high.env * 0.9 + heat * 0.25), dt, 0.06, 0.35);
     this.sun = easeTo(this.sun, 0.35 + 0.35 * Math.sin(this.t * 0.17) + heat * 0.45, dt, 0.5, 0.9);
-    this.extra = easeTo(this.extra, heat, dt, 1.2, 2.5);
 
     // how fast everything goes: next to nothing in the thin parts of this song, flat out in the full ones
     const room = Math.max(this.most - this.least, this.most * 0.25, 0.02);
     const fullness = Math.max(0, Math.min(1, (this.full - this.least) / room));
-    this.pace = easeTo(this.pace, energy * (0.35 + 0.65 * Math.max(fullness, heat)), dt, 0.15, 0.6);
+    // how wild it is: it builds while the song plays and stays up there, and only comes part of the way down in a thin part
+    const goal = energy < 0.05 ? 0.3 : 0.55 + 0.45 * Math.min(1, fullness * 1.6);
+    this.wild += Math.max(-dt / 25, Math.min(dt / 14, goal - this.wild));
+    this.extra = easeTo(this.extra, Math.max(heat, this.wild), dt, 1.2, 2.5);
+    this.pace = easeTo(this.pace, energy * (0.25 + 0.35 * this.wild + 0.4 * fullness), dt, 0.3, 0.8);
     const pace = this.pace * this.pace;
+    // every note and phrase counts: how much is going on now, against the last few seconds
+    this.usual = easeTo(this.usual, this.play, dt, 5, 5);
+    const song = this.pace * Math.max(0, Math.min(1, 0.6 + 3 * (this.play - this.usual)));
 
-    // kicks and snares: a wave of new colour runs through the pattern, and the colours race ahead, then coast
-    if (low.hit > 0.3) this.hits++;
+    // the colours race with the whole song; kicks and snares only add a soft wave of new colour on top
     this.glowed += dt;
     for (const [part, least, far] of [[low, 0.15, 0], [mid, 0.25, 1]]) {
       if (part.hit < least || this.waves.length >= 6) continue;
       // the glow keeps to about twice a second, however fast the beat
-      const glow = this.glowed > 0.45 ? part.hit * this.pace * (far ? 0.5 : 0.9) : 0;
+      const glow = this.glowed > 0.45 ? part.hit * this.pace * 0.35 : 0;
       if (glow) this.glowed = 0;
-      this.waves.push({ at: 0, by: (far ? 0.13 : 0.26) * (0.15 + 0.85 * part.hit) * (0.2 + 0.8 * this.pace), glow, far });
+      this.waves.push({ at: 0, by: (far ? 0.12 : 0.11) * (0.15 + 0.85 * part.hit) * (0.2 + 0.8 * this.pace), glow, far });
     }
     for (const w of this.waves) w.at += dt * 3.8;
     // once a wave has crossed the pattern, its colours are simply where the colours are
     this.waves = this.waves.filter((w) => w.at < 2.6 || (this.flow += w.by, false));
     this.rush = easeTo(this.rush, low.env * (0.15 + 0.85 * this.pace), dt, 0.03, 0.22);
-    this.flow = (this.flow + dt * (0.02 + 0.12 * pace + 0.55 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
-    this.time += dt * (0.25 + 1.8 * pace + 3 * this.rush);
+    this.flow = (this.flow + dt * (0.02 + 0.2 * pace + 0.65 * song + 0.16 * this.rush)) % 5; // 5 is a whole number of turns for the glass (x 0.6) too
+    this.time += dt * (0.25 + 2.2 * pace + 2.8 * song + 0.6 * this.rush);
     this.vivid = easeTo(this.vivid, 0.8 + 0.45 * this.pace, dt, 0.1, 0.6);
     this.shimmer = easeTo(this.shimmer, high.env, dt, 0.04, 0.15);
 
     // the journey: new shapes every few seconds, a new world now and then
-    this.wait -= dt * (0.6 + 0.4 * energy + 0.7 * heat);
-    if (this.wait <= 0 || (this.hits >= 8 && this.wait < 4 && low.hit > 0.3)) this.next(); // in a busy part, on a kick
+    this.wait -= dt * (0.4 + 0.8 * this.play + 0.7 * this.wild);
+    if (this.wait <= 0) this.next();
     this.age += dt;
     const rest = this.restful(a);
     if (this.mix > 0) {
@@ -2533,10 +2543,9 @@ const tripVis = {
       x[0] += x[1] * dt;
     }
 
-    // kicks and snares swing the mirrors round and open and close the pattern, always eased so nothing jolts
-    this.swing = easeTo(this.swing, low.env * (0.4 + 0.6 * this.pace), dt, 0.09, 0.32);
-    this.sway = easeTo(this.sway, mid.env * (0.4 + 0.6 * this.pace), dt, 0.09, 0.32);
-    this.turn += this.way * dt * (0.03 + 0.2 * pace + 0.75 * this.swing);
+    // the song turns the mirrors and opens and closes the pattern; a kick is just a small nudge, always eased
+    this.swing = easeTo(this.swing, low.env * this.pace, dt, 0.12, 0.45);
+    this.turn += this.way * dt * (0.03 + 0.16 * pace + 0.4 * song + 0.12 * this.swing);
     const go = dt * (0.12 + 1.5 * pace);
     this.drift[0] += go; this.drift[1] += go * 0.37;
     this.scroll += dt * (0.08 + 0.9 * pace); // in pieces of glass, like drift is in squares
@@ -2620,7 +2629,7 @@ const tripVis = {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
 
-    const slow = this.t, angle = this.angle[0] * (1 + 0.07 * this.sway), size = Math.exp(this.size[0] + 0.16 * this.swing);
+    const slow = this.t, angle = this.angle[0] * (1 + 0.09 * this.lead), size = Math.exp(this.size[0] + 0.22 * this.body + 0.04 * this.swing);
     const inner = 0.5 * (1 + Math.tan(angle) - 1 / Math.cos(angle)), lean = 0.55 * Math.sin(slow * 0.13);
     const reach = size * Math.hypot(1 - inner, inner) * Math.cos(lean);
     const sun = size * (0.05 + 0.26 * Math.max(0, this.sun));
@@ -2634,7 +2643,7 @@ const tripVis = {
       gl.useProgram(prog);
       set('uRes', w, h);
       set('uDrift', this.drift[0], this.drift[1]);
-      set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5 + this.sway * 0.35), ease(this.extra * 2.2 - 0.9 + this.swing * 0.35));
+      set('uFold', ease(0.85 + 0.6 * Math.sin(slow * 0.11) + this.extra * 0.5 + this.lead * 0.3), ease(this.extra * 2.2 - 0.9 + this.body * 0.35));
       set('uTurn', this.turn); set('uFlow', this.flow);
       set('uSize', size); set('uAngle', angle);
       set('uCell', Math.max(8 / h, 0.013 + size * (0.024 + 0.01 * Math.sin(slow * 0.09))));
@@ -2642,7 +2651,7 @@ const tripVis = {
       set('uEdge', reach - sun); set('uLean', lean);
       set('uSun', size * 0.24 * ease(this.extra * 1.8 - 0.7));
       set('uGlass', 0.02 + 0.03 * size); set('uScroll', this.scroll);
-      set('uTime', this.time); set('uVivid', this.vivid); set('uShimmer', this.shimmer); set('uWild', this.pace);
+      set('uTime', this.time); set('uVivid', this.vivid); set('uShimmer', this.shimmer); set('uWild', Math.max(this.pace, this.wild * 0.8));
       gl.uniform4fv(at('uWave'), waves);
       set('uNeon', this.neon); set('uDots', this.dots * (0.4 + 0.6 * this.heat));
       set('uMix', mix); gl.uniform1fv(at('uBand'), this.bands.lv);
