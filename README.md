@@ -29,7 +29,7 @@ Everything else that changed is on the [Releases](https://github.com/HungrySkull
 - **Gapless playback and crossfade**, a 10-band **EQ** (presets or your own) and **playback speed** from 0.25× to 2×.
 - **Media keys and the Windows media overlay**, with title, artist and cover art.
 - **Drop a whole folder** to play everything in it. **Shuffle** (a fresh random order every round) and **repeat** sit beside the main controls, and you can drag songs in Up next to reorder them.
-- **Right-click a video** for a compact menu: Fit / Fill / Stretch, zoom up to 4× (then drag the picture to look around, or Ctrl+scroll over it), speed, audio language, subtitles, snapshot and fullscreen.
+- **Right-click a video** for a compact menu: Fit / Fill / Stretch, zoom up to 4× (then drag the picture to look around, or Ctrl+scroll over it), speed, audio language, subtitles, snapshot and fullscreen. Right-click the visuals while a song plays to change its speed, switch visuals and more.
 - **Private mode** (Windows, ⚙ › App): Windows doesn't keep track of what you play in Driftwave (no recent files, no taskbar list, no song names in the window title or media overlay), and **clear traces** removes what's already there.
 - **Editor link** (off by default, ⚙ › App): lets a video editor or another app on the same computer use Driftwave as its player, opening files at a time, playing, pausing, seeking and following the playhead. You can also start a file at a time from the command line with `--at=1:23`. See [docs/editor-link.md](docs/editor-link.md).
 - **Subtitles:** .srt/.vtt/.ass files next to a video load on their own, plus subtitles inside MKV/MP4 files and YouTube captions.
@@ -84,12 +84,12 @@ Keyboard and headset media keys work, and Driftwave shows up in the Windows medi
 **Playlists:** press Save in Up next to keep the list as an `.m3u8` file; open it again with ＋, Ctrl+O or by dropping it on the player.
 
 **Settings (⚙):** grouped into Sound, Video, Visuals and App, each of which folds open and closed.
+- **Speed:** 0.25× to 2× for songs and videos (also in the right-click menus, or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Crossfade:** songs always play back to back with no gap, or blend them with a 2–12 second crossfade.
 - **EQ:** Flat, Bass, Vocal, Treble or Punch, or **Custom ›**, which turns the panel into ten big sliders (±12 dB) of your own; ← goes back.
 - **Level volume:** evens out loud and quiet songs and videos (on by default).
 - **Sleep:** fade out and stop after this song, or after 15 minutes, 30 minutes or an hour.
 - **Timebar and volume:** scroll over the timebar to skip 5 seconds; scroll over the picture or the bar to change the volume. The volume slider fills purple up to 100%, then starts again in teal for the boost up to 200%.
-- **Speed:** 0.25× to 2× (or the < and > keys). Voices keep their pitch; double-click the slider to reset.
 - **Resume:** videos and links over 20 minutes pick up where you stopped. Only the file or link and the time are kept, for 7 days at most; turn it off or clear it in ⚙.
 - **Language:** appears when a link or file has several sound tracks (YouTube's auto-dubs, MKV dubs). For links the original is picked by default.
 - **Subtitles:** pick a track, or Off. Files named like the video (`Movie.srt`, `Movie.en.srt`, or in a `Subs` folder) show up automatically; once you choose a language, later videos use it too.

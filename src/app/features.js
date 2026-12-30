@@ -220,18 +220,24 @@ function addMenuItems() {
     ] },
   ];
 }
+// The speed slider, for a video and for a song (visuals.js) alike.
+function speedMenuItems() {
+  const text = (v) => `${v}×`;
+  return [
+    { title: 'Speed', value: { id: 'mSpeedVal', text: text(speed) } },
+    { slider: { min: 0, max: SPEEDS.length - 1, step: 1, value: SPEEDS.indexOf(speed), onInput: (i) => {
+      setSpeed(SPEEDS[i]); menuSet('mSpeedVal', text(SPEEDS[i]));
+    } } },
+  ];
+}
 function openVideoMenu(e) {
   if (!isVideo || miniOn) return;
   e.preventDefault();
-  const fmtSpeed = (v) => `${v}×`;
   const items = [
     { title: 'Picture', value: { id: 'mZoomVal', text: `${view.scale.toFixed(1).replace(/\.0$/, '')}×` } },
     { chips: FITS.map(([fit, label]) => ({ label, on: view.fit === fit, action: () => setFit(fit) })) },
     { slider: { min: 1, max: 4, step: 0.1, value: view.scale, onInput: (v) => setScale(v) } },
-    { title: 'Speed', value: { id: 'mSpeedVal', text: fmtSpeed(speed) } },
-    { slider: { min: 0, max: SPEEDS.length - 1, step: 1, value: SPEEDS.indexOf(speed), onInput: (i) => {
-      setSpeed(SPEEDS[i]); menuSet('mSpeedVal', fmtSpeed(SPEEDS[i]));
-    } } },
+    ...speedMenuItems(),
   ];
   if (langSel.options.length > 1) {
     items.push({ title: 'Language' }, { chips: [...langSel.options].map((o) => ({ label: o.textContent, on: o.selected, action: () => {

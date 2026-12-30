@@ -182,6 +182,13 @@
       <div id="setMain">
       <button class="section fold-head" data-sec="sound" aria-expanded="false"><span class="caret">▸</span> Sound</button>
       <div class="sec-body">
+      <div class="row" title="Playback speed (also &lt; and &gt; keys). Double-click to reset.">
+        <span class="label">Speed</span>
+        <div class="speed">
+          <input id="speed" type="range" min="0" max="7" step="1" value="3" />
+          <span id="speedVal">1×</span>
+        </div>
+      </div>
       <div class="row">
         <span class="label">Crossfade</span>
         <div id="xfade" class="seg">
@@ -229,13 +236,6 @@
 
       <button class="section fold-head" data-sec="video" aria-expanded="false"><span class="caret">▸</span> Video</button>
       <div class="sec-body">
-      <div class="row" title="Playback speed (also &lt; and &gt; keys). Double-click to reset.">
-        <span class="label">Speed</span>
-        <div class="speed">
-          <input id="speed" type="range" min="0" max="7" step="1" value="3" />
-          <span id="speedVal">1×</span>
-        </div>
-      </div>
       <div class="row">
         <span class="label">Picture</span>
         <div id="fitSeg" class="seg" title="How videos fill the screen. Right-click a video to zoom in too.">

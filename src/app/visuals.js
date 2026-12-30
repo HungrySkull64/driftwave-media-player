@@ -192,7 +192,7 @@ function visMenuParts(at, refresh, picked) {
   };
 }
 // Right-click the visuals: step through them, jump to one, favorite or skip the
-// one showing, auto-switch, plus snapshot, fullscreen and mini.
+// one showing, auto-switch, the song's speed, plus snapshot, fullscreen and mini.
 function openVisMenu(e) {
   e.preventDefault();
   if (isVideo || miniOn) return;
@@ -208,6 +208,8 @@ function openVisMenu(e) {
     { chips: [['off', 'Off'], ['song', 'Song'], ['60', '1 min'], ['300', '5 min']].map(([v, label]) => ({ label, on: autoVis === v, action: () => setAutoVis(v) })) },
     // Only once there's a favorite to switch to.
     ...(visFav.size ? [{ chips: [['all', 'All'], ['fav', '♥ Favorites only']].map(([v, label]) => ({ label, on: autoFrom === v, action: () => setAutoFrom(v) })) }] : []),
+    // Not while listening to the PC: that sound isn't Driftwave's to speed up.
+    ...(pcOn ? [] : ['sep', ...speedMenuItems()]),
     'sep',
     parts.pick,
     parts.fav,
