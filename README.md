@@ -9,6 +9,7 @@ A minimal, free media player for Windows, Linux and Mac that plays your music an
 > ⚠️ **Photosensitivity warning:** some visualizers, and many Milkdrop presets, flash, strobe and show fast-moving patterns. If you have photosensitive epilepsy, or flashing lights affect you, please use caution or skip the visuals. Driftwave also says so in the Windows setup, and the first time it opens on Linux and Mac.
 
 ## New in 1.5
+- **Speed for songs too** (1.5.10): right-click while a song plays to speed it up or slow it down. Hush and Moonlight stay calm at any speed.
 - **Trip follows the whole song** (1.5.9): voices, melody and beat all move the kaleidoscope, and it builds up and stays wild while the song plays.
 - **Whole playlists:** paste a playlist or album link and all of it goes into Up next, or paste several links at once.
 - **Faster links:** skipping ahead picks up again quickly, and the next video usually starts right away.

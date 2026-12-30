@@ -61,6 +61,8 @@ test('expectedHash finds a file in a checksum list', () => {
 test('newer compares version numbers', () => {
   assert.ok(newer('v0.15.3', '0.15.2'));
   assert.ok(newer('1.0.0', '0.99.99'));
+  assert.ok(newer('v1.5.10', '1.5.9'));
+  assert.ok(!newer('v1.5.9', '1.5.10'));
   assert.ok(!newer('0.15.2', '0.15.2'));
   assert.ok(!newer('0.9.0', '0.10.0'));
 });
