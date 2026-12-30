@@ -424,6 +424,7 @@ function frame(now) {
   const drawDt = Math.min(0.25, (now - lastDraw) / 1000);
   lastDraw = now;
   const a = snapshot(nowSound(), now / 1000, drawDt);
+  a.rate = pcOn ? 1 : rateFor(active.track);
   if (VIS[visIndex].external) milkdropSend({ wave: a.wave, w: W, h: H });
   // Start every frame from a clean drawing state, and never let one bad frame
   // freeze the visuals: reset the visualizer and carry on.

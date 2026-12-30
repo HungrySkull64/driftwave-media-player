@@ -12,7 +12,8 @@
  *     g: CanvasRenderingContext2D, W/H: canvas size in device pixels
  *     a: audio snapshot {freq, wave, bass, mid, treble, level, beat, t, dt}
  *        freq/wave are Uint8Arrays (0–255), bass/mid/treble/level are 0–1,
- *        beat is true on a detected kick, t is seconds since start, dt is frame time.
+ *        beat is true on a detected kick, t is seconds since start, dt is frame time,
+ *        rate is how fast the sound plays (1 is normal).
  *
  * To add a new one, push another object onto VISUALIZERS.
  */
@@ -2020,6 +2021,17 @@ const CALM_PALETTES = [
   ['#6a5ad0', '#46b8aa', '#6f86dc'],   // Driftwave, softly
 ].map((p) => p.map(hexRgb));
 
+/**
+ * Sped-up sound comes in faster than a calm picture should move, so the faster
+ * it plays, the more gently these two follow it: a value glides toward what's
+ * heard, taking longer the higher the speed. At 1x or slower it's there at once.
+ */
+const CALM_GLIDE = 0.5; // seconds, for each 1x of extra speed
+function calmTo(from, to, a) {
+  const over = (a.rate || 1) - 1;
+  return over > 0 ? easeTo(from, to, a.dt, over * CALM_GLIDE, over * CALM_GLIDE) : to;
+}
+
 // Fine still grain over the dark gradients: without it they show as bands.
 let calmGrain = null, grainFill = null;
 function drawGrain(g, W, H) {
@@ -2048,19 +2060,22 @@ function drawGrain(g, W, H) {
 function makeLakeEar() {
   const STEP = 1 / 60, KEEP = 512; // 8.5 seconds
   const past = () => new Float32Array(KEEP);
+  const now = { loud: 0, voice: 0, low: 0, high: 0 }; // before calmTo
   const v = { loud: 0, voice: 0, low: 0, high: 0, lift: 0, slow: 0, turn: 0, head: 0, acc: 0, voices: past(), lows: past(), turns: past() };
   v.reset = () => {
     v.loud = v.voice = v.low = v.high = v.lift = v.slow = v.turn = v.acc = 0;
+    now.loud = now.voice = now.low = now.high = 0;
     v.voices.fill(0); v.lows.fill(0); v.turns.fill(0);
   };
   v.update = (a) => {
     const ease = (from, to, up, down) => lerp(from, to, 1 - Math.exp(-a.dt / (to > from ? up : down)));
     // relative loudness, but only as far as there's really something to hear
     const mid = a.nm * Math.min(1, a.mid * 5), low = a.nb * Math.min(1, a.bass * 3);
-    v.voice = ease(v.voice, mid ** 1.3, 0.16, 0.6);
-    v.low = ease(v.low, low ** 1.3, 0.2, 0.7);
-    v.loud = ease(v.loud, Math.max(mid, low * 0.8), 0.25, 0.9);
-    v.high = ease(v.high, a.nt * Math.min(1, a.treble * 6), 0.15, 0.8);
+    now.voice = ease(now.voice, mid ** 1.3, 0.16, 0.6);
+    now.low = ease(now.low, low ** 1.3, 0.2, 0.7);
+    now.loud = ease(now.loud, Math.max(mid, low * 0.8), 0.25, 0.9);
+    now.high = ease(now.high, a.nt * Math.min(1, a.treble * 6), 0.15, 0.8);
+    for (const k in now) v[k] = calmTo(v[k], now[k], a);
     v.slow = ease(v.slow, v.loud, 2.5, 1.5);
     v.lift = v.loud > 0.3 ? v.loud - v.slow : 0;
     // brighter sounds make tighter ripples
@@ -2285,13 +2300,13 @@ const moonlight = {
 const hush = {
   name: 'Hush',
   N: 6, PETALS: [3, 6, 9, 12, 15, 18], PTS: 240, STEP: 1 / 30, KEEP: 150, // five seconds of shapes
-  bands: makeBands(6, 90, 6000, 0.08, 0.38), loud: 0, warm: 0, ph: 0, head: 0, acc: 0,
+  bands: makeBands(6, 90, 6000, 0.08, 0.38), heard: 0, loud: 0, warm: 0, ph: 0, head: 0, acc: 0,
   past: null, louds: null, now: null,
   pal: makePalette({ flow: 0.004, hold: [40, 70], only: CALM_PALETTES }),
   reset() {
     this.past = new Float32Array(this.KEEP * this.N); this.louds = new Float32Array(this.KEEP); this.now = new Float32Array(this.N);
     this.bands.reset(); this.pal.reset();
-    this.loud = this.warm = this.head = this.acc = 0;
+    this.heard = this.loud = this.warm = this.head = this.acc = 0;
     this.ph = Math.random() * 100;
   },
   listen(a) {
@@ -2299,10 +2314,11 @@ const hush = {
     let sum = 0;
     for (let i = 0; i < a.wave.length; i += 2) sum += (a.wave[i] - 128) ** 2;
     const rms = Math.sqrt(sum / (a.wave.length / 2)) / 128;
-    this.loud = easeTo(this.loud, Math.min(1, (rms * 4.5) ** 0.7), a.dt, 0.1, 0.5);
+    this.heard = easeTo(this.heard, Math.min(1, (rms * 4.5) ** 0.7), a.dt, 0.1, 0.5);
+    this.loud = calmTo(this.loud, this.heard, a);
     this.warm = easeTo(this.warm, this.loud, a.dt, 0.6, 1.5);
-    bands.update(a, Math.min(1, this.loud * 1.6));
-    now.set(bands.lv);
+    bands.update(a, Math.min(1, this.heard * 1.6));
+    for (let b = 0; b < N; b++) now[b] = calmTo(now[b], bands.lv[b], a);
     for (this.acc += a.dt; this.acc >= STEP; this.acc -= STEP) {
       this.head = (this.head + 1) % KEEP;
       this.past.set(now, this.head * N);
